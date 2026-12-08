@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { triggerCurrentSave } from "@/store/saveStore";
 import { useBranchSyncStore } from "@/branches/syncStore";
 import type { ExactRepositoryTarget, RepositorySyncConflictError, RepositorySyncStep } from "@/repository/repositoryService";
+import { RecoveryRun, type RecoveryKind, type RecoverySnapshot } from "@/repository/recoveryRun";
 import type { GitHubRemoteAvailability } from "@/github/remoteAvailability";
 import type { RepositorySyncCadence } from "@/types/settings";
 
@@ -59,7 +60,15 @@ export interface RepositorySyncRegistration {
   publishOnOfficialCheckpoints?: boolean;
 }
 
+/** The recovery under way, or the last one of this session (kept after it ends so that «Last sync details» can answer where it got lost). */
+export interface RepositoryRecoverySession {
+  target: ExactRepositoryTarget;
+  run: RecoveryRun;
+  snapshot: RecoverySnapshot;
+}
+
 interface RepositorySyncState {
+  recovery: RepositoryRecoverySession | null;
   current: RepositorySyncRegistration | null;
   conflict: RepositorySyncConflictRequest | null;
   nextSyncAt: number | null;
@@ -74,6 +83,7 @@ interface RepositorySyncState {
 }
 
 export const useRepositorySyncStore = create<RepositorySyncState>()((set) => ({
+  recovery: null,
   current: null,
   conflict: null,
   nextSyncAt: null,
@@ -86,6 +96,19 @@ export const useRepositorySyncStore = create<RepositorySyncState>()((set) => ({
   setFailure: (failure) => set({ failure }),
   setDivergenceCheck: (divergenceCheck) => set({ divergenceCheck }),
 }));
+
+/** Starts the state of a recovery: every surface (the window, the banner, the pill's menu) reads it from the store while the operation reports to it. */
+export function startRecoveryRun(kind: RecoveryKind, target: ExactRepositoryTarget): RecoveryRun {
+  // A retry after a failure goes on with the same run: what it already downloaded is not downloaded again.
+  const previous = useRepositorySyncStore.getState().recovery;
+  if (previous && previous.run.kind === kind && sameRepositorySyncTarget(previous.target, target) && previous.snapshot.view.state === "failed") return previous.run;
+  const run: RecoveryRun = new RecoveryRun({
+    kind,
+    publish: (snapshot) => useRepositorySyncStore.setState((state) => (state.recovery?.run === run ? { recovery: { ...state.recovery, snapshot } } : state)),
+  });
+  useRepositorySyncStore.setState({ recovery: { target, run, snapshot: run.snapshot() } });
+  return run;
+}
 
 let operationCounter = 0;
 

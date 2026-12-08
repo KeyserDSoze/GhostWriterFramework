@@ -38,12 +38,26 @@ export interface FakeGitHubControl {
   ref: "ok" | "hang" | number;
   /** The head of the branch now. */
   head(): string;
+  /** The blob requests GitHub received (every try is one). */
+  blobRequests: string[];
+  /** How GitHub answers a blob: as usual, slowly, never, with an error status, or with a rate limit (Retry-After in seconds). Set it to change the scene. */
+  blob: (sha: string, attempt: number) => "ok" | "hang" | number | { limitSeconds: number };
+  /** The time every blob takes to answer. */
+  blobDelayMs: number;
 }
 
-export async function mockNetwork(page: Page, options: { owner: string; repo: string; branch: string; conflicts: boolean }): Promise<FakeGitHubControl> {
+/** A book that is big on GitHub: `files` files that this device lacks and `bigBlobs` binary blobs of 5 MB. */
+export interface FakeBigBook { files: number; bigBlobs: number }
+
+const EXTRA_SIZE = 600;
+const BIG_SIZE = 5 * 1024 * 1024;
+const extraBody = (index: number) => `Chapter ${index}: ${"the tide came in over the harbour wall. ".repeat(14)}\n`.slice(0, EXTRA_SIZE).padEnd(EXTRA_SIZE, ".");
+
+export async function mockNetwork(page: Page, options: { owner: string; repo: string; branch: string; conflicts: boolean; big?: FakeBigBook }): Promise<FakeGitHubControl> {
   const pushes: string[] = [];
   let head = options.conflicts ? "head-remote" : "head-base";
-  const control: FakeGitHubControl = { pushes, ref: "ok", head: () => head };
+  const attempts = new Map<string, number>();
+  const control: FakeGitHubControl = { pushes, ref: "ok", head: () => head, blobRequests: [], blob: () => "ok", blobDelayMs: 0 };
   await page.route("https://www.googleapis.com/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/oauth2/v3/userinfo") return route.fulfill({ json: { sub: "e2e-google-user", name: "E2E User", email: "e2e@example.test", picture: "" } });
@@ -55,7 +69,11 @@ export async function mockNetwork(page: Page, options: { owner: string; repo: st
     const method = request.method();
     const path = decodeURIComponent(new URL(request.url()).pathname);
     const tree = (side: "base" | "remote") => [...plain.map((file, index) => ({ path: file.path, sha: `plain-${index}` })), ...conflicted.map((file, index) => ({ path: file.path, sha: `${side}-${index}` }))]
-      .map((entry) => ({ ...entry, mode: "100644", type: "blob", size: 100 }));
+      .map((entry) => ({ ...entry, mode: "100644", type: "blob", size: 100 }))
+      .concat(side === "remote" && options.big ? [
+        ...Array.from({ length: options.big.files }, (_, index) => ({ path: `chapters/${String(index + 2).padStart(3, "0")}-scene.md`, sha: `extra-${index}`, mode: "100644", type: "blob", size: EXTRA_SIZE })),
+        ...Array.from({ length: options.big.bigBlobs }, (_, index) => ({ path: `assets/map-${index}.png`, sha: `big-${index}`, mode: "100644", type: "blob", size: BIG_SIZE })),
+      ] : []);
     if (control.ref !== "ok" && method === "GET" && (path.endsWith(`/git/ref/heads/${options.branch}`) || /\/branches$/.test(path))) {
       if (control.ref === "hang") return new Promise<void>(() => undefined);
       return route.fulfill({ status: control.ref, json: { message: "Service Unavailable" } });
@@ -66,6 +84,19 @@ export async function mockNetwork(page: Page, options: { owner: string; repo: st
     if (method === "GET" && commit) return route.fulfill({ json: { sha: commit, tree: { sha: commit === "head-base" ? "tree-base" : commit === "head-remote" ? "tree-remote" : "tree-pushed" }, parents: [] } });
     const treeSha = /\/git\/trees\/(.+)$/.exec(path)?.[1];
     if (method === "GET" && treeSha) return route.fulfill({ json: { sha: treeSha, truncated: false, tree: tree(treeSha === "tree-base" ? "base" : "remote") } });
+    const generated = /\/git\/blobs\/((?:extra|big)-(\d+))$/.exec(path);
+    if (method === "GET" && generated) {
+      const sha = generated[1];
+      const attempt = (attempts.get(sha) ?? 0) + 1;
+      attempts.set(sha, attempt);
+      control.blobRequests.push(sha);
+      const behaviour = control.blob(sha, attempt);
+      if (control.blobDelayMs) await new Promise((resolve) => setTimeout(resolve, control.blobDelayMs));
+      if (behaviour === "hang") return new Promise<void>(() => undefined);
+      if (typeof behaviour === "number") return route.fulfill({ status: behaviour, json: { message: "Server Error" } });
+      if (typeof behaviour === "object") return route.fulfill({ status: 429, headers: { "retry-after": String(behaviour.limitSeconds), "access-control-expose-headers": "Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset" }, json: { message: "API rate limit exceeded" } });
+      return route.fulfill({ contentType: "application/octet-stream", body: sha.startsWith("big-") ? Buffer.alloc(BIG_SIZE, 7) : extraBody(Number(generated[2])) });
+    }
     const blob = /\/git\/blobs\/(plain|base|remote)-(\d+)$/.exec(path);
     if (method === "GET" && blob) {
       const index = Number(blob[2]);

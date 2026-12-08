@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.169.21",
+    "date": "2026-12-08",
+    "en": {
+      "title": "Re-cloning from GitHub shows what it does, can be cancelled, and never leaves you half-way",
+      "summary": "The recovery of a diverged repository now has live steps with real numbers, request deadlines, retries, a stall warning, a cancel before the point of no return, and a clear failure that leaves this device untouched.",
+      "changes": [
+        "The recovery stage no longer sits on «Recovering the repository…» for minutes: it lists the steps (safety copy, GitHub's file list, downloading files, replacing, checking) with real numbers («97 of 406 files · 71 KB of 15.2 MB»), what it is waiting for and for how long, and the top banner shows the same step. Files already identical on this device are not downloaded again, and downloads run in parallel.",
+        "Every request has a 30-second deadline and bounded retries; when GitHub asks to slow down it says when it resumes; when nothing progresses for 45 seconds it says it seems stuck and offers «Retry this step». You can cancel until the replacement starts; this device's copy is replaced in one step and the previous one is kept as a safety copy.",
+        "Before you confirm, the dialog says that a re-clone downloads the whole book (files and size when known), warns about mobile connections and keeps the text of each stage honest. A failure names the step, the file and the status, says what is safe («this device was not changed») and offers Retry or another choice; the technical details are in «Last sync details» in the repository menu. The same applies to taking this device's version and to combining."
+      ]
+    },
+    "it": {
+      "title": "Il reclone da GitHub mostra cosa fa, si può annullare e non ti lascia mai a metà",
+      "summary": "Il recupero di un repository divergente ha ora passaggi in tempo reale con numeri veri, limiti di tempo per ogni richiesta, nuovi tentativi, un avviso di blocco, l'annullamento prima del punto di non ritorno e un errore chiaro che lascia intatto questo dispositivo.",
+      "changes": [
+        "La fase di recupero non resta più per minuti su «Recupero del repository…»: elenca i passaggi (copia di sicurezza, elenco file di GitHub, scaricamento, sostituzione, verifica) con numeri veri («97 di 406 file · 71 KB di 15,2 MB»), cosa aspetta e da quanto, e il banner in alto mostra lo stesso passaggio. I file già uguali su questo dispositivo non vengono riscaricati e gli scaricamenti avvengono in parallelo.",
+        "Ogni richiesta ha un limite di 30 secondi e nuovi tentativi limitati; quando GitHub chiede di rallentare dice quando riparte; se per 45 secondi non c'è avanzamento dice che sembra bloccato e offre «Riprova questo passo». Puoi annullare fino all'inizio della sostituzione; la copia di questo dispositivo viene sostituita in un colpo solo e la precedente resta come copia di sicurezza.",
+        "Prima di confermare il dialogo dice che un reclone scarica tutto il libro (file e dimensione quando noti), avvisa per le connessioni mobili e tiene onesto il testo di ogni fase. Un errore nomina il passaggio, il file e lo stato, dice cosa è al sicuro («questo dispositivo non è stato modificato») e offre Riprova o un'altra scelta; i dettagli tecnici sono in «Ultimi dettagli della sincronizzazione» nel menu del repository. Lo stesso vale per prendere la versione di questo dispositivo e per unire."
+      ]
+    }
+  },
+  {
     "version": "0.169.20",
     "date": "2026-12-07",
     "en": {

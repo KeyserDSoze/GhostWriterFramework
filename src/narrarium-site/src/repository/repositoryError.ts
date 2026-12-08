@@ -11,6 +11,7 @@ export const repositoryErrorKinds = [
   "abuse-limit",
   "service-unavailable",
   "network",
+  "timeout",
   "abort",
   "conflict",
   "malformed",

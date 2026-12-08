@@ -18,8 +18,8 @@ export function recordGitHubCredentialAnswer(token: string, status: number): voi
   else if (status < 500) clearGitHubCredentialRejection(token);
 }
 
-export function createTrackedGitHubClient(token: string, target?: Omit<TokenHealthTarget, "token">): Octokit {
-  const octokit = new Octokit({ auth: token });
+export function createTrackedGitHubClient(token: string, target?: Omit<TokenHealthTarget, "token">, fetchImpl?: typeof fetch): Octokit {
+  const octokit = new Octokit({ auth: token, ...(fetchImpl ? { request: { fetch: fetchImpl } } : {}) });
   if (!octokit.hook) return octokit;
   octokit.hook.before("request", () => assertGitHubCredential(token));
   octokit.hook.error("request", (error) => {

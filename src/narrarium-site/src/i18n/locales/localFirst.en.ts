@@ -33,6 +33,7 @@ const localFirstEn = {
     divergedMergeableBanner: "GitHub and this device changed different files, so the two versions can be combined. Nothing was overwritten.",
     syncingBanner: "Syncing with GitHub: {{step}}…",
     syncingBannerPlain: "Syncing with GitHub…",
+    recoveryBanner: "Syncing with GitHub · step {{number}} of {{total}}: {{step}}{{detail}}",
     checkingBanner: "Checking GitHub…",
     failedBanner: "The last sync with GitHub did not finish. {{reason}} Your changes are safe on this device.",
     repositoryStatusReadFailed: "The local repository status could not be read. The last status is not reliable; retry before editing or syncing.",

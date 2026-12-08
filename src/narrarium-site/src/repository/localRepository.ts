@@ -1464,6 +1464,21 @@ export async function listAllLocalFiles(repoIdValue: string): Promise<LocalRepos
   return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+/** How many files (deleted ones included) the working copy holds, without reading their contents. */
+export async function countLocalFiles(repoIdValue: string): Promise<number> {
+  const db = await openDb();
+  return new Promise<number>((resolve, reject) => {
+    const request = db.transaction("files", "readonly").objectStore("files").index("repoId").count(repoIdValue);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/** What a recovery snapshot of these files weighs for the retention limit: a safety copy heavier than `MAX_RECOVERY_SNAPSHOT_BYTES_PER_REPOSITORY` cannot be stored. */
+export function estimateRecoverySnapshotBytes(files: readonly LocalRepositoryFile[]): number {
+  return files.reduce((total, file) => total + (file.text?.length ?? file.blob?.size ?? 0), 0);
+}
+
 export async function removeLocalRepository(repoIdValue: string, scope: RepositoryOperationScope): Promise<void> {
   const db = await openDb();
   // Recovery snapshots intentionally outlive the working copy they protect.
@@ -2246,7 +2261,7 @@ function diagnosticBytes(record: LocalRepositoryDiagnostic): number {
 }
 
 function diagnosticRetryable(kind: RepositoryErrorKind): boolean {
-  return ["network", "rate-limit", "abuse-limit", "service-unavailable", "permission-unverified", "abort"].includes(kind);
+  return ["network", "timeout", "rate-limit", "abuse-limit", "service-unavailable", "permission-unverified", "abort"].includes(kind);
 }
 
 function diagnosticShaPrefix(value?: string): string | undefined {
@@ -3098,7 +3113,7 @@ export async function markLocalRepositoryRemoteChecking(repoIdValue: string, sco
 }
 
 export async function markLocalRepositoryRemoteFailure(repoIdValue: string, scope: RepositoryOperationScope, expectedLocalHeadSha: string, errorKind: RepositoryErrorKind, previous?: RemoteVerificationSnapshot): Promise<void> {
-  const unavailable = errorKind === "service-unavailable" || errorKind === "network" || errorKind === "rate-limit" || errorKind === "abuse-limit";
+  const unavailable = errorKind === "service-unavailable" || errorKind === "network" || errorKind === "timeout" || errorKind === "rate-limit" || errorKind === "abuse-limit";
   await updateLocalRepositoryMeta(repoIdValue, scope, (repo) => {
     if (repo.remoteHeadSha !== expectedLocalHeadSha) return repo;
     return errorKind === "abort" && previous

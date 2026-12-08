@@ -43,6 +43,7 @@
   "e2e/reader-visibility.spec.ts": ["reader"],
   "e2e/repository-conflicts.spec.ts": ["sync"],
   "e2e/repository-recovery.spec.ts": ["sync"],
+  "e2e/repository-recovery-run.spec.ts": ["sync"],
   "e2e/research.spec.ts": ["copilot", "synopsis"],
   "e2e/responses-api.spec.ts": ["ai"],
   "e2e/review-book-round.spec.ts": ["review"],

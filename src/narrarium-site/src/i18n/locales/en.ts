@@ -63,6 +63,7 @@ const en = {
     groupWriting: "Writing",
   },
   repoStatus: {
+    lastSyncDetails: "Last sync details",
     quickActions: "Sync with GitHub",
     sync: "Sync now",
     syncBusy: "A sync is already running.",
@@ -147,6 +148,7 @@ const en = {
     "abuse-limit": "GitHub temporarily limited requests. Wait and try again.",
     "service-unavailable": "GitHub is temporarily unavailable, so it could not be checked.",
     network: "GitHub could not be reached, so it could not be checked.",
+    timeout: "GitHub did not answer in time, so it could not be checked.",
     abort: "The GitHub operation was cancelled.",
     conflict: "The repository changed while this operation was running.",
     malformed: "GitHub returned an invalid repository response.",

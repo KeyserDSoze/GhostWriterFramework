@@ -18,7 +18,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useBooksStore } from "@/store/booksStore";
 import { useUiStore } from "@/store/uiStore";
 import { useLlmDebugStore } from "@/debug/llmDebugStore";
-import { markRepositoryInSync, runRepositoryOperation, sameRepositorySyncTarget, triggerCurrentRepositorySync, useRegisterRepositorySync, useRepositorySyncStore, type RepositorySyncConflictRequest, type RepositorySyncReason } from "@/store/repositorySyncStore";
+import { markRepositoryInSync, runRepositoryOperation, sameRepositorySyncTarget, startRecoveryRun, triggerCurrentRepositorySync, useRegisterRepositorySync, useRepositorySyncStore, type RepositorySyncConflictRequest, type RepositorySyncReason } from "@/store/repositorySyncStore";
 import { useRepositorySyncState } from "@/store/repositorySyncState";
 import { speakText, type SpeechController } from "@/assistant/speech";
 import { useToast } from "@/components/ui/use-toast";
@@ -26,9 +26,11 @@ import { useSettings } from "@/drive/useSettings";
 import { parseAppRoute } from "@/assistant/context";
 import { getLocalRepositoryStatusSnapshot, listUnpushedLocalCommits } from "@/repository/localRepository";
 import { pillOfCopy, pillOfSyncState, pillText, shownPill, type RepositoryPill } from "@/components/layout/repositoryPill";
+import { RecoveryCancelledError, RecoveryStepError } from "@/repository/recoveryRun";
+import { recoveryFetch, reportSyncProgress } from "@/repository/recoveryTransfer";
 import type { ConflictApplyControl, ConflictApplyOutcome, ConflictPreflightOutcome, ConflictRecoveryOutcome } from "@/components/repository/RepositorySyncConflictDialog";
 import { isRepositoryError, repositoryErrorDescription } from "@/repository/repositoryError";
-import { BranchNameTakenError, commitLocalChanges, fetchRemoteStatus, overwriteRemoteWithLocal, pullRemoteChanges, recloneLocalWorkingCopy, RepositorySyncChoiceStaleError, RepositorySyncConflictError, syncFullRepository, type ExactRepositoryTarget, type RepositorySyncConflictChoice, type RepositorySyncConflict, type RepositorySyncConflictResolution, type RepositorySyncStep } from "@/repository/repositoryService";
+import { BranchNameTakenError, commitLocalChanges, estimateRecloneFromGitHub, fetchRemoteStatus, overwriteRemoteWithLocal, pullRemoteChanges, recloneLocalWorkingCopy, RepositorySyncChoiceStaleError, RepositorySyncConflictError, syncFullRepository, type ExactRepositoryTarget, type RepositorySyncConflictChoice, type RepositorySyncConflict, type RepositorySyncConflictResolution, type RepositorySyncStep } from "@/repository/repositoryService";
 import { bookStorageMode, resolveBookToken } from "@/types/settings";
 import { resolveAuthoritativeBranch } from "@/github/branchRules";
 import { useTheme } from "./ThemeProvider";
@@ -65,6 +67,7 @@ const AutoSyncStatus = lazy(() => import("@/components/branches/AutoSyncStatus")
 const MoreSheet = lazy(() => import("@/components/layout/MoreSheet"));
 const CostsIndicator = lazy(() => import("@/components/costs/CostsIndicator").then((module) => ({ default: module.CostsIndicator })));
 // The resolver of the conflicts of a sync, its texts and its comparison of the two versions load when a sync finds files changed on both sides.
+const RecoveryDetailsDialog = lazy(() => import("@/components/repository/RecoveryDetailsDialog").then((module) => ({ default: module.RecoveryDetailsDialog })));
 const RepositorySyncConflictDialog = lazy(() => import("@/components/repository/RepositorySyncConflictDialog").then((module) => ({ default: module.RepositorySyncConflictDialog })));
 
 /** The list a dialog of recovery holds while no file is known to conflict: one array for ever, so the dialog does not see a new list at every draw. */
@@ -150,6 +153,8 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const syncConflict = useRepositorySyncStore((state) => state.conflict);
   const setSyncConflict = useRepositorySyncStore((state) => state.setConflict);
   const syncState = useRepositorySyncState();
+  const lastRecovery = useRepositorySyncStore((store) => store.recovery);
+  const [recoveryDetailsOpen, setRecoveryDetailsOpen] = useState(false);
   const [conflictDialogOpen, setConflictDialogOpen] = useState(Boolean(syncConflict));
   const [recoveryTarget, setRecoveryTarget] = useState<ExactRepositoryTarget | null>(null);
   // The conflict the open window shows stays in it until it is closed: a sync that ends well clears the conflict from the store at once (the banner and the pill
@@ -422,14 +427,18 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     }])) as Record<string, RepositorySyncConflictChoice>;
     setRepoActionBusy("sync");
     try {
-      const result = await runRepositoryOperation({ kind: "apply", target }, (report) => syncFullRepository({ ...target, token: currentToken, conflictResolutions: boundResolutions, onProgress: (progress) => { report(progress); control.onProgress(progress); }, signal: control.signal }));
+      const run = startRecoveryRun("combine", target);
+      const stop = () => { run.cancel(); };
+      control.signal.addEventListener("abort", stop, { once: true });
+      const answer = (error: unknown) => error instanceof RepositorySyncConflictError || error instanceof RepositorySyncChoiceStaleError;
+      const result = await runRepositoryOperation({ kind: "apply", target }, (report) => run.execute((context) => syncFullRepository({ ...target, token: currentToken, conflictResolutions: boundResolutions, fetchImpl: recoveryFetch(context), onProgress: (progress) => { report(progress); control.onProgress(progress); reportSyncProgress(context, progress); }, signal: context.signal }), answer)).finally(() => control.signal.removeEventListener("abort", stop));
       markRepositoryInSync(target);
       // A version taken from GitHub replaces what the open pages hold: the page reloads (from the resolver, once the author has read what happened).
       const reload = Object.values(resolutions).includes("remote");
       if (!reload) await triggerCurrentSave();
       return { kind: "done", result, reload };
     } catch (error) {
-      if ((error instanceof DOMException && error.name === "AbortError") || isRepositoryError(error, "abort")) return { kind: "stopped" };
+      if (error instanceof RecoveryCancelledError || (error instanceof DOMException && error.name === "AbortError") || isRepositoryError(error, "abort")) return { kind: "stopped" };
       if (error instanceof RepositorySyncConflictError) {
         setSyncConflict({ error, target });
         return { kind: "replaced", reason: "changed" };
@@ -439,7 +448,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         setSyncConflict({ error: new RepositorySyncConflictError(error.conflicts), target });
         return { kind: "replaced", reason: "stale" };
       }
-      const message = await describeSyncError(error);
+      const message = await describeRecoveryError(error);
       useRepositorySyncStore.getState().setFailure({ message, at: Date.now(), target });
       return { kind: "failed", message };
     } finally {
@@ -448,28 +457,41 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     }
   }
 
+  /** The sentence for a failure of a recovery: the run's own words (a deadline, a safety copy that does not fit, a limit) or the repository error's. */
+  async function describeRecoveryError(error: unknown): Promise<string> {
+    if (error instanceof RecoveryStepError) {
+      await import("@/i18n/repositoryConflicts");
+      return t(`repositoryConflicts.recoveryFailed.what.${error.code}`, { reset: "—", status: "" });
+    }
+    return describeSyncError(error);
+  }
+
   async function recoverConflictWithGitHub(): Promise<ConflictRecoveryOutcome> {
     if (remote !== "ready" || !recoveryDialogTarget || !repositoryTarget || !currentBook || !currentBranch || !sameRepositorySyncTarget(recoveryDialogTarget, repositoryTarget)) {
       return { kind: "failed", message: remote !== "ready" ? t("repositoryConflicts.recovery.connectFirst") : t("repoStatus.conflictContextChanged") };
     }
     const target = repositoryTarget;
+    const run = startRecoveryRun("github", target);
     setRepoActionBusy("recover-github");
     try {
-      const result = await runRepositoryOperation({ kind: "recover-github", target }, () => recloneLocalWorkingCopy({
+      const result = await runRepositoryOperation({ kind: "recover-github", target }, () => run.execute((context) => recloneLocalWorkingCopy({
         bookId: currentBook.id,
         book: currentBook,
         token: currentToken,
         accountIdentity: currentAccountIdentity,
         branch: currentBranch,
+        signal: context.signal,
+        recovery: context,
         onProgress: (progress) => {
           setCloneProgress(currentBook.id, progress);
         },
-      }));
+      })));
       setStructure(currentBook.id, result.structure);
       markRepositoryInSync(target);
       return { kind: "done", reload: true };
     } catch (error) {
-      const message = await describeSyncError(error);
+      if (error instanceof RecoveryCancelledError) return { kind: "cancelled" };
+      const message = await describeRecoveryError(error);
       useRepositorySyncStore.getState().setFailure({ message, at: Date.now(), target });
       return { kind: "failed", message };
     } finally {
@@ -484,20 +506,28 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       return { kind: "failed", message: remote !== "ready" ? t("repositoryConflicts.recovery.connectFirst") : t("repoStatus.conflictContextChanged") };
     }
     const target = repositoryTarget;
+    const run = startRecoveryRun("local", target);
     setRepoActionBusy("recover-local");
     try {
-      await runRepositoryOperation({ kind: "recover-local", target }, () => overwriteRemoteWithLocal({ ...target, token: currentToken, confirmed: true }));
+      await runRepositoryOperation({ kind: "recover-local", target }, () => run.execute((context) => overwriteRemoteWithLocal({ ...target, token: currentToken, confirmed: true, recovery: context })));
       markRepositoryInSync(target);
       await triggerCurrentSave();
       return { kind: "done", reload: false };
     } catch (error) {
-      const message = await describeSyncError(error);
+      if (error instanceof RecoveryCancelledError) return { kind: "cancelled" };
+      const message = await describeRecoveryError(error);
       useRepositorySyncStore.getState().setFailure({ message, at: Date.now(), target });
       return { kind: "failed", message };
     } finally {
       setRepoActionBusy(null);
       refreshRepositoryStatus();
     }
+  }
+
+  /** How big GitHub's version is (files and bytes to download), for the window to say before the person confirms; `null` when it cannot be read in time. */
+  async function estimateGitHubVersion(signal: AbortSignal) {
+    if (remote !== "ready" || !recoveryDialogTarget || !repositoryTarget || !sameRepositorySyncTarget(recoveryDialogTarget, repositoryTarget)) return null;
+    return estimateRecloneFromGitHub({ ...repositoryTarget, token: currentToken, signal }).catch(() => null);
   }
 
   /** The read-only look at GitHub that the window of recovery starts: which files changed on both sides, or none (the two versions can be combined). */
@@ -608,6 +638,9 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             {repoActionBusy && <p id="repository-menu-sync-busy" className="mt-1 text-xs text-muted-foreground">{t("repoStatus.syncBusy")}</p>}
             {!repoActionBusy && remote !== "ready" && remote !== "local" && <p className="mt-1 text-xs text-muted-foreground">{t("repoStatus.syncLocalOnly")}</p>}
           </div>
+          {lastRecovery && repositoryTarget && sameRepositorySyncTarget(lastRecovery.target, repositoryTarget) && (
+            <DropdownMenuItem className="min-h-11" onSelect={() => setRecoveryDetailsOpen(true)}>{t("repoStatus.lastSyncDetails")}</DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           {currentBook && !currentBookIsLocal && (
             <>
@@ -855,6 +888,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             targetLabel={`${recoveryDialogTarget.owner}/${recoveryDialogTarget.repo}#${recoveryDialogTarget.branch}`}
             onPreflight={preflightRepositoryRecovery}
             onApply={applyConflictChoices}
+            onEstimate={estimateGitHubVersion}
             onUseGitHub={recoverConflictWithGitHub}
             onUseLocal={recoverConflictWithLocal}
             onAskAi={askAiToMergeConflicts}
@@ -865,6 +899,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
           />
         </Suspense>
       )}
+      {recoveryDetailsOpen && lastRecovery && <Suspense fallback={null}><RecoveryDetailsDialog snapshot={lastRecovery.snapshot} label={`${lastRecovery.target.owner}/${lastRecovery.target.repo}#${lastRecovery.target.branch}`} onClose={() => setRecoveryDetailsOpen(false)} /></Suspense>}
       {phone && moreLoaded && <Suspense fallback={null}><MoreSheet open={moreOpen} onOpenChange={setMoreOpen} sections={moreSections} /></Suspense>}
       <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </header>

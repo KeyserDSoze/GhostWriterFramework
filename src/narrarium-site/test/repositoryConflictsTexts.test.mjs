@@ -55,3 +55,39 @@ test("the pill and the sync say what is true in both languages: checking, no cop
     assert.doesNotMatch(tree.repoStatus.notCloned, /not ready|non pronto/i, `${language}: a missing copy is said as missing`);
   }
 });
+
+test("every step of every recovery, every way it can fail and the stage texts exist in both languages", () => {
+  const steps = { github: ["prepare", "list", "transfer", "replace", "verify"], local: ["prepare", "list", "transfer", "replace", "verify"], combine: ["prepare", "list", "transfer", "replace", "publish"] };
+  const codes = ["rate-limit", "abuse-limit", "timeout", "network", "service-unavailable", "deadline", "safety-too-large", "changed", "verify", "credential-invalid", "permission", "permission-unverified", "limit-exceeded", "not-found", "conflict", "other"];
+  for (const [language, tree] of Object.entries({ en: conflictsEn, it: conflictsIt })) {
+    const keys = new Set(leaves(tree).map(([key]) => key));
+    for (const [kind, ids] of Object.entries(steps)) {
+      assert.ok(keys.has(`repositoryConflicts.recoveryRun.title.${kind}`), `${language}: title ${kind}`);
+      for (const id of ids) assert.ok(keys.has(`repositoryConflicts.recoveryStep.${kind}.${id}`), `${language}: ${kind}.${id}`);
+    }
+    for (const code of codes) assert.ok(keys.has(`repositoryConflicts.recoveryFailed.what.${code}`), `${language}: what.${code}`);
+    for (const state of ["pending", "current", "done", "failed"]) assert.ok(keys.has(`repositoryConflicts.recoveryRun.state.${state}`), `${language}: state ${state}`);
+  }
+  assert.match(conflictsEn.repositoryConflicts.recovery.description, /without downloading the book/);
+  assert.doesNotMatch(conflictsEn.repositoryConflicts.recovery.description, /whole book/);
+  assert.match(conflictsIt.repositoryConflicts.recovery.description, /senza scaricare il libro/);
+  assert.match(conflictsEn.repositoryConflicts.recoveryConfirm.slow, /mobile connection/);
+  assert.match(conflictsEn.repositoryConflicts.recoveryConfirm.safety, /Recovery snapshots/);
+  assert.match(conflictsEn.repositoryConflicts.recoveryFailed.unchanged, /not changed/);
+});
+
+test("the pill's menu and the banner have their texts, in both languages", () => {
+  assert.equal(eagerEn.repoStatus.lastSyncDetails, "Last sync details");
+  assert.ok(eagerIt.repoStatus.lastSyncDetails.trim());
+  const localFirstEn = source("src/i18n/locales/localFirst.en.ts");
+  const localFirstIt = source("src/i18n/locales/localFirst.it.ts");
+  for (const text of [localFirstEn, localFirstIt]) assert.match(text, /recoveryBanner: ".*\{\{number\}\}.*\{\{total\}\}.*\{\{step\}\}.*\{\{detail\}\}/);
+});
+
+test("the recovery's live text never lives in a live region that ticks: the banner's words are not a status, the window announces steps only", () => {
+  const banner = source("src/components/layout/RepositorySyncBanner.tsx");
+  assert.match(banner, /\["recover-github", "recover-local", "apply"\]\.includes\(state\.operation\.kind\) \? undefined : "status"/);
+  const panel = source("src/components/repository/RecoveryProgressPanel.tsx");
+  assert.match(panel, /data-recovery-announce/);
+  assert.doesNotMatch(panel, /role="status"[^>]*>\{live\}/);
+});

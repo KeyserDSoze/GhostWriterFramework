@@ -33,6 +33,7 @@ const localFirstIt = {
     divergedMergeableBanner: "GitHub e questo dispositivo hanno modificato file diversi, quindi le due versioni si possono unire. Niente è stato sovrascritto.",
     syncingBanner: "Sincronizzo con GitHub: {{step}}…",
     syncingBannerPlain: "Sincronizzo con GitHub…",
+    recoveryBanner: "Sincronizzo con GitHub · passo {{number}} di {{total}}: {{step}}{{detail}}",
     checkingBanner: "Controllo GitHub…",
     failedBanner: "L'ultima sincronizzazione con GitHub non è finita. {{reason}} Le tue modifiche sono al sicuro su questo dispositivo.",
     repositoryStatusReadFailed: "Non è stato possibile leggere lo stato del repository locale. L'ultimo stato non è affidabile: riprova prima di modificare o sincronizzare.",

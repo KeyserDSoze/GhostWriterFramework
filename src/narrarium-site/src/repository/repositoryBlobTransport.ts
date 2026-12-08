@@ -1,12 +1,15 @@
+import { abortableSleep } from "@/repository/resilientTransport";
 import { assertGitHubCredential, recordGitHubCredentialAnswer } from "@/repository/githubRequest";
 import { classifyRepositoryError, RepositoryError } from "@/repository/repositoryError";
 import { RepositoryByteMeter, assertRepositoryAggregateBytes, assertRepositoryFileBytes, repositoryFileLimit, type RepositoryContentKind } from "@/repository/repositoryLimits";
+
+const BLOB_BODY_ATTEMPTS = 3;
 
 function blobUrl(owner: string, repo: string, sha: string): string {
   return `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/blobs/${encodeURIComponent(sha)}`;
 }
 
-export async function fetchRepositoryBlobBytes(input: {
+async function fetchRepositoryBlobBytesOnce(input: {
   token: string;
   owner: string;
   repo: string;
@@ -15,12 +18,14 @@ export async function fetchRepositoryBlobBytes(input: {
   kind: RepositoryContentKind;
   meter: RepositoryByteMeter;
   signal?: AbortSignal;
+  /** The `fetch` to ask GitHub with: a recovery gives its own, with deadlines and tries. */
+  fetchImpl?: typeof fetch;
 }): Promise<Uint8Array> {
   input.signal?.throwIfAborted();
   assertGitHubCredential(input.token);
   let response: Response;
   try {
-    response = await fetch(blobUrl(input.owner, input.repo, input.sha), {
+    response = await (input.fetchImpl ?? fetch)(blobUrl(input.owner, input.repo, input.sha), {
       cache: "no-store",
       headers: {
         Authorization: `Bearer ${input.token}`,
@@ -37,6 +42,20 @@ export async function fetchRepositoryBlobBytes(input: {
   if ((response.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) throw new RepositoryError("GitHub returned JSON instead of raw blob content.", "malformed", "read", 200);
 
   return readBoundedRepositoryResponse(response, input.kind, input.meter, input.signal);
+}
+
+/** A blob that was cut off on the way (a connection that dropped, a body that stopped) is asked again a bounded number of times, but only when the caller has its own transport. */
+export async function fetchRepositoryBlobBytes(input: Parameters<typeof fetchRepositoryBlobBytesOnce>[0]): Promise<Uint8Array> {
+  if (!input.fetchImpl) return fetchRepositoryBlobBytesOnce(input);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fetchRepositoryBlobBytesOnce(input);
+    } catch (error) {
+      const kind = error instanceof RepositoryError ? error.kind : undefined;
+      if (attempt >= BLOB_BODY_ATTEMPTS || (kind !== "timeout" && kind !== "network") || input.signal?.aborted) throw error;
+      await abortableSleep(1_000 * attempt, input.signal);
+    }
+  }
 }
 
 export async function readBoundedRepositoryResponse(response: Response, kind: RepositoryContentKind, meter: RepositoryByteMeter, signal?: AbortSignal, allowedBytes = repositoryFileLimit(kind)): Promise<Uint8Array> {

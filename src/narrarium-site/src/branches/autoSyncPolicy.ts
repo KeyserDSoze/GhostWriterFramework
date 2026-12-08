@@ -52,7 +52,7 @@ export function pauseAfterFailure(kind: string, failures: number, now: number, h
   if (kind === "abort" || kind === "credential-invalid" || kind === "no-credential") return null;
   if (kind === "rate-limit") return hints.rateLimitReset && hints.rateLimitReset > now ? hints.rateLimitReset : now + 15 * 60_000;
   if (kind === "abuse-limit") return now + (hints.retryAfterSeconds ? hints.retryAfterSeconds * 1000 : 10 * 60_000);
-  const base = kind === "network" || kind === "service-unavailable" ? 60_000 : 5 * 60_000;
+  const base = kind === "network" || kind === "timeout" || kind === "service-unavailable" ? 60_000 : 5 * 60_000;
   return now + Math.min(MAX_BACKOFF_MS, base * 2 ** Math.max(0, Math.min(failures, 10)));
 }
 

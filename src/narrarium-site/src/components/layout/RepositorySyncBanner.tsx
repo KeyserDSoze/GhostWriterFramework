@@ -5,6 +5,9 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { triggerCurrentRepositorySync, useRepositorySyncStore, type RepositorySyncOperation } from "@/store/repositorySyncStore";
 import { useRepositorySyncState } from "@/store/repositorySyncState";
+import { RECOVERY_STEPS } from "@/repository/recoveryRun";
+import { currentStep, liveLine, stepDetail, stepLabel, stepNumber } from "@/components/repository/recoveryText";
+import { useNow } from "@/components/repository/RecoveryProgressPanel";
 import "@/i18n/localFirst";
 
 /** What the person asked the banner to open: the window of recovery (it checks GitHub as it opens), for this exact repository. */
@@ -27,7 +30,22 @@ function Frame({ kind, tone, alert = true, children }: { kind: string; tone: "at
 
 const Message = ({ children }: { children: ReactNode }) => <p className="min-w-[12rem] flex-1 break-words font-medium">{children}</p>;
 
-function operationWords(operation: RepositorySyncOperation, t: ReturnType<typeof useTranslation>["t"]): string {
+/** While a recovery runs, the banner says what the window says: the same step, its numbers and what it waits for, from the one state in the store. */
+function RecoveryWords() {
+  const { t, i18n } = useTranslation();
+  const view = useRepositorySyncStore((store) => store.recovery?.snapshot.view);
+  const now = useNow(view?.state === "running");
+  useEffect(() => { void import("@/i18n/repositoryConflicts"); }, []);
+  const step = view ? currentStep(view) : undefined;
+  if (!view || !step) return <>{t("localFirst.syncingBannerPlain")}</>;
+  const detail = stepDetail(t, view, step, i18n.language);
+  const live = liveLine(t, view, now);
+  const extra = [detail, live].filter(Boolean).join(" · ");
+  return <>{t("localFirst.recoveryBanner", { number: stepNumber(view, step), total: RECOVERY_STEPS[view.kind].length, step: stepLabel(t, view, step), detail: extra ? ` (${extra})` : "" })}</>;
+}
+
+function operationWords(operation: RepositorySyncOperation, t: ReturnType<typeof useTranslation>["t"]): ReactNode {
+  if (operation.kind === "recover-github" || operation.kind === "recover-local" || operation.kind === "apply") return <RecoveryWords />;
   if (operation.kind === "check") return t("localFirst.checkingBanner");
   return operation.step ? t("localFirst.syncingBanner", { step: t(`repoStatus.step.${operation.step}`) }) : t("localFirst.syncingBannerPlain");
 }
@@ -68,7 +86,7 @@ export function RepositorySyncBanner() {
       return (
         <Frame kind="syncing" tone="info" alert={false}>
           <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          <p role="status" className="min-w-[12rem] flex-1 break-words font-medium">{operationWords(state.operation, t)}</p>
+          <p role={["recover-github", "recover-local", "apply"].includes(state.operation.kind) ? undefined : "status"} className="min-w-[12rem] flex-1 break-words font-medium" data-repository-sync-words>{operationWords(state.operation, t)}</p>
         </Frame>
       );
     case "failed":

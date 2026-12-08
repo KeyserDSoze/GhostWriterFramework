@@ -6,7 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { ConflictDiff, ConflictDiffRow } from "@/components/diff/conflictDiff";
 import { createConflictDiffer } from "@/components/diff/conflictDiffClient";
-import type { RepositorySyncConflict, RepositorySyncConflictResolution, RepositorySyncProgress, RepositorySyncStep, SyncResult } from "@/repository/repositoryService";
+import type { RecloneEstimate, RepositorySyncConflict, RepositorySyncConflictResolution, RepositorySyncProgress, RepositorySyncStep, SyncResult } from "@/repository/repositoryService";
+import type { RecoveryView } from "@/repository/recoveryRun";
+import { useRepositorySyncStore } from "@/store/repositorySyncStore";
+import { RecoveryCancelledNote, RecoveryDetails, RecoveryFailureNote, RecoverySteps, RecoveryStallNote, RecoveryStopNote, RecoverySuccessNote, useNow } from "@/components/repository/RecoveryProgressPanel";
+import { currentStep, formatBytes, liveLine } from "@/components/repository/recoveryText";
 import { cn } from "@/lib/utils";
 import type { GitHubRemoteAvailability } from "@/github/remoteAvailability";
 
@@ -26,7 +30,18 @@ export interface ConflictApplyControl {
 
 export type ConflictRecoveryOutcome =
   | { kind: "done"; reload: boolean }
+  /** The person stopped it before anything was replaced: this device and GitHub are as they were. */
+  | { kind: "cancelled" }
   | { kind: "failed"; message: string };
+
+/** The estimate the confirmation shows (`loading` while it is read, `null` when it could not be): how big the version to download is. */
+type EstimateState = RecloneEstimate | "loading" | null;
+
+/** Whether the connection looks metered: a mobile network or the data saver, where a big download deserves a Wi-Fi network. */
+function metered(): boolean {
+  const connection = (navigator as Navigator & { connection?: { type?: string; saveData?: boolean; effectiveType?: string } }).connection;
+  return Boolean(connection && (connection.type === "cellular" || connection.saveData === true || connection.effectiveType === "2g" || connection.effectiveType === "slow-2g"));
+}
 
 /** What the read-only check of GitHub found, as the caller (the top bar, which runs it) tells the window. `message` is a sentence for the person, never a raw error. */
 export type ConflictPreflightOutcome =
@@ -258,18 +273,52 @@ function Outcome({ result, kept, taken, reload, combined, focusRef }: { result: 
   );
 }
 
+/** What a whole-book choice downloads or sends, and what is kept: said before the person confirms. */
+function ConfirmFacts({ estimate, side }: { estimate: EstimateState; side: "github" | "local" }) {
+  const { t, i18n } = useTranslation();
+  const size = (bytes: number) => formatBytes(bytes, i18n.language);
+  const mobile = metered();
+  return (
+    <div className="space-y-1.5 rounded-md border bg-background p-3 text-xs text-muted-foreground" data-recovery-confirm-facts>
+      {estimate === "loading" && <p role="status" className="flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />{t("repositoryConflicts.recoveryConfirm.sizing")}</p>}
+      {side === "github" && estimate && estimate !== "loading" && <p className="text-foreground">{t("repositoryConflicts.recoveryConfirm.size", { files: estimate.remoteFiles, size: size(estimate.remoteBytes), download: estimate.downloadFiles, downloadSize: size(estimate.downloadBytes) })}</p>}
+      {side === "github" && estimate === null && <p>{t("repositoryConflicts.recoveryConfirm.unknown")}</p>}
+      {side === "github" && <p>{t("repositoryConflicts.recoveryConfirm.slow")}</p>}
+      {side === "github" && mobile && <p className="flex items-start gap-1.5 font-medium text-amber-800 dark:text-amber-300"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />{t("repositoryConflicts.recoveryConfirm.wifi")}</p>}
+      <p>{estimate && estimate !== "loading"
+        ? t(side === "github" ? "repositoryConflicts.recoveryConfirm.safety" : "repositoryConflicts.recoveryConfirm.localSafety", { files: estimate.localFiles, size: size(estimate.localBytes) })
+        : t("repositoryConflicts.recoveryConfirm.safetyUnknown")}</p>
+    </div>
+  );
+}
+
+/** For a combine: what it waits for and the way out when it seems stuck, beside the steps the window already draws. */
+function CombineLive({ view, onRetry }: { view: RecoveryView; onRetry: () => void }) {
+  const { t } = useTranslation();
+  const now = useNow(view.state === "running");
+  const live = liveLine(t, view, now);
+  return (
+    <div className="space-y-2" data-recovery-combine-live>
+      {live && currentStep(view) && <p className="text-xs text-amber-800 dark:text-amber-300" data-recovery-live>{live}</p>}
+      <RecoveryStallNote view={view} onRetry={onRetry} />
+    </div>
+  );
+}
+
 /**
  * The window that settles the files a full sync found changed both on this device and on GitHub: one version of each to keep (or one side for all), the
  * differences of each file on request (computed off the page's thread, only the changed lines drawn), then the sync that applies the choices, step by
  * step, with a stop while nothing has changed yet, and what came of it. Everything stays inside the window: its body scrolls, long lines wrap inside
  * their block, and the title and the buttons stay in view. It cannot be closed while the choices are being applied.
  */
-export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "conflicts", availability = "ready", onPreflight, onApply, onUseGitHub, onUseLocal, onAskAi, onConnect, onContinueLocal, onClose, onReload }: {
+export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "conflicts", availability = "ready", onPreflight, onEstimate, onApply, onUseGitHub, onUseLocal, onAskAi, onConnect, onContinueLocal, onClose, onReload }: {
   conflicts: RepositorySyncConflict[];
   targetLabel: string;
   mode?: "conflicts" | "recoveryReady";
   availability?: GitHubRemoteAvailability;
   onPreflight?: (control: { signal: AbortSignal; onStep: (step: RepositorySyncStep) => void }) => Promise<ConflictPreflightOutcome>;
+  /** How big GitHub's version is, read before the person confirms (the window says it, with the safety copy). */
+  onEstimate?: (signal: AbortSignal) => Promise<RecloneEstimate | null>;
   onApply: (resolutions: Record<string, RepositorySyncConflictResolution>, control: ConflictApplyControl) => Promise<ConflictApplyOutcome>;
   onUseGitHub: () => Promise<ConflictRecoveryOutcome>;
   onUseLocal: () => Promise<ConflictRecoveryOutcome>;
@@ -291,6 +340,9 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
   const [recoveryDone, setRecoveryDone] = useState<{ reload: boolean } | null>(null);
   const [recoveryConfirm, setRecoveryConfirm] = useState<RecoveryConfirmation>(null);
   const [localConfirmed, setLocalConfirmed] = useState(false);
+  const [estimate, setEstimate] = useState<EstimateState>(null);
+  const [recoveryCancelled, setRecoveryCancelled] = useState(false);
+  const session = useRepositorySyncStore((store) => store.recovery);
   const [failure, setFailure] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<Record<string, DiffState>>({});
   const controller = useRef<AbortController | null>(null);
@@ -308,6 +360,8 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
   const outcomeRef = useRef<HTMLDivElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const failureRef = useRef<HTMLDivElement>(null);
+  const preflightEstimate = useRef(onEstimate);
+  preflightEstimate.current = onEstimate;
   const differ = useMemo(() => createConflictDiffer(), []);
   useEffect(() => () => differ.close(), [differ]);
 
@@ -369,13 +423,26 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
     };
   }, [availability, mode, attempt]);
 
+  // The confirmation of a whole-book choice says how big it is: GitHub's list of files is read once (at most 15 s) while the person reads it.
+  useEffect(() => {
+    if (recoveryConfirm === null || !preflightEstimate.current) { setEstimate(null); return undefined; }
+    const running = new AbortController();
+    const timer = window.setTimeout(() => running.abort(), 15_000);
+    setEstimate("loading");
+    let live = true;
+    preflightEstimate.current(running.signal).then((value) => { if (live) setEstimate(value); }, () => { if (live) setEstimate(null); }).finally(() => window.clearTimeout(timer));
+    return () => { live = false; window.clearTimeout(timer); running.abort(); };
+  }, [recoveryConfirm]);
+
   // Where the author looks next: the steps while they run, what came of them, the refusal, or the note that sent them back to choosing.
   useEffect(() => {
     if (stage === "applying") progressRef.current?.focus();
+    else if (stage === "recovering") progressRef.current?.focus();
     else if (stage === "done" || stage === "recovered") outcomeRef.current?.focus();
     else if (stage === "failed") failureRef.current?.focus();
+    else if (recoveryCancelled) noticeRef.current?.focus();
     else if (notice) noticeRef.current?.focus();
-  }, [stage, notice]);
+  }, [stage, notice, recoveryCancelled]);
 
   const choose = useCallback((path: string, value: RepositorySyncConflictResolution) => setChoices((current) => ({ ...current, [path]: value })), []);
   const chosen = conflicts.filter((conflict) => choices[conflict.path]).length;
@@ -384,6 +451,13 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
   const exactList = mode === "conflicts" && conflicts.length > 0 && !needsConnection;
   const current = reached[reached.length - 1];
   const stoppable = stage === "applying" && (!current || STOPPABLE.has(current));
+  const recoveryStage = stage === "recovering" || stage === "recovered" || (stage === "failed" && recoveryConfirm !== null);
+  const descriptionKey = recoveryStage ? "repositoryConflicts.recovery.descriptionRunning"
+    : exactList || mode === "conflicts" ? "repositoryConflicts.description"
+      : stage === "checking" || stage === "starting" ? "repositoryConflicts.recovery.description"
+        : "repositoryConflicts.recovery.descriptionChoose";
+  const view = session?.snapshot.view;
+  const recoveryView = view && view.kind !== "combine" ? view : undefined;
   const leftId = `${uid}-left`;
   const noStopId = `${uid}-no-stop`;
 
@@ -441,6 +515,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
     if (side === "local" && !localConfirmed) return;
     setStage("recovering");
     setFailure(null);
+    setRecoveryCancelled(false);
     let ended: ConflictRecoveryOutcome;
     try {
       ended = await (side === "github" ? onUseGitHub() : onUseLocal());
@@ -450,6 +525,10 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
     if (ended.kind === "done") {
       setRecoveryDone({ reload: ended.reload });
       setStage("recovered");
+    } else if (ended.kind === "cancelled") {
+      setRecoveryCancelled(true);
+      setRecoveryConfirm(null);
+      setStage("choose");
     } else {
       setFailure(ended.message);
       setStage("failed");
@@ -478,7 +557,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
         </DialogHeader>
 
         <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6" data-conflicts-body>
-          <DialogDescription className="text-sm text-muted-foreground">{t(exactList || mode === "conflicts" ? "repositoryConflicts.description" : "repositoryConflicts.recovery.description")}</DialogDescription>
+          <DialogDescription className="text-sm text-muted-foreground">{t(descriptionKey)}</DialogDescription>
           {stage === "choose" && notice !== "nothing" && checkResult?.kind === "mergeable" && (
             <Note tone="success" role="status">
               <p className="font-medium">{t("repositoryConflicts.check.mergeableTitle")}</p>
@@ -492,6 +571,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
               <p className="text-muted-foreground">{t("repositoryConflicts.check.safe")}</p>
             </Note>
           )}
+          {stage === "choose" && recoveryCancelled && <RecoveryCancelledNote focusRef={noticeRef} />}
           {stage === "choose" && notice !== "nothing" && (
             <section className="space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3" aria-labelledby={`${uid}-recovery`} data-recovery-choices>
               <h3 id={`${uid}-recovery`} className="text-sm font-semibold">{t(checkResult?.kind === "mergeable" ? "repositoryConflicts.recovery.otherWays" : "repositoryConflicts.recovery.title")}</h3>
@@ -511,6 +591,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
                 <div className="space-y-3">
                   <p className="font-medium">{t("repositoryConflicts.recovery.gitHubConfirmTitle")}</p>
                   <p className="text-xs text-muted-foreground">{t("repositoryConflicts.recovery.gitHubConfirmText")}</p>
+                  <ConfirmFacts estimate={estimate} side="github" />
                   <div className="flex flex-wrap gap-2">
                     <Button type="button" variant="outline" className="min-h-11" onClick={() => setRecoveryConfirm(null)}>{t("repositoryConflicts.recovery.back")}</Button>
                     <Button type="button" className="min-h-11" onClick={() => void recover("github")}>{t("repositoryConflicts.recovery.confirmGitHub")}</Button>
@@ -520,6 +601,7 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
                 <div className="space-y-3">
                   <p className="font-medium text-destructive">{t("repositoryConflicts.recovery.localConfirmTitle")}</p>
                   <p className="text-xs text-muted-foreground">{t("repositoryConflicts.recovery.localConfirmText")}</p>
+                  <ConfirmFacts estimate={estimate} side="local" />
                   <label className="flex min-h-11 cursor-pointer items-start gap-2 rounded-md border p-3 text-sm">
                     <input type="checkbox" checked={localConfirmed} onChange={(event) => setLocalConfirmed(event.target.checked)} className="mt-0.5 h-4 w-4 accent-destructive" />
                     <span>{t("repositoryConflicts.recovery.localConfirmLabel", { target: targetLabel })}</span>
@@ -562,20 +644,41 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
           )}
           {stage === "starting" && <Note tone="info" role="status"><p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("repositoryConflicts.starting")}</p></Note>}
           {stage === "applying" && <Progress id={`${uid}-progress`} reached={reached} counts={counts} focusRef={progressRef} />}
-          {stage === "recovering" && <Note tone="info" role="status"><p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("repositoryConflicts.recovery.applying")}</p></Note>}
-          {stage === "recovered" && recoveryDone && (
+          {stage === "applying" && view?.kind === "combine" && <CombineLive view={view} onRetry={() => session?.run.retryStep()} />}
+          {stage === "recovering" && !recoveryView && <Note tone="info" role="status"><p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />{t("repositoryConflicts.recovery.preparing")}</p></Note>}
+          {stage === "recovering" && recoveryView && (
+            <>
+              <RecoverySteps view={recoveryView} headingRef={progressRef} headingId={`${uid}-recovery-progress`} />
+              <RecoveryStallNote view={recoveryView} onRetry={() => session?.run.retryStep()} />
+              <RecoveryStopNote view={recoveryView} />
+            </>
+          )}
+          {stage === "recovered" && recoveryDone && recoveryView && (
+            <>
+              <RecoverySuccessNote view={recoveryView} reload={recoveryDone.reload} focusRef={outcomeRef} />
+              {session && <RecoveryDetails snapshot={session.snapshot} label={targetLabel} />}
+            </>
+          )}
+          {stage === "recovered" && recoveryDone && !recoveryView && (
             <div ref={outcomeRef} tabIndex={-1} role="status" className="space-y-2 rounded-md border border-emerald-600/40 bg-emerald-500/10 p-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <h3 className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4" aria-hidden />{t("repositoryConflicts.recovery.done")}</h3>
               <p>{t(recoveryDone.reload ? "repositoryConflicts.recovery.doneReload" : "repositoryConflicts.recovery.doneLocal")}</p>
             </div>
           )}
           {stage === "done" && outcome && <Outcome {...outcome} focusRef={outcomeRef} />}
-          {(stage === "failed" || (stage === "choose" && failure)) && (
+          {stage === "failed" && recoveryConfirm !== null && recoveryView?.failure && (
+            <>
+              <RecoveryFailureNote view={recoveryView} focusRef={failureRef} />
+              {session && <RecoveryDetails snapshot={session.snapshot} label={targetLabel} />}
+            </>
+          )}
+          {(stage === "failed" && !(recoveryConfirm !== null && recoveryView?.failure)) || (stage === "choose" && failure) ? (
             <Note tone="error" role="alert" focusRef={failureRef}>
               <p className="font-medium">{t("repositoryConflicts.failed.title")}</p>
               {failure && <p className="whitespace-pre-wrap break-words text-xs">{failure}</p>}
             </Note>
-          )}
+          ) : null}
+          {stage === "failed" && recoveryConfirm === null && view?.kind === "combine" && session && <RecoveryDetails snapshot={session.snapshot} label={targetLabel} />}
         </div>
 
         <div className="max-h-[45dvh] shrink-0 space-y-2 overflow-y-auto border-t px-4 py-3 sm:px-6" data-conflicts-footer>
@@ -609,7 +712,11 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
                 </Button>
               </>
             )}
-            {stage === "recovering" && <Button type="button" className="min-h-11" disabled><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{t("repositoryConflicts.recovery.applying")}</Button>}
+            {stage === "recovering" && (
+              <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={!recoveryView || recoveryView.pastPointOfNoReturn || recoveryView.cancelling} onClick={() => session?.run.cancel()}>
+                {recoveryView?.cancelling ? t("repositoryConflicts.recoveryRun.cancelling") : t("repositoryConflicts.recoveryRun.cancel")}
+              </Button>
+            )}
             {stage === "recovered" && (recoveryDone?.reload
               ? <Button type="button" className="min-h-11" onClick={onReload}>{t("repositoryConflicts.result.reloadNow")}</Button>
               : <Button type="button" className="min-h-11" onClick={close}>{t("repositoryConflicts.result.close")}</Button>)}
@@ -619,7 +726,8 @@ export function RepositorySyncConflictDialog({ conflicts, targetLabel, mode = "c
             {stage === "failed" && (
               <>
                 <Button type="button" variant="outline" className="min-h-11" onClick={close}>{t("repositoryConflicts.result.close")}</Button>
-                <Button type="button" className="min-h-11" onClick={() => recoveryConfirm ? void recover(recoveryConfirm) : conflicts.length ? void apply() : void run({})}>{t("repositoryConflicts.failed.retry")}</Button>
+                {recoveryConfirm !== null && <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => { setRecoveryConfirm(null); setLocalConfirmed(false); setStage("choose"); }}>{t("repositoryConflicts.recoveryFailed.differentChoice")}</Button>}
+                <Button type="button" className="min-h-11" onClick={() => recoveryConfirm ? void recover(recoveryConfirm) : conflicts.length ? void apply() : void run({})}>{t(recoveryConfirm !== null ? "repositoryConflicts.recoveryFailed.retry" : "repositoryConflicts.failed.retry")}</Button>
               </>
             )}
           </div>

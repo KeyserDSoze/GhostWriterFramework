@@ -63,6 +63,7 @@ const it = {
     groupWriting: "Scrittura",
   },
   repoStatus: {
+    lastSyncDetails: "Dettagli dell'ultimo sync",
     quickActions: "Sincronizzazione con GitHub",
     sync: "Sincronizza ora",
     syncBusy: "Una sincronizzazione è già in corso.",
@@ -147,6 +148,7 @@ const it = {
     "abuse-limit": "GitHub ha limitato temporaneamente le richieste. Attendi e riprova.",
     "service-unavailable": "GitHub non è temporaneamente disponibile, quindi non è stato possibile controllarlo.",
     network: "GitHub non è raggiungibile, quindi non è stato possibile controllarlo.",
+    timeout: "GitHub non ha risposto in tempo, quindi non è stato possibile controllarlo.",
     abort: "L'operazione GitHub è stata annullata.",
     conflict: "Il repository è cambiato durante questa operazione.",
     malformed: "GitHub ha restituito una risposta repository non valida.",

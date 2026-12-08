@@ -956,6 +956,8 @@ test("local-source overwrite blocks and snapshots malformed paths without touchi
   await putCleanLocalFile({ repoId, path: "/invalid.md", kind: "text", text: "unsafe", baseSha: "bad", size: 6 });
   await putCleanLocalFile({ repoId, path: "book.md", kind: "text", text: "book", baseSha: "book", size: 4 });
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "remote-head" } } });
+  octokit.getCommit.mockResolvedValue({ data: { tree: { sha: "remote-tree" } } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [] } });
 
   await expect(overwriteRemoteWithLocal({ ...target, token: "token", confirmed: true })).rejects.toThrow("/invalid.md");
   expect(octokit.createTree).not.toHaveBeenCalled();
@@ -985,6 +987,8 @@ test("local-source settlement preserves a newer same-path edit dirty and keeps r
   await writeLocalText(repoId, "plot.md", "pushed");
   await createLocalCommit(repoId, captureRepositoryOperationScope(), "push local source");
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "remote-head" } } });
+  octokit.getCommit.mockResolvedValue({ data: { tree: { sha: "remote-tree" } } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [] } });
   octokit.createBlob.mockResolvedValue({ data: { sha: "pushed-blob" } });
   octokit.createTree.mockResolvedValue({ data: { sha: "pushed-tree" } });
   octokit.createCommit.mockResolvedValue({ data: { sha: "pushed-head" } });
@@ -1023,6 +1027,8 @@ test("local-source settlement preserves a newer same-path commit as pushable", a
   await writeLocalText(repoId, "plot.md", "first");
   await createLocalCommit(repoId, captureRepositoryOperationScope(), "first commit");
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "remote-head" } } });
+  octokit.getCommit.mockResolvedValue({ data: { tree: { sha: "remote-tree" } } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [] } });
   octokit.createBlob.mockResolvedValue({ data: { sha: "pushed-blob" } });
   octokit.createTree.mockResolvedValue({ data: { sha: "pushed-tree" } });
   octokit.createCommit.mockResolvedValue({ data: { sha: "pushed-head" } });
@@ -1041,6 +1047,8 @@ test("local-source settlement preserves deletion of a locally new pushed path as
   await setup();
   await writeLocalText(repoId, "new.md", "pushed content");
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "remote-head" } } });
+  octokit.getCommit.mockResolvedValue({ data: { tree: { sha: "remote-tree" } } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [] } });
   octokit.createBlob.mockResolvedValue({ data: { sha: "pushed-blob" } });
   octokit.createTree.mockResolvedValue({ data: { sha: "pushed-tree" } });
   octokit.createCommit.mockResolvedValue({ data: { sha: "pushed-head" } });

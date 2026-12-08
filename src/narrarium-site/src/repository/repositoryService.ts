@@ -22,8 +22,11 @@ import {
   getLocalRepositoryByBook,
   listLocalRepositoriesByBook,
   getLocalRepositoryById,
+  countLocalFiles,
+  estimateRecoverySnapshotBytes,
   listAllLocalFiles,
   listDirtyLocalFiles,
+  MAX_RECOVERY_SNAPSHOT_BYTES_PER_REPOSITORY,
   listUnpublishedLocalPaths,
   listUnpushedLocalCommits,
   recordRepositoryDiagnostic,
@@ -66,6 +69,8 @@ import { createTrackedGitHubClient } from "@/repository/githubRequest";
 import { recordRepositoryReadValidated, recordRepositoryWriteValidated, tokenExpirationFromHeaders, writeTokenHealth, type TokenHealth, type TokenHealthTarget } from "@/repository/tokenHealth";
 import { RepositoryByteMeter, RepositoryLimitExceededError, REPOSITORY_TRANSFER_LIMIT_BYTES, assertRepositoryAggregateBytes, assertRepositoryFileBytes, bytesToBase64, utf8Bytes } from "@/repository/repositoryLimits";
 import { fetchRepositoryBlobBytes } from "@/repository/repositoryBlobTransport";
+import { RecoveryStepError, type RecoveryContext } from "@/repository/recoveryRun";
+import { mapLimitStop, recoveryFetch } from "@/repository/recoveryTransfer";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { buildInitialBookFiles } from "@/narrarium/bookScaffold";
 import { REPOSITORY_LOCK_PREFIX } from "@/branches/locks";
@@ -78,8 +83,8 @@ function tokenHealthTarget(input: Pick<ExactRepositoryTarget, "accountIdentity" 
 }
 
 /** The internals exported below (`export async function …Leased`, the lease, the scope) are for `@/repository/branchSync`, which loads with the branch sync. */
-export function trackedOctokit(token: string, target?: Pick<ExactRepositoryTarget, "accountIdentity" | "owner" | "repo" | "branch">): Octokit {
-  return createTrackedGitHubClient(token, target);
+export function trackedOctokit(token: string, target?: Pick<ExactRepositoryTarget, "accountIdentity" | "owner" | "repo" | "branch">, fetchImpl?: typeof fetch): Octokit {
+  return createTrackedGitHubClient(token, target, fetchImpl);
 }
 
 export interface LocalCloneProgress {
@@ -159,6 +164,8 @@ export interface RepositorySyncOptions {
   onProgress?: (progress: RepositorySyncProgress) => void;
   /** Stops the sync while it has changed nothing yet (up to the end of the download); from the merge on it runs to its end and the signal is ignored. */
   signal?: AbortSignal;
+  /** The `fetch` of a recovery (deadlines per request, bounded tries, honest waits): with it the files to bring are downloaded several at a time. */
+  fetchImpl?: typeof fetch;
 }
 
 export type RepositorySyncConflictResolution = "local" | "remote";
@@ -673,8 +680,8 @@ export async function migrateLegacyLocalRepository(input: { meta: LocalRepositor
 /**
  * Fetch a single blob by its git object sha (exact content, independent of branch tip).
  */
-export async function fetchBlobBytesForRepository(token: string, owner: string, repo: string, path: string, fileSha: string, meter: RepositoryByteMeter, signal?: AbortSignal): Promise<Uint8Array> {
-  return fetchRepositoryBlobBytes({ token, owner, repo, path, sha: fileSha, kind: isTextPath(path) ? "text" : "binary", meter, signal });
+export async function fetchBlobBytesForRepository(token: string, owner: string, repo: string, path: string, fileSha: string, meter: RepositoryByteMeter, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<Uint8Array> {
+  return fetchRepositoryBlobBytes({ token, owner, repo, path, sha: fileSha, kind: isTextPath(path) ? "text" : "binary", meter, signal, fetchImpl });
 }
 
 export async function restoreLocalFilesToBase(input: {
@@ -954,10 +961,12 @@ export async function pullRemoteChanges(input: ExactRepositoryTarget & {
   confirmed?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: LocalCloneProgress) => void;
+  /** A recovery that tells its steps, limits its requests and can be stopped before the copy is replaced. */
+  recovery?: RecoveryContext;
 }): Promise<{ updated: number; remoteHeadSha: string; recoveryId?: string }> {
   const scope = operationScope(input);
   const selected = await exactLocalRepository(input, scope);
-  return withRepositoryMutationLease(selected.id, async () => pullRemoteChangesLeased(await exactLocalRepository(input, scope), input, scope));
+  return withRepositoryMutationLease(selected.id, async () => pullRemoteChangesLeased(await exactLocalRepository(input, scope), input, scope), input.recovery?.signal ?? input.signal);
 }
 
 export async function pullRemoteChangesLeased(meta: LocalRepositoryMeta, input: ExactRepositoryTarget & {
@@ -966,6 +975,8 @@ export async function pullRemoteChangesLeased(meta: LocalRepositoryMeta, input: 
   confirmed?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: LocalCloneProgress) => void;
+  /** A recovery that tells its steps, limits its requests and can be stopped before the copy is replaced. */
+  recovery?: RecoveryContext;
 }, scope: RepositoryOperationScope): Promise<{ updated: number; remoteHeadSha: string; recoveryId?: string }> {
   const operationId = crypto.randomUUID();
   const startedAt = new Date().toISOString();
@@ -984,10 +995,23 @@ export async function pullRemoteChangesLeased(meta: LocalRepositoryMeta, input: 
 
   let previous: Awaited<ReturnType<typeof markLocalRepositoryRemoteChecking>> | undefined;
   try {
+  const recovering = input.recovery;
+  const signal = recovering?.signal ?? input.signal;
+  const fetchImpl = recovering ? recoveryFetch(recovering) : undefined;
   previous = await markLocalRepositoryRemoteChecking(meta.id, scope, meta.remoteHeadSha);
-  const octokit = trackedOctokit(input.token, input);
-  const { remoteHeadSha, changed } = await resolveRemoteChangeState(octokit, meta, input.signal);
-  input.signal?.throwIfAborted();
+  const octokit = trackedOctokit(input.token, input, fetchImpl);
+  // What this device holds, before anything is asked of GitHub: the safety copy has to fit, or the whole download would be wasted.
+  recovering?.step("prepare");
+  const localAtStart = await listAllLocalFiles(meta.id);
+  const localBytes = estimateRecoverySnapshotBytes(localAtStart);
+  recovering?.facts({ localFiles: localAtStart.filter((file) => file.status !== "deleted").length, localBytes });
+  if (recovering && localBytes > MAX_RECOVERY_SNAPSHOT_BYTES_PER_REPOSITORY) {
+    throw new RecoveryStepError("safety-too-large", `The safety copy of this device (${localBytes} bytes) is larger than the ${MAX_RECOVERY_SNAPSHOT_BYTES_PER_REPOSITORY} bytes a recovery copy may hold.`);
+  }
+  signal?.throwIfAborted();
+  recovering?.step("list");
+  const { remoteHeadSha, changed } = await resolveRemoteChangeState(octokit, meta, signal);
+  signal?.throwIfAborted();
   if (remoteHeadSha === meta.remoteHeadSha && !dirty.length && !ahead.length) {
     await markLocalRepositoryRemoteCheck(meta.id, scope, meta.remoteHeadSha, remoteHeadSha, false);
     await diagnostic({ meta, scope, operationId, operation: "pull", stage: "finalize", outcome: "success", startedAt, durationMs: Date.now() - Date.parse(startedAt) });
@@ -999,45 +1023,77 @@ export async function pullRemoteChangesLeased(meta: LocalRepositoryMeta, input: 
     await diagnostic({ meta, scope, operationId, operation: "pull", stage: "finalize", outcome: "success", startedAt, durationMs: Date.now() - Date.parse(startedAt) });
     return { updated: 0, remoteHeadSha };
   }
-  const remoteTree = await octokit.rest.git.getTree({ owner: meta.owner, repo: meta.repo, tree_sha: remoteHeadSha, recursive: "1", request: { signal: input.signal } });
+  // The whole list of GitHub's files in one request.
+  const remoteTree = await octokit.rest.git.getTree({ owner: meta.owner, repo: meta.repo, tree_sha: remoteHeadSha, recursive: "1", request: { signal } });
   if (remoteTree.data.truncated) throw new Error("Remote tree is truncated; pull stopped without advancing the local head.");
   const remoteBlobEntries = (remoteTree.data.tree ?? []).filter((entry) => entry.type === "blob" && entry.path);
   const remoteByPath = new Map(remoteBlobEntries.map((entry) => [entry.path!, entry.sha!]));
-  const localFiles = await listAllLocalFiles(meta.id);
-  const prepared: RemoteTreeFile[] = [];
+  const remoteSizes = new Map(remoteBlobEntries.map((entry) => [entry.path!, entry.size ?? 0]));
+  const localFiles = localAtStart;
   const transferMeter = new RepositoryByteMeter("transfer", await repositoryTransferAllowance());
   let updated = localFiles.filter((file) => !remoteByPath.has(file.path)).length;
-  input.onProgress?.({ done: 0, total: remoteByPath.size, phase: "cloning" });
   const ownByPath = new Map(localFiles.map((file) => [file.path, file]));
-  const reusable = await reusableLocalBlobs({ bookId: meta.bookId, owner: meta.owner, repo: meta.repo, accountIdentity: input.accountIdentity, excludeRepoId: meta.id }, new Set([...remoteByPath].filter(([path, sha]) => ownByPath.get(path)?.baseSha !== sha).map(([, sha]) => sha)));
-  for (const [path, blobSha] of remoteByPath) {
-    input.signal?.throwIfAborted();
-    const local = localFiles.find((file) => file.path === path);
-    let bytes: Uint8Array;
-    if (local?.baseSha === blobSha && local.status === "clean" && !local.committed) {
-      bytes = local.kind === "text" ? new TextEncoder().encode(local.text ?? "") : new Uint8Array(await (local.blob ?? new Blob()).arrayBuffer());
-    } else {
-      const sibling = reusable.get(blobSha);
-      bytes = sibling ? await localFileBytes(sibling) : await fetchBlobBytesForRepository(input.token, meta.owner, meta.repo, path, blobSha, transferMeter, input.signal);
-      updated += 1;
-    }
-    const kind = isTextPath(path) ? "text" as const : "binary" as const;
-    prepared.push({ path, kind, text: kind === "text" ? new TextDecoder().decode(bytes) : undefined, blob: kind === "binary" ? new Blob([bytesToArrayBuffer(bytes)]) : undefined, baseSha: blobSha, size: bytes.byteLength });
-    input.onProgress?.({ done: prepared.length, total: remoteByPath.size, path, phase: "cloning" });
+  // A file that is already on this device, clean and from the same blob, is kept as it is: only the others are downloaded.
+  const unchanged = (path: string, sha: string): LocalRepositoryFile | null => {
+    const local = ownByPath.get(path);
+    return local && local.baseSha === sha && local.status === "clean" && !local.committed ? local : null;
+  };
+  const toFetch = [...remoteByPath].filter(([path, sha]) => !unchanged(path, sha));
+  const remoteBytes = [...remoteSizes.values()].reduce((sum, size) => sum + size, 0);
+  const fetchBytes = toFetch.reduce((sum, [path]) => sum + (remoteSizes.get(path) ?? 0), 0);
+  recovering?.facts({ remoteFiles: remoteByPath.size, remoteBytes, unchangedFiles: remoteByPath.size - toFetch.length });
+  recovering?.step("transfer");
+  recovering?.progress({ done: 0, total: toFetch.length, bytes: 0, totalBytes: fetchBytes });
+  input.onProgress?.({ done: 0, total: remoteByPath.size, phase: "cloning" });
+  const reusable = await reusableLocalBlobs({ bookId: meta.bookId, owner: meta.owner, repo: meta.repo, accountIdentity: input.accountIdentity, excludeRepoId: meta.id }, new Set(toFetch.map(([, sha]) => sha)));
+  const preparedByPath = new Map<string, RemoteTreeFile>();
+  let fetched = 0;
+  let fetchedBytes = 0;
+  let announced = remoteByPath.size - toFetch.length;
+  for (const [path, sha] of remoteByPath) {
+    const local = unchanged(path, sha);
+    if (local) preparedByPath.set(path, { path, kind: local.kind, text: local.text, blob: local.blob, baseSha: sha, size: local.size });
   }
-  input.signal?.throwIfAborted();
+  await mapLimitStop(toFetch, 6, async ([path, blobSha], _index, requestSignal) => {
+    const cached = recovering?.cacheGet(blobSha);
+    const sibling = cached ? undefined : reusable.get(blobSha);
+    const bytes = cached ?? (sibling ? await localFileBytes(sibling) : await fetchBlobBytesForRepository(input.token, meta.owner, meta.repo, path, blobSha, transferMeter, requestSignal, fetchImpl));
+    if (!cached && !sibling) recovering?.cachePut(blobSha, bytes);
+    updated += 1;
+    const kind = isTextPath(path) ? "text" as const : "binary" as const;
+    preparedByPath.set(path, { path, kind, text: kind === "text" ? new TextDecoder().decode(bytes) : undefined, blob: kind === "binary" ? new Blob([bytesToArrayBuffer(bytes)]) : undefined, baseSha: blobSha, size: bytes.byteLength });
+    fetched += 1;
+    fetchedBytes += bytes.byteLength;
+    announced += 1;
+    recovering?.progress({ done: fetched, total: toFetch.length, bytes: fetchedBytes, totalBytes: Math.max(fetchBytes, fetchedBytes), path });
+    input.onProgress?.({ done: announced, total: remoteByPath.size, path, phase: "cloning" });
+  }, signal);
+  signal?.throwIfAborted();
+  const prepared = [...remoteByPath.keys()].map((path) => preparedByPath.get(path)!);
   const pullRecoveryBytes = localFiles.reduce((sum, file) => sum + file.size, 0);
   assertRepositoryAggregateBytes(transferMeter.measuredBytes + pullRecoveryBytes, "transfer", await repositoryTransferAllowance());
-  const recovery = await replaceLocalTreeAtomically(
-    meta.id,
-    scope,
-    remoteHeadSha,
-    prepared,
-    localFiles,
-    ahead.map((commit) => commit.id),
-    `Before ${destructive ? "remote-wins" : "clean"} pull to ${remoteHeadSha}`,
-    !destructive,
-  );
+  // The last moment a stop leaves everything as it was. The old copy is replaced in one transaction that also stores it as a recovery snapshot:
+  // when anything fails, the transaction is abandoned and this device keeps exactly what it had.
+  recovering?.step("replace");
+  recovering?.pointOfNoReturn();
+  let recovery: LocalRepositoryRecovery;
+  try {
+    recovery = await replaceLocalTreeAtomically(
+      meta.id,
+      scope,
+      remoteHeadSha,
+      prepared,
+      localFiles,
+      ahead.map((commit) => commit.id),
+      `Before ${destructive ? "remote-wins" : "clean"} pull to ${remoteHeadSha}`,
+      !destructive,
+    );
+  } catch (error) {
+    // A write that landed while the download ran is never discarded: nothing is replaced, and the retry finds the files already downloaded.
+    if (recovering && error instanceof Error && /changed while the remote tree was downloading|appeared while the remote tree was downloading/.test(error.message)) throw new RecoveryStepError("changed", error.message);
+    throw error;
+  }
+  recovering?.replaced();
   const recoveryId = recovery.id;
     await addLocalRepoLog(meta.id, scope, "pull", `Pulled ${updated} files from remote${recoveryId ? ` after recovery snapshot ${recoveryId}` : ""}`);
     await diagnostic({ meta, scope, operationId, operation: "pull", stage: "finalize", outcome: "success", startedAt, durationMs: Date.now() - Date.parse(startedAt), fileCount: updated });
@@ -1311,7 +1367,7 @@ async function syncFullRepositoryLeased(meta: LocalRepositoryMeta, input: ExactR
   // Recovery preflight is deliberately read-only; an incomplete local branch cannot be compared until the normal recovery flow chooses a side.
   if (!input.preflightOnly) await settleOrphanedCommittedFiles(meta.id, scope);
   const pendingBeforeSync = await listUnpushedLocalCommits(meta.id);
-  const octokit = trackedOctokit(input.token, input);
+  const octokit = trackedOctokit(input.token, input, input.fetchImpl);
   // A branch made on this device is published first; then it syncs like any other.
   if (meta.pendingBranch) {
     if (input.preflightOnly) throw new Error("This branch exists only on this device. Choose a whole-book recovery before publishing it.");
@@ -1339,7 +1395,7 @@ async function syncFullRepositoryLeased(meta: LocalRepositoryMeta, input: ExactR
     let staleChoices = false;
     // The files the loop below reads from GitHub, counted first so the author sees how far the download is.
     let downloaded = 0;
-    const toDownload = [...new Set([...localByPath.keys(), ...remoteByPath.keys()])].filter((path) => {
+    const needed = [...new Set([...localByPath.keys(), ...remoteByPath.keys()])].filter((path) => {
       const local = localByPath.get(path);
       const remoteSha = remoteByPath.get(path);
       if (!remoteSha) return false;
@@ -1348,11 +1404,23 @@ async function syncFullRepositoryLeased(meta: LocalRepositoryMeta, input: ExactR
       const localChanged = Boolean(local && (local.status !== "clean" || local.committed));
       if (input.preflightOnly) return localChanged && remoteSha !== local?.baseSha;
       return local ? remoteSha !== local.baseSha : true;
-    }).length;
+    });
+    const toDownload = needed.length;
     if (toDownload) onProgress?.({ step: "downloading", done: 0, total: toDownload });
+    // A recovery brings the files several at a time; the loop below then finds them already here.
+    const prefetched = new Map<string, Uint8Array>();
+    if (input.fetchImpl && toDownload > 1) {
+      await mapLimitStop(needed, 6, async (path, _index, requestSignal) => {
+        const bytes = await fetchBlobBytesForRepository(input.token, meta.owner, meta.repo, path, remoteByPath.get(path)!, transferMeter, requestSignal, input.fetchImpl);
+        prefetched.set(path, bytes);
+        onProgress?.({ step: "downloading", done: ++downloaded, total: toDownload });
+      }, signal);
+    }
     const download = async (path: string, sha: string) => {
       signal?.throwIfAborted();
-      const bytes = await fetchBlobBytesForRepository(input.token, meta.owner, meta.repo, path, sha, transferMeter, signal);
+      const early = prefetched.get(path);
+      if (early) return early;
+      const bytes = await fetchBlobBytesForRepository(input.token, meta.owner, meta.repo, path, sha, transferMeter, signal, input.fetchImpl);
       onProgress?.({ step: "downloading", done: ++downloaded, total: Math.max(toDownload, downloaded) });
       return bytes;
     };
@@ -1546,30 +1614,92 @@ export async function recloneLocalWorkingCopy(input: {
   branch?: string;
   onProgress?: (progress: LocalCloneProgress) => void;
   signal?: AbortSignal;
+  /** A recovery that tells its steps, limits its requests and can be stopped before the copy is replaced. */
+  recovery?: RecoveryContext;
 }): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; cloned: boolean }> {
   if (!input.branch) throw new Error("An exact branch is required to re-clone a local working copy.");
+  const recovering = input.recovery;
   const scope = operationScope({ bookId: input.bookId, owner: input.book.owner, repo: input.book.repo, branch: input.branch, accountIdentity: input.accountIdentity });
   const existing = await lookupRepositoryMaintenanceTarget({ bookId: input.bookId, owner: input.book.owner, repo: input.book.repo, branch: input.branch, accountIdentity: input.accountIdentity });
   if (existing.removalPending) throw new RepositoryMaintenanceError("REMOVAL_PENDING");
+  // A copy that is missing or was never complete has nothing to protect: it is cloned (or repaired) as a first download, whose progress is the transfer.
+  const firstDownload = async () => {
+    const reporting = recovering ? { ...input, onProgress: (progress: LocalCloneProgress) => {
+      if (progress.phase === "finalizing") recovering.step("replace");
+      else if (progress.total > 0) { if (progress.done === 0) recovering.step("transfer"); recovering.progress({ done: progress.done, total: progress.total, path: progress.path }); }
+      input.onProgress?.(progress);
+    } } : input;
+    recovering?.step("list");
+    const pending = ensureLocalBookStructure(reporting);
+    if (!recovering) return pending;
+    const stopped = new Promise<never>((_, reject) => {
+      if (recovering.signal.aborted) reject(recovering.signal.reason);
+      recovering.signal.addEventListener("abort", () => reject(recovering.signal.reason), { once: true });
+    });
+    pending.catch(() => undefined);
+    return Promise.race([pending, stopped]);
+  };
   if (!existing.repository) {
-    const result = await ensureLocalBookStructure(input);
+    const result = await firstDownload();
     await addLocalRepoLog(result.meta.id, scope, "reset", "Recloned local working copy");
     return result;
   }
   if (existing.repository.cloneComplete !== true) {
-    const recovered = await ensureLocalBookStructure(input);
+    const recovered = await firstDownload();
     if (recovered.meta.cloneComplete !== true) throw new Error("The local working copy remains incomplete after recovery.");
     await addLocalRepoLog(recovered.meta.id, scope, "reset", "Recovered incomplete local working copy");
     return { ...recovered, cloned: true };
   }
-  await pullRemoteChanges({ bookId: input.bookId, owner: input.book.owner, repo: input.book.repo, branch: input.branch, accountIdentity: input.accountIdentity, repoId: existing.repository.id, token: input.token, mode: "remote-wins", confirmed: true, signal: input.signal, onProgress: input.onProgress });
+  const pulled = await pullRemoteChanges({ bookId: input.bookId, owner: input.book.owner, repo: input.book.repo, branch: input.branch, accountIdentity: input.accountIdentity, repoId: existing.repository.id, token: input.token, mode: "remote-wins", confirmed: true, signal: input.signal, onProgress: input.onProgress, recovery: recovering });
+  recovering?.step("verify");
   let meta = await getLocalRepositoryById(existing.repository.id, input.accountIdentity);
   if (!meta) throw new RepositoryOwnershipChangedError("The local repository disappeared during re-clone.");
   if (meta.cloneComplete !== true) meta = (await verifyAndRepairLocalRepository({ meta, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope })).meta;
   if (meta.cloneComplete !== true) throw new Error("The local working copy remains incomplete after re-clone.");
+  if (recovering) {
+    const stored = await countLocalFiles(meta.id);
+    if (meta.remoteHeadSha !== pulled.remoteHeadSha || (pulled.updated > 0 && meta.expectedFileCount !== undefined && stored < meta.expectedFileCount)) {
+      throw new RecoveryStepError("verify", `The copy on this device holds ${stored} files at ${meta.remoteHeadSha.slice(0, 7)}, GitHub's version is ${pulled.remoteHeadSha.slice(0, 7)} with ${meta.expectedFileCount ?? "?"} files.`);
+    }
+    recovering.facts({ localFiles: stored });
+  }
   const result = { meta, structure: await buildLocalBookStructure(meta), cloned: true };
   await addLocalRepoLog(result.meta.id, scope, "reset", "Recloned local working copy");
   return result;
+}
+
+/** How big «take GitHub's version» is, read from GitHub's list of files and this device's copy before anything is chosen: files and bytes to download (what this device lacks) and what it holds now. */
+export interface RecloneEstimate {
+  remoteFiles: number;
+  remoteBytes: number;
+  downloadFiles: number;
+  downloadBytes: number;
+  localFiles: number;
+  localBytes: number;
+}
+
+export async function estimateRecloneFromGitHub(input: ExactRepositoryTarget & { token: string; signal?: AbortSignal }): Promise<RecloneEstimate> {
+  const scope = operationScope(input);
+  const meta = await exactLocalRepository(input, scope);
+  const octokit = trackedOctokit(input.token, input);
+  const request = { request: { signal: input.signal } };
+  const ref = await octokit.rest.git.getRef({ owner: meta.owner, repo: meta.repo, ref: `heads/${meta.branch}`, ...request });
+  const tree = await octokit.rest.git.getTree({ owner: meta.owner, repo: meta.repo, tree_sha: ref.data.object.sha, recursive: "1", ...request });
+  const local = await listAllLocalFiles(meta.id);
+  const byPath = new Map(local.map((file) => [file.path, file]));
+  const blobs = (tree.data.tree ?? []).filter((entry) => entry.type === "blob" && entry.path);
+  const missing = blobs.filter((entry) => {
+    const file = byPath.get(entry.path!);
+    return !(file && file.baseSha === entry.sha && file.status === "clean" && !file.committed);
+  });
+  return {
+    remoteFiles: blobs.length,
+    remoteBytes: blobs.reduce((sum, entry) => sum + (entry.size ?? 0), 0),
+    downloadFiles: missing.length,
+    downloadBytes: missing.reduce((sum, entry) => sum + (entry.size ?? 0), 0),
+    localFiles: local.filter((file) => file.status !== "deleted").length,
+    localBytes: estimateRecoverySnapshotBytes(local),
+  };
 }
 
 export async function forceRecloneLocalWorkingCopy(input: {
@@ -1601,14 +1731,14 @@ export async function forceRecloneLocalWorkingCopy(input: {
  * colliding paths (a blob that is also used as a directory) are dropped so the
  * tree is always well-formed.
  */
-export async function overwriteRemoteWithLocal(input: ExactRepositoryTarget & { token: string; confirmed: boolean }): Promise<PushResult> {
+export async function overwriteRemoteWithLocal(input: ExactRepositoryTarget & { token: string; confirmed: boolean; recovery?: RecoveryContext }): Promise<PushResult> {
   if (!input.confirmed) throw new Error("Overwriting the remote branch requires explicit confirmation.");
   const scope = operationScope(input);
   const selected = await exactLocalRepository(input, scope);
-  return withRepositoryMutationLease(selected.id, async () => overwriteRemoteWithLocalLeased(await exactLocalRepository(input, scope), input, scope));
+  return withRepositoryMutationLease(selected.id, async () => overwriteRemoteWithLocalLeased(await exactLocalRepository(input, scope), input, scope), input.recovery?.signal);
 }
 
-async function overwriteRemoteWithLocalLeased(meta: LocalRepositoryMeta, input: ExactRepositoryTarget & { token: string; confirmed: boolean }, scope: RepositoryOperationScope): Promise<PushResult> {
+async function overwriteRemoteWithLocalLeased(meta: LocalRepositoryMeta, input: ExactRepositoryTarget & { token: string; confirmed: boolean; recovery?: RecoveryContext }, scope: RepositoryOperationScope): Promise<PushResult> {
   // Refuse to make an unverified/partial local copy the source of truth: doing so would
   // overwrite the remote branch with an incomplete tree and destroy files that never
   // finished cloning. Require a verified-complete clone first.
@@ -1616,18 +1746,30 @@ async function overwriteRemoteWithLocalLeased(meta: LocalRepositoryMeta, input: 
     throw new Error("Local working copy is not fully synced yet. Reload the book (or re-clone) so all files are present before using it as the source of truth.");
   }
 
-  const octokit = trackedOctokit(input.token, input);
-  const ref = await octokit.rest.git.getRef({ owner: meta.owner, repo: meta.repo, ref: `heads/${meta.branch}` });
-  const remoteHeadSha = ref.data.object.sha;
-
+  const recovering = input.recovery;
+  const signal = recovering?.signal;
+  const fetchImpl = recovering ? recoveryFetch(recovering) : undefined;
+  const octokit = trackedOctokit(input.token, input, fetchImpl);
+  recovering?.step("prepare");
   const allFilesBeforePush = await listAllLocalFiles(meta.id);
   const commitsBeforePush = await listUnpushedLocalCommits(meta.id);
   // The app's current view = all non-deleted local files.
   const allLocal = allFilesBeforePush.filter((file) => file.status !== "deleted");
   if (allLocal.length === 0) throw new Error("Local working copy is empty.");
+  recovering?.facts({ localFiles: allLocal.length, localBytes: estimateRecoverySnapshotBytes(allLocal) });
   const overwriteMeter = new RepositoryByteMeter("mutation");
   for (const file of allLocal) overwriteMeter.add(file.kind, file.kind === "text" ? utf8Bytes(file.text ?? "") : file.blob?.size ?? 0);
+  signal?.throwIfAborted();
+  // The safety copy of this device's files is stored before GitHub is asked for anything: from here on it holds whatever happens next.
   const recovery = await createLocalRecoverySnapshot(meta.id, `Before local-source overwrite of ${meta.branch}`, scope);
+
+  recovering?.step("list");
+  const ref = await octokit.rest.git.getRef({ owner: meta.owner, repo: meta.repo, ref: `heads/${meta.branch}`, request: { signal } });
+  const remoteHeadSha = ref.data.object.sha;
+  const remoteCommit = await octokit.rest.git.getCommit({ owner: meta.owner, repo: meta.repo, commit_sha: remoteHeadSha, request: { signal } });
+  const remoteTree = await octokit.rest.git.getTree({ owner: meta.owner, repo: meta.repo, tree_sha: remoteCommit.data.tree.sha, recursive: "1", request: { signal } });
+  const remoteShaByPath = new Map<string, string>(remoteTree.data.truncated ? [] : (remoteTree.data.tree ?? []).filter((entry) => entry.type === "blob" && entry.path && entry.sha).map((entry) => [entry.path!, entry.sha!] as [string, string]));
+  recovering?.facts({ remoteFiles: remoteShaByPath.size });
 
   // Drop malformed paths (empty segments, leading/trailing slashes, . / ..).
   const wellFormed = allLocal.filter((file) => {
@@ -1655,24 +1797,43 @@ async function overwriteRemoteWithLocalLeased(meta: LocalRepositoryMeta, input: 
 
   const treeEntries: Array<{ path: string; mode: "100644"; type: "blob"; sha: string }> = [];
   const pushedShas: Record<string, string> = {};
-  await mapLimit(files, 6, async (file) => {
-    const blob = await createBlobForFile(octokit, meta, file);
+  // A file that is exactly what GitHub already holds at that path is not sent again.
+  const same = (file: LocalRepositoryFile) => Boolean(file.baseSha && file.status === "clean" && !file.committed && remoteShaByPath.get(file.path) === file.baseSha);
+  const toUpload = files.filter((file) => !same(file));
+  for (const file of files) if (same(file)) { treeEntries.push({ path: file.path, mode: "100644", type: "blob", sha: file.baseSha! }); pushedShas[file.path] = file.baseSha!; }
+  const uploadBytes = toUpload.reduce((sum, file) => sum + file.size, 0);
+  recovering?.facts({ unchangedFiles: files.length - toUpload.length });
+  recovering?.step("transfer");
+  recovering?.progress({ done: 0, total: toUpload.length, bytes: 0, totalBytes: uploadBytes });
+  let uploaded = 0;
+  let uploadedBytes = 0;
+  await mapLimitStop(toUpload, 6, async (file, _index, requestSignal) => {
+    const blob = await createBlobForFile(octokit, meta, file, requestSignal);
     treeEntries.push({ path: file.path, mode: "100644", type: "blob", sha: blob });
     pushedShas[file.path] = blob;
-  });
+    uploaded += 1;
+    uploadedBytes += file.size;
+    recovering?.progress({ done: uploaded, total: toUpload.length, bytes: uploadedBytes, totalBytes: uploadBytes, path: file.path });
+  }, signal);
 
   // Full tree (no base_tree) → remote will contain EXACTLY these files.
-  const tree = await octokit.rest.git.createTree({ owner: meta.owner, repo: meta.repo, tree: treeEntries });
+  recovering?.step("replace");
+  const tree = await octokit.rest.git.createTree({ owner: meta.owner, repo: meta.repo, tree: treeEntries, request: { signal } });
   const commit = await octokit.rest.git.createCommit({
     owner: meta.owner,
     repo: meta.repo,
     message: "Resync: local working copy as source of truth",
     tree: tree.data.sha,
     parents: [remoteHeadSha],
+    request: { signal },
   });
+  // The last moment a stop leaves GitHub as it was: moving the branch is what publishes.
+  recovering?.pointOfNoReturn();
   await octokit.rest.git.updateRef({ owner: meta.owner, repo: meta.repo, ref: `heads/${meta.branch}`, sha: commit.data.sha });
+  recovering?.replaced();
   await recordRepositoryWriteValidated(tokenHealthTarget(input));
 
+  recovering?.step("verify");
   const settlement = await settleLocalSourceOverwriteAtomically({
     repoId: meta.id,
     scope,

@@ -131,7 +131,7 @@ test("when the check fails, GitHub's version can still be taken: the book is dow
 
   network.ref = "ok";
   await dialog.getByRole("button", { name: /^Use GitHub's version/ }).click();
-  await dialog.getByRole("button", { name: "Re-clone and use GitHub", exact: true }).click();
+  await dialog.getByRole("button", { name: "Download and use GitHub's version", exact: true }).click();
   await expect(dialog.getByText("Recovery complete")).toBeVisible({ timeout: 60_000 });
   await expect(dialog.getByText("GitHub's version is now on this device.")).toBeVisible();
   await expect(banner(page)).toHaveCount(0);
