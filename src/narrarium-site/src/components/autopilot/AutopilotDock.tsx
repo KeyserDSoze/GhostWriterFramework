@@ -10,7 +10,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { parseAppRoute } from "@/assistant/context";
 import { useBookAutopilotView, useAutopilotRefresh } from "@/autopilot/hooks";
-import { isAutopilotLivePage, isAutopilotPage, autopilotLiveHref, autopilotSettingsHref } from "@/autopilot/pageRoute";
+import { isAutopilotLivePage, isAutopilotPage, autopilotLiveHref } from "@/autopilot/pageRoute";
 import type { ActiveBook } from "@/autopilot/activeBooks";
 import { useActiveBooks } from "@/autopilot/useActiveBooks";
 import { latestSummary } from "@/autopilot/summary";
@@ -380,7 +380,7 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
       <QuickCommands bookId={bookId} variant="dock" heading={null} profileHintId={profileHintId} condensed={compact} />
       {!model && (
         <Button asChild size="sm">
-          <Link to={autopilotSettingsHref(bookId)}>{t("autopilot.actions.start")}</Link>
+          <Link to={pageHref}>{t("autopilot.actions.start")}</Link>
         </Button>
       )}
     </div>

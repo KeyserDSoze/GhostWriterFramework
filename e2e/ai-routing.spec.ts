@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { KEY, bookFiles, openApp, routedSettingsOf, seed, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubBehavior, type StubCall, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, KEY, openApp, routedSettingsOf, seed, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubBehavior, type StubCall, type StubProvider } from "./helpers/autopilot";
 
 // Which provider a browser run asks, and what the page says when it did not ask the one the router names first. Two stub providers (A, B) share one timeline, in the order the requests
 // arrive, so that a spec reads who was asked and when. The router names A first and B as its fallback, for every task, and the specs change that the way a person does: through the
@@ -49,10 +49,10 @@ const order = (run: Run) => run.timeline.map((call) => call.provider).join("");
 async function begin(page: Page, options: Providers = {}): Promise<Run> {
   const timeline: StubCall[] = [];
   const delayMs = options.delayMs ?? 0;
-  const a = await startProvider({ name: "A", timeline, delayMs, ...(options.a ? { behavior: options.a } : {}) });
-  const b = await startProvider({ name: "B", timeline, delayMs, ...(options.b ? { behavior: options.b } : {}) });
+  const a = await startProvider({ name: "A", timeline, delayMs, approving: true, ...(options.a ? { behavior: options.a } : {}) });
+  const b = await startProvider({ name: "B", timeline, delayMs, approving: true, ...(options.b ? { behavior: options.b } : {}) });
   open.push(a, b);
-  const books: SeedBook[] = [{ ...BOOK, files: await bookFiles(IDEA) }];
+  const books: SeedBook[] = [{ ...BOOK, files: await entriesFiles(IDEA) }];
   const settings = routedSettingsOf({ ...FIRST, url: a.url, window: options.windowA, thinking: options.thinkingA }, { ...SECOND, url: b.url, thinking: options.thinkingB }, books, { startMs: options.startMs });
   // The context seeds every page of the spec: the run's tab and the second tab of the specs that open one.
   const { openAi } = await seed(page.context(), settings, books);
@@ -107,11 +107,12 @@ const savedPrimary = (page: Page) => page.evaluate(() => new Promise<string | nu
 }));
 
 /** The first step of the book's log: the id its task view is opened with. */
+/** The step whose calls the browser recorded: a pilot run has steps that ask nothing, so the step of the failure is the one that has calls in the store. */
 const firstActivity = (page: Page) => page.evaluate(() => new Promise<{ id: string }>((resolve) => {
-  const request = indexedDB.open("narrarium-local-repositories");
+  const request = indexedDB.open("narrarium-ai-calls");
   request.onsuccess = () => {
-    const all = request.result.transaction("files", "readonly").objectStore("files").getAll();
-    all.onsuccess = () => resolve(JSON.parse((all.result as Array<{ path: string; text: string }>).find((entry) => entry.path === "autopilot/activity.json")?.text ?? "{\"activities\":[{}]}").activities[0]);
+    const all = request.result.transaction("calls", "readonly").objectStore("calls").getAll();
+    all.onsuccess = () => resolve({ id: (all.result as Array<{ activityId: string }>)[0]?.activityId ?? "" });
   };
 }));
 
@@ -392,6 +393,7 @@ test("a failure says what each provider answered, as labelled fields in its own 
 });
 
 test("a model that takes function tools only with none is asked without the level, then with none, remembered in its row, and told with the two ways out; its requests with tools carry none from then on, and the ones without tools keep their level", async ({ page }) => {
+  test.setTimeout(300_000);
   await page.setViewportSize({ width: 1700, height: 1000 });
   const run = await begin(page, { a: { kind: "refuse-thinking-with-tools", accepts: "none" }, thinkingA: "high", delayMs: 150 });
 
@@ -412,7 +414,8 @@ test("a model that takes function tools only with none is asked without the leve
   await expect(ways.nth(1)).toContainText("«none»");
 
   // The run went on: the step that was refused was asked without the level, then with none, and the steps after it asked with none at once.
-  await expect.poll(() => run.a.calls.some((call) => call.tool === "prose"), { timeout: 40_000, message: "the run goes on to a step that writes prose" }).toBe(true);
+  // The pilot makes its versions through tools (there is no prose-only request until a scene is written): the run goes on for several more requests with tools.
+  await expect.poll(() => run.a.calls.filter((call) => call.tool !== "prose").length, { timeout: 120_000, message: "the run goes on to the next steps" }).toBeGreaterThan(8);
   const withTools = run.a.calls.filter((call) => call.tool !== "prose");
   expect(withTools.slice(0, 3).map((call) => [call.tool === withTools[0].tool, call.thinking]), "the same step: the level, no level, none").toEqual([[true, "high"], [true, undefined], [true, "none"]]);
   expect(withTools.slice(3).every((call) => call.thinking === "none"), "every request with tools after it carries none").toBe(true);

@@ -7,6 +7,16 @@ import squadsEn from "../src/i18n/locales/squads.en.ts";
 import squadsIt from "../src/i18n/locales/squads.it.ts";
 import teamHubEn from "../src/i18n/locales/teamHub.en.ts";
 import teamHubIt from "../src/i18n/locales/teamHub.it.ts";
+import pilotEn from "../src/i18n/locales/pilot.en.ts";
+import pilotIt from "../src/i18n/locales/pilot.it.ts";
+import squadRoundEn from "../src/i18n/locales/squadRound.en.ts";
+import squadRoundIt from "../src/i18n/locales/squadRound.it.ts";
+import scriptingEn from "../src/i18n/locales/scripting.en.ts";
+import scriptingIt from "../src/i18n/locales/scripting.it.ts";
+import writingEn from "../src/i18n/locales/writing.en.ts";
+import writingIt from "../src/i18n/locales/writing.it.ts";
+import mcpToolsEn from "../src/i18n/locales/mcpBookTools.en.ts";
+import mcpToolsIt from "../src/i18n/locales/mcpBookTools.it.ts";
 
 function leaves(tree, prefix = "") {
   return Object.entries(tree).flatMap(([key, value]) => (value && typeof value === "object" ? leaves(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]]));
@@ -60,8 +70,8 @@ test("the lines of the Active section cover every key the logic can produce", ()
 
 test("the texts travel with the pages and components that show them; only the menu entry is in the shell", () => {
   for (const tree of [en, it]) assert.equal("squads" in tree, false);
-  assert.equal(en.nav.squads, "Squads");
-  assert.equal(it.nav.squads, "Squadre");
+  assert.equal(en.nav.squads, "Editorial squads");
+  assert.equal(it.nav.squads, "Squadre editoriali");
   assert.notEqual(it.nav.squads, it.nav.team);
   assert.match(source("src/i18n/squads.ts"), /registerTranslations\(squadsEn, squadsIt\)/);
   for (const file of FILES) {
@@ -114,4 +124,28 @@ test("the squads surfaces keep to the design rules: text of 12px at least, touch
   assert.match(source("src/components/squads/StageCards.tsx"), /h-11 sm:h-9/);
   assert.match(source("src/pages/SquadsPage.tsx"), /h-11 sm:h-9/);
   assert.match(source("src/components/squads/fields.tsx"), /min-h-11/);
+});
+
+test("the configurations are the «editorial squads» («squadre editoriali») everywhere, and «Squadra» stays the name of the Team group", () => {
+  const trees = { squads: [squadsEn, squadsIt], pilot: [pilotEn, pilotIt], squadRound: [squadRoundEn, squadRoundIt], scripting: [scriptingEn, scriptingIt], writing: [writingEn, writingIt], teamHub: [teamHubEn, teamHubIt], mcp: [mcpToolsEn, mcpToolsIt] };
+  // The Team group is «Squadra» in Italian: its page, and the eyebrow of the squads page that sits under it, name it as such.
+  const GROUP = new Set(["squads.page.eyebrow", "teamHub.title"]);
+  for (const [name, [english, italian]] of Object.entries(trees)) {
+    for (const [key, value] of leaves(english)) {
+      if (typeof value !== "string") continue;
+      const bare = [...value.matchAll(/(^|[^\w`.\-/$])([Ss]quads?)(?![-_\w])/g)].filter((match) => !/editorial $/i.test(value.slice(0, match.index + match[1].length)));
+      assert.deepEqual(bare.map((match) => match[2]), [], `${name}.${key} (en) says «${value}»: an editorial squad is never just a squad`);
+    }
+    for (const [key, value] of leaves(italian)) {
+      if (typeof value !== "string" || GROUP.has(`${name}.${key}`) || GROUP.has(key)) continue;
+      const bare = [...value.matchAll(/\b[Ss]quadr[ae]\b(?! editorial[ei])/g)].filter((match) => !/pagina $/.test(value.slice(0, match.index)));
+      assert.deepEqual(bare.map((match) => match[0]), [], `${name}.${key} (it) says «${value}»: a squad is «squadra editoriale», «Squadra» is the Team`);
+    }
+  }
+  assert.equal(en.nav.team, "Team");
+  assert.equal(it.nav.team, "Squadra");
+  assert.equal(squadsIt.squads.page.eyebrow, "Squadra");
+  assert.equal(teamHubIt.teamHub.title, "Squadra");
+  assert.equal(squadsEn.squads.page.title, "Editorial squads");
+  assert.equal(squadsIt.squads.page.title, "Squadre editoriali");
 });

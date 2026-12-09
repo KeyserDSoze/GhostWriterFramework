@@ -52,5 +52,5 @@ Seleziona un passo in un editor e apri il suo menu (clic destro, o il pulsante t
 
 ## La squadra e i Ricercatori
 
-**Chiedi ai Provocatori** e **Chiedi ai Guardiani** interpellano la squadra editoriale sul capitolo o sulla scena in cui sei («che cosa pensano i Provocatori di questo capitolo?», «che cosa deve restare di questa scena?»), e aprono la tabella delle loro idee (vedi la guida *Provocatori e Guardiani*). Una ricerca che chiedi al Copilot («ricerca sui porti di Genova nel 1350») può nominare uno dei tuoi ricercatori («… con il ricercatore Storico») e una modalità: «senza web» per una ricerca solo AI, «solo nel libro» per le fonti del libro (vedi la guida *Ricercatori e Deep Research*).
+**Chiedi ai Provocatori** e **Chiedi ai Guardiani** interpellano la Squadra sul capitolo o sulla scena in cui sei («che cosa pensano i Provocatori di questo capitolo?», «che cosa deve restare di questa scena?»), e aprono la tabella delle loro idee (vedi la guida *Provocatori e Guardiani*). Una ricerca che chiedi al Copilot («ricerca sui porti di Genova nel 1350») può nominare uno dei tuoi ricercatori («… con il ricercatore Storico») e una modalità: «senza web» per una ricerca solo AI, «solo nel libro» per le fonti del libro (vedi la guida *Ricercatori e Deep Research*).
 

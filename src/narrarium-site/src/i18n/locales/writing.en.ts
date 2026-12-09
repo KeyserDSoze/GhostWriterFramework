@@ -63,14 +63,14 @@ export default {
       noScriptScene: "No Script yet",
     },
     actions: {
-      writeWithSquad: "Write the chapter with the squad",
+      writeWithSquad: "Write the chapter with the editorial squad",
       quickNote: "Quick: Ghostwriter proposal — no discussion, no readers.",
-      hubSquad: "Write the chapters with the squad",
-      hubSquadHint: "The squad writes chapter after chapter from the Scripts, then reads, votes and decides.",
+      hubSquad: "Write the chapters with the editorial squad",
+      hubSquadHint: "The editorial squad writes chapter after chapter from the Scripts, then reads, votes and decides.",
     },
     score: {
       title: "Votes",
-      intro: "What the readers and the Director voted on the chapter, read from the squad run that made each version.",
+      intro: "What the readers and the Director voted on the chapter, read from the editorial squad run that made each version.",
       active: "The text now in the chapter",
       proposal: "Proposal of {{date}}",
       none: "No vote on this chapter: it was written by hand or by the Ghostwriter alone.",

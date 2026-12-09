@@ -35,11 +35,6 @@ export function lastSaveFailure(): { message?: string } | null {
   return failure;
 }
 
-/** Mark the active page save clean before an action navigates away after consuming its form. */
-export function markCurrentPageSaveClean(): void {
-  useSaveStore.setState((state) => state.current ? { current: { ...state.current, dirty: false } } : state);
-}
-
 /** The page has changes that were not saved. */
 export function hasUnsavedEdits(): boolean {
   const state = useSaveStore.getState();

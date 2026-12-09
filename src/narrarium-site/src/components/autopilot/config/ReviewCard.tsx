@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Target } from "lucide-react";
 import { DIRECTOR_FILE, PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_ROUNDS, WILDCARD_MAX_VOICES, defaultDirector, directorProfilePath, parseDirector, type AutopilotOptions, type AutopilotState } from "narrarium-engine";
 import { Card } from "@/components/autopilot/Card";
-import { FormRunEstimate, OptionalNumberField, useProblemText } from "@/components/autopilot/review/ReviewFields";
+import { OptionalNumberField, useProblemText } from "@/components/autopilot/review/ReviewFields";
 import { READER_TARGET_RANGE, ReaderTargetsFields } from "@/components/autopilot/review/ReaderTargetsFields";
 import { BookRoundField } from "@/components/autopilot/review/BookRoundField";
 import { WildcardsField, type WildcardsTextField } from "@/components/autopilot/review/WildcardsField";
@@ -39,20 +39,17 @@ export interface ReviewCardProps {
   /** What the book spent so far (`stats.cost`, every run's), in the currency of its prices (`stats.currency`). */
   spent: number;
   spentCurrency?: string;
-  /** The values of the form differ from the saved ones: the estimate of the run with them is shown. */
-  changed: boolean;
-  /** What the estimate of the run reads, with the options as the form makes them. */
-  estimate: { branch?: string; structure?: BookStructure; state: AutopilotState | null; options: AutopilotOptions; brief: AutopilotState["brief"] };
+  /** What the readers' table and the director's defaults read: the structure of the book and the number of readers the review takes. */
+  estimate: { structure?: BookStructure; state: AutopilotState | null; options: AutopilotOptions };
 }
 
 /**
  * «Review» in the configuration: how far the autopilot goes before it approves a chapter and the book, and how much it may spend. The score to reach (5 to 10 by halves,
  * blank: the director's), the rounds of review of a chapter (blank: the director's), the rounds the simulated readers read in (blank: the first only), the rounds a review
  * of the book makes before it waits for the author (blank: no limit), the money cap of the book in the currency of the settings and the token cap (blank: none), each
- * with one line that says what it does. What the book spent is next to the money cap, which never resets: it is raised. Once a value changed, the estimate of the run
- * with the new values is under the fields.
+ * with one line that says what it does. What the book spent is next to the money cap, which never resets: it is raised.
  */
-const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, readers, spent, spentCurrency, changed, estimate }, ref) {
+const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, readers, spent, spentCurrency, estimate }, ref) {
   const { t } = useTranslation();
   const money = useMoney();
   const settings = useSettingsStore((state) => state.settings);
@@ -236,16 +233,6 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
         currency={currency}
         estimate={roomText}
       />
-      {changed && reading.valid && estimate.branch !== undefined && (
-        <FormRunEstimate
-          book={book}
-          branch={estimate.branch}
-          structure={estimate.structure}
-          state={estimate.state}
-          brief={estimate.brief}
-          options={{ ...estimate.options, budgetLimit: reading.budgetLimit, budgetTokens: reading.budgetTokens, ...(Object.keys(reading.policy).length ? { review: reading.policy } : { review: undefined }) }}
-        />
-      )}
     </Card>
   );
 });

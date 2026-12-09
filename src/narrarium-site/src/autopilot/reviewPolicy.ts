@@ -249,11 +249,6 @@ function roomKey(policy: ReviewPolicy | undefined): string {
   return room ? JSON.stringify([room.plateau === true, room.voices ?? null, room.rounds ?? null, room.moneyCap ?? null]) : "";
 }
 
-/** Whether a policy gives a value to one of the targets for the readers. */
-export function hasReaderTargets(policy: ReviewPolicy | undefined): boolean {
-  return policy?.readersTarget !== undefined || Object.keys(policy?.readerTargets ?? {}).length > 0 || (policy?.readersExcluded?.length ?? 0) > 0;
-}
-
 /** Whether two policies say the same: nothing and an empty policy are the same. */
 export function samePolicy(left: ReviewPolicy | undefined, right: ReviewPolicy | undefined): boolean {
   const keys: Array<"targetScore" | "maxRounds" | "readerRounds" | "campaignMaxRounds" | "readersTarget"> = ["targetScore", "maxRounds", "readerRounds", "campaignMaxRounds", "readersTarget"];

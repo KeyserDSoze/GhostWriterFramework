@@ -154,26 +154,9 @@ describe("the settings of the autopilot", () => {
     runtime.configure.mockClear();
   });
 
-  it("fill the outline with the plan unless the author turns it off", async () => {
-    render(<MemoryRouter><SetupCard book={BOOK} state={null} running={false} busy={false} disabled={false} run={run as never} {...FORM} /></MemoryRouter>);
-    const toggle = screen.getByRole("switch", { name: fixed("en")("autopilot.setup.fillOutline") });
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole("button", { name: fixed("en")("autopilot.actions.start") }));
-    await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(1));
-    expect(runtime.start).toHaveBeenCalledWith(BOOK.id, expect.objectContaining({ options: expect.objectContaining({ fillOutline: false }) }));
-  });
-
-  it("read an older state without the option as on", () => {
-    const older = state();
-    delete (older.options as Partial<typeof DEFAULT_OPTIONS>).fillOutline;
-    render(<MemoryRouter><SetupCard book={BOOK} state={older} running={false} busy={false} disabled={false} run={run as never} {...FORM} /></MemoryRouter>);
-    expect(screen.getByRole("switch", { name: fixed("en")("autopilot.setup.fillOutline") })).toHaveAttribute("aria-checked", "true");
-  });
-
   it.each<Language>(["en", "it"])("say where the brief is written: the overview links to the Scaletta, which holds the synopsis (%s)", async (language) => {
     await act(async () => { await i18n.changeLanguage(language); });
-    render(<MemoryRouter><SetupCard book={BOOK} state={null} running={false} busy={false} disabled={false} run={run as never} {...FORM} tab="overview" /></MemoryRouter>);
+    render(<MemoryRouter><SetupCard book={BOOK} state={null} running={false} busy={false} run={run as never} {...FORM} tab="overview" /></MemoryRouter>);
     expect(screen.getByRole("link", { name: fixed(language)("autopilot.config.overview.edit") })).toHaveAttribute("href", "/app/books/book-1/planning");
   });
 });

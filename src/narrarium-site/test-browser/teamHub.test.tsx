@@ -23,10 +23,10 @@ describe("the Team page", () => {
   it("opens each of the nine members of the team from one page, in four sections, each with a line that says what it is", () => {
     team();
     expect(screen.getByRole("heading", { level: 1, name: "Team" })).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Squads", "Steering", "Writing", "Challenge and defend", "Evaluation"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Editorial squads", "Steering", "Writing", "Challenge and defend", "Evaluation"]);
     // Before the book is read the squads are only a way to the page of all of them.
     const links = screen.getAllByRole("link").filter((link) => link.getAttribute("data-team-member") !== "squads" && !link.hasAttribute("data-team-squads-link"));
-    expect(screen.getByRole("link", { name: "All squads" })).toHaveAttribute("href", `${ROOT}/team/squads`);
+    expect(screen.getByRole("link", { name: "All editorial squads" })).toHaveAttribute("href", `${ROOT}/team/squads`);
     expect(links).toHaveLength(9);
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["director", "brainstormer", "ghostwriters", "researchers", "provocateurs", "guardians", "auditors", "evaluation-style", "simulated-readers"].map((id) => `${ROOT}/${id}`));
     for (const link of links) {
@@ -52,7 +52,7 @@ describe("the Team page", () => {
     team();
     expect(screen.getByRole("heading", { level: 1, name: "Squadra" })).toBeInTheDocument();
     expect(within(screen.getByRole("link", { name: /Direttore/ })).getByText(/Ti sostituisce/)).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Squadre", "Guida", "Scrittura", "Mettere alla prova e difendere", "Valutazione"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Squadre editoriali", "Guida", "Scrittura", "Mettere alla prova e difendere", "Valutazione"]);
   });
 });
 

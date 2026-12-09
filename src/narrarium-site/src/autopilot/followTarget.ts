@@ -33,6 +33,9 @@ const REWORK: ReadonlySet<AutopilotTaskKind> = new Set(["director-review", "repa
 /** The steps of the plan: the Synopsis (the entry of the chapter when the step has one). */
 const SYNOPSIS: ReadonlySet<AutopilotTaskKind> = new Set(["concept", "plan", "plan-reader", "plan-review", "replan", "summarize-imported"]);
 
+/** The step of an editorial run (the pilot's units): what it works on is the chapter it is about, whatever the stage. */
+const EDITORIAL: ReadonlySet<AutopilotTaskKind> = new Set(["editorial"]);
+
 /** The number a chapter's folder name starts with (`003-the-gate`), or 0. */
 function numberOf(slug: string): number {
   const match = /^(\d+)-/.exec(slug);
@@ -61,6 +64,15 @@ export function followTargetOf(activity: Pick<AutopilotActivity, "id" | "task" |
       return { href: `${chapterPath(bookId, chapter.slug)}/paragraphs/${padded(activity.sceneNumber)}`, kind: "scene", chapter: number, scene: activity.sceneNumber };
     }
     if (READING.has(activity.task)) return { href: `${chapterPath(bookId, chapter.slug)}/reader-evaluations`, kind: "readers", chapter: number };
+    return { href: chapterPath(bookId, chapter.slug), kind: "chapter", chapter: number };
+  }
+  if (EDITORIAL.has(activity.task)) {
+    // A unit with no chapter is the description of the book; a chapter that is not in the book yet is its entry of the Synopsis; else the chapter (its scene when it is one).
+    if (!number) return { href: scalettaHref(bookId), kind: "synopsis" };
+    if (!chapter) return entry!;
+    if (activity.sceneNumber && chapter.paragraphs.includes(padded(activity.sceneNumber))) {
+      return { href: `${chapterPath(bookId, chapter.slug)}/paragraphs/${padded(activity.sceneNumber)}`, kind: "scene", chapter: number, scene: activity.sceneNumber };
+    }
     return { href: chapterPath(bookId, chapter.slug), kind: "chapter", chapter: number };
   }
   if (SYNOPSIS.has(activity.task)) return entry ?? { href: scalettaHref(bookId), kind: "synopsis" };

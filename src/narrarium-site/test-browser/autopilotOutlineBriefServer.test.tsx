@@ -56,7 +56,7 @@ function Page() {
   );
 }
 
-const resumeButton = () => screen.getByRole("button", { name: t("autopilot.actions.resume") });
+const noResume = () => screen.queryByRole("button", { name: t("autopilot.actions.resume") });
 const saveButton = () => screen.getByRole("button", { name: t("autopilot.setup.save") });
 
 /** A book that the personal server runs, paused. */
@@ -87,14 +87,13 @@ afterEach(async () => {
 });
 
 describe("the configuration of a book that a personal server runs", () => {
-  it("shows no alert about the server, and offers Resume and Save, in English and in Italian", async () => {
+  it("shows no alert about the server, and offers Save and no start, in English and in Italian", async () => {
     onServer();
     const view = await renderWithScaletta(<Page />);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(resumeButton()).toBeEnabled();
-    expect(resumeButton()).not.toHaveAttribute("aria-describedby");
+    expect(noResume()).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: t("autopilot.config.tabs.review") }));
-    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.specialists") }));
+    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.readers") }));
     expect(saveButton()).toBeEnabled();
     fireEvent.click(saveButton());
     await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
@@ -103,17 +102,18 @@ describe("the configuration of a book that a personal server runs", () => {
     onServer();
     await renderWithScaletta(<Page />);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(resumeButton()).toBeEnabled();
+    expect(noResume()).toBeNull();
   });
 
-  it("offers Start for a book that has not started yet, and starts it", async () => {
+  it("offers no Start for a book that has not started yet: its first configuration is saved with the bar", async () => {
     mocks.book = SERVER_BOOK;
     seedRun({ book: SERVER_BOOK, noState: true, server: "online", serverInfo: SERVER_INFO });
     await renderWithScaletta(<Page />);
-    const start = screen.getByRole("button", { name: t("autopilot.actions.start") });
-    expect(start).toBeEnabled();
-    expect(start).not.toHaveAttribute("aria-describedby");
-    fireEvent.click(start);
-    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: t("autopilot.actions.start") })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: t("autopilot.config.tabs.review") }));
+    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.readers") }));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
+    expect(mocks.runtime.start).not.toHaveBeenCalled();
   });
 });

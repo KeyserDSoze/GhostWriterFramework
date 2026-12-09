@@ -27,7 +27,7 @@ const en = {
     bookMemory: "Book memory",
     groupBook: "Book",
     team: "Team",
-    squads: "Squads",
+    squads: "Editorial squads",
     needs: {
       drafts_one: "{{count}} chapter with a draft to choose",
       drafts_other: "{{count}} chapters with a draft to choose",

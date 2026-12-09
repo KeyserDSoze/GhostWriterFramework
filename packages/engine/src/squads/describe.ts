@@ -203,8 +203,8 @@ export function describeRound(resolved: ResolvedLineup, roster: SquadRoster, inp
   }
   for (const shortage of alone ? [] : resolved.shortages ?? []) {
     warnings.push(shortage.role === "reader"
-      ? (it ? `La squadra chiede ${shortage.wanted} ${plural(shortage.wanted, "lettore", "lettori")} ma nel libro ${plural(shortage.found, "è acceso", "sono accesi")} solo ${shortage.found}.` : `The squad asks for ${shortage.wanted} reader${shortage.wanted === 1 ? "" : "s"} but only ${shortage.found} ${shortage.found === 1 ? "is" : "are"} switched on in this book.`)
-      : (it ? `La squadra chiede ${shortage.wanted} ${plural(shortage.wanted, "revisore", "revisori")} ma nel libro ${plural(shortage.found, "è acceso", "sono accesi")} solo ${shortage.found}.` : `The squad asks for ${shortage.wanted} auditor${shortage.wanted === 1 ? "" : "s"} but only ${shortage.found} ${shortage.found === 1 ? "is" : "are"} switched on in this book.`));
+      ? (it ? `La squadra editoriale chiede ${shortage.wanted} ${plural(shortage.wanted, "lettore", "lettori")} ma nel libro ${plural(shortage.found, "è acceso", "sono accesi")} solo ${shortage.found}.` : `The editorial squad asks for ${shortage.wanted} reader${shortage.wanted === 1 ? "" : "s"} but only ${shortage.found} ${shortage.found === 1 ? "is" : "are"} switched on in this book.`)
+      : (it ? `La squadra editoriale chiede ${shortage.wanted} ${plural(shortage.wanted, "revisore", "revisori")} ma nel libro ${plural(shortage.found, "è acceso", "sono accesi")} solo ${shortage.found}.` : `The editorial squad asks for ${shortage.wanted} auditor${shortage.wanted === 1 ? "" : "s"} but only ${shortage.found} ${shortage.found === 1 ? "is" : "are"} switched on in this book.`));
   }
   if (validating && !alone) {
     if (!personas.length) warnings.push(it ? "Nessun lettore vota in questa validazione: approva il solo voto del Direttore." : "No readers vote in this validation: the Director's score alone approves.");

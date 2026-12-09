@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
 import { startPersonalServer, type TestPersonalServer } from "./helpers/personal-server";
 
 // «Where it runs», for the case of the owner's report: a book of GitHub on the GitHub app's token, its autopilot running in this browser, GitHub out of reach, and a real personal
@@ -28,7 +28,7 @@ test.afterAll(async () => { await ai.close(); });
 /** The page seeded with the book, the app's token and the pairing with the server, GitHub out of reach: every request to it is kept and fails, except the ones a spec answers. */
 async function open(page: Page): Promise<{ github: Array<{ url: string; authorization: string | null }> }> {
   const github: Array<{ url: string; authorization: string | null }> = [];
-  const books: SeedBook[] = [{ ...GLASS, files: await bookFiles("A harbor town built on glass hides a lie that the tide will tell.", 1) }];
+  const books: SeedBook[] = [{ ...GLASS, files: await entriesFiles("A harbor town built on glass hides a lie that the tide will tell.", 1) }];
   await seed(page, { ...settingsOf(ai.url, books), personalServer: server.pairing }, books, { githubApp: { token: APP_TOKEN, login: "e2e-user" } });
   await page.route(/^https:\/\/([a-z]+\.)?github(usercontent)?\.com\//, (route) => { github.push({ url: route.request().url(), authorization: route.request().headers().authorization ?? null }); return route.abort("blockedbyclient"); });
   // The settings are saved to the Drive of the test: the save is accepted.

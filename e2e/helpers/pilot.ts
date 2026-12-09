@@ -140,9 +140,9 @@ export async function continuePilot(page: Page): Promise<string> {
   return label;
 }
 
-/** «Change the plan or the squad» on the card: the dialog in edit mode, filled and saved. */
+/** «Change the plan or the editorial squad» on the card: the dialog in edit mode, filled and saved. */
 export async function editPlan(page: Page, choice: PlanChoice): Promise<void> {
-  await page.locator("[data-next-action]").getByRole("button", { name: "Change the plan or the squad" }).click();
+  await page.locator("[data-next-action]").getByRole("button", { name: "Change the plan or the editorial squad" }).click();
   const dialog = page.getByRole("dialog", { name: "Change the plan" });
   await expect(dialog).toBeVisible({ timeout: 30_000 });
   await fillPlan(dialog, choice);

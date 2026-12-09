@@ -134,7 +134,7 @@ describe("«Resume after a restart» in the configuration", () => {
     const view = await renderWithScaletta(<Page />);
     fireEvent.click(toggle());
     fireEvent.click(saveButton());
-    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ resumeAfterRestart: true }) }));
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ resumeAfterRestart: true }) }));
     view.unmount();
     mocks.runtime.configure.mockClear();
     onServer({ options: { resumeAfterRestart: true } });
@@ -142,7 +142,7 @@ describe("«Resume after a restart» in the configuration", () => {
     expect(toggle()).toBeChecked();
     fireEvent.click(toggle());
     fireEvent.click(saveButton());
-    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ resumeAfterRestart: false }) }));
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ resumeAfterRestart: false }) }));
   });
 
   it("changes while a run goes on through the live options, alone, as the other live options do", async () => {

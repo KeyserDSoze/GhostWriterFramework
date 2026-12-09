@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { markCurrentPageSaveClean, triggerCurrentSave, useSaveStore } from "@/store/saveStore";
+import { triggerCurrentSave, useSaveStore } from "@/store/saveStore";
 import { sameRepositorySyncTarget, triggerCurrentRepositorySync, useRepositorySyncStore } from "@/store/repositorySyncStore";
 import { buildBookExportArtifacts, epubModifiedTimestamp, normalizeMarkdownLineBreaks } from "@/export/bookExport";
 import { buildChapterDocuments } from "@/narrarium/canon";
@@ -23,14 +23,6 @@ describe("editor persistence coordination", () => {
     expect(save).toHaveBeenCalledTimes(1);
     finish(true);
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
-  });
-
-  it("clears the active save guard synchronously before a consumed form navigates", () => {
-    const save = vi.fn(() => true);
-    useSaveStore.setState({ current: { dirty: true, save } });
-    markCurrentPageSaveClean();
-    expect(useSaveStore.getState().current?.dirty).toBe(false);
-    expect(useSaveStore.getState().current?.save).toBe(save);
   });
 
   it("never syncs when active editor validation or persistence fails", async () => {

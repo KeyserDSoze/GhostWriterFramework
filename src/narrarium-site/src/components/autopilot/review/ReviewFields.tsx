@@ -1,19 +1,12 @@
-import { forwardRef, useMemo, type ReactNode } from "react";
+import { forwardRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { AutopilotOptions, AutopilotState, EstimateResult } from "narrarium-engine";
-import { BudgetOutlook } from "@/components/costs/budget/BudgetOutlook";
-import { outlookOf } from "@/costs/budgetOutlook";
+import type { EstimateResult } from "narrarium-engine";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLocale } from "@/components/autopilot/config/EstimateParts";
-import { estimateDelta, estimateRun, withoutReaderTargets, type EstimateFigures, type EstimateSources } from "@/autopilot/runEstimate";
-import { hasReaderTargets } from "@/autopilot/reviewPolicy";
+import type { EstimateFigures } from "@/autopilot/runEstimate";
 import { formatMinutes, formatMoney, formatWhole, roundMinutesRange, roundMoneyRange, roundRange, type Range } from "@/autopilot/runEstimateFormat";
-import { useBookAutopilotView } from "@/autopilot/hooks";
-import { useRunEstimateSources } from "@/autopilot/useRunEstimate";
 import type { ReviewProblem } from "@/autopilot/reviewPolicy";
-import type { BookStructure } from "@/types/book";
-import type { BookEntry } from "@/types/settings";
 import { cn } from "@/lib/utils";
 
 /** The parts that the «Review» card of the configuration and the dialog «Review the book again» share: a number that may be left blank, and the estimate in one line. */
@@ -99,28 +92,6 @@ export function EstimateLine({ label, estimate, currency, multiplier, extra }: {
   );
 }
 
-/**
- * The estimate of the run with the values of the form, made by the engine from everything known of the book (its models, its log, its files): what the review card shows
- * once a value of the review changed. The figures are the run's, as the preview of the configuration says them.
- */
-export function FormRunEstimate({ book, branch, structure, state, options, brief }: { book: BookEntry; branch: string; structure: BookStructure | undefined; state: AutopilotState | null; options: AutopilotOptions; brief: AutopilotState["brief"] }) {
-  const { t } = useTranslation();
-  const view = useBookAutopilotView(book.id);
-  const inputs = useRunEstimateSources({ book, branch, structure, state, activities: view.snapshot?.activities });
-  const { estimate } = useMemo(() => estimateRun(inputs.sources, { brief, options }), [inputs.sources, brief, options]);
-  // What the targets for the readers add: the same run without them, taken from this one.
-  const aimed = options.readers && hasReaderTargets(options.review);
-  const delta = useMemo(() => (aimed ? estimateDelta(estimate, estimateRun(inputs.sources, { brief, options: withoutReaderTargets(options) }).estimate) : null), [aimed, estimate, inputs.sources, brief, options]);
-  // A finished book has no run left to estimate: the values are for the chapters still to come and for a review of the book.
-  if (estimate.calls.max === 0) return <p data-review-estimate="nothing" className="rounded-lg border bg-muted/30 p-2.5 text-xs text-muted-foreground">{t("autopilot.review.estimate.nothing")}</p>;
-  return (
-    <>
-      <EstimateLine label={t("autopilot.review.estimate.run")} estimate={estimate} currency={sourcesCurrency(inputs.sources)} extra={aimed ? <ReadersDelta delta={delta} currency={sourcesCurrency(inputs.sources)} /> : undefined} />
-      <BudgetOutlook bookId={book.id} {...outlookOf(estimate, sourcesCurrency(inputs.sources))} />
-    </>
-  );
-}
-
 /** What the targets for the readers add to the estimate, in one line (or that they add no call): the figures of the run less the figures of the run without them. */
 export function ReadersDelta({ delta, currency }: { delta: EstimateFigures | null; currency: string }) {
   const { t } = useTranslation();
@@ -128,8 +99,4 @@ export function ReadersDelta({ delta, currency }: { delta: EstimateFigures | nul
   if (!delta) return <p data-review-readers-delta="none" className="text-muted-foreground">{t("autopilot.review.readers.deltaNone")}</p>;
   const figures = estimateFigures(delta, locale, currency, { to: t("autopilot.estimate.to"), notKnown: t("autopilot.estimate.notKnown"), notEstimated: t("autopilot.estimate.notEstimated") });
   return <p data-review-readers-delta="" className="font-medium text-foreground">{t("autopilot.review.readers.delta", figures)}</p>;
-}
-
-function sourcesCurrency(sources: EstimateSources): string {
-  return sources.currency || "USD";
 }

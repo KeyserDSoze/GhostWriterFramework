@@ -252,6 +252,18 @@ describe("the limits of a run on the server", () => {
 
 });
 
+describe("a start made the moment a run has paused", () => {
+  it("waits for the loop of the run that is ending, and is not refused as «already running» (the «Raise the budget and go on» of a stop)", async () => {
+    const release = hold();
+    await runtime.start(BOOK.id, { brief: BRIEF, options: OPTIONS });
+    await act(async () => { await runtime.pause(BOOK.id, "now"); });
+    release();
+    // The state says paused while the session may still hold its loop: whatever it is, the start at once goes through.
+    await act(async () => { await runtime.start(BOOK.id); });
+    await vi.waitFor(() => expect(savedState().status, "the run went on instead of staying paused").not.toBe("paused"), { timeout: 10_000 });
+  });
+});
+
 describe("the options that change while a run goes on", () => {
   it("are saved in the browser's state, and the live summary says where the book is published now", async () => {
     useBook(GITHUB_BOOK);

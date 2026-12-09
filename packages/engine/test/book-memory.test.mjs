@@ -481,3 +481,32 @@ test("a host that keeps the memory has it brought up to date when a chapter is a
   assert.ok(!off.store.files.has(BOOK_MEMORY_FILE));
   assert.ok(!off.ai.calls.some((call) => call.label === "memory:update"));
 });
+
+test("the calls the book memory makes are the run's calls: its stats count every request the model got, the memory's included, in the state the run leaves", async () => {
+  const run = async (bookMemory) => {
+    const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
+    const ai = createFakeAutopilotAi({
+      answer: (request) => (request.json?.name === "book_memory_patch"
+        ? { summary: "Chapter 1.", ops: [{ op: "add", section: "facts", text: "Mira confronts Orrin at the harbor.", refs: ["chapter:1"] }] }
+        : undefined),
+    });
+    const instance = new engine.AutopilotSession({ bookId: "b", store, ai, host: "server", hostLabel: "t", retryDelayMs: 0, ...(bookMemory ? { bookMemory } : {}) });
+    const quality = { version: 1, chapter: { directorMinimum: 1, readers: null, wildcards: null }, book: { directorMinimum: 1, readers: null, wildcards: null } };
+    await instance.start({ brief: { idea: "A harbor built on glass hides a lie.", targetChapters: 1, scenesPerChapter: 1, wordsPerScene: 200 }, options: { maxReaders: 1, review: { quality } } });
+    for (;;) {
+      await instance.waitForIdle();
+      const state = (await instance.snapshot()).state;
+      const gates = Object.values(state?.planning?.gates ?? {}).filter((gate) => gate.status === "waiting-author");
+      if (!gates.length) break;
+      for (const gate of gates) await instance.acknowledgePlanningGate({ gate: gate.kind, revision: gate.revision, contentDigest: gate.contentDigest });
+      await instance.start();
+    }
+    return { store, ai, state: (await instance.snapshot()).state };
+  };
+  const on = await run(true);
+  assert.equal(on.state.status, "completed");
+  assert.ok(on.ai.calls.some((call) => call.label === "memory:update"), "the memory made a call");
+  assert.equal(on.state.stats.aiCalls, on.ai.calls.length, "the run's count is the number of requests the model got");
+  const off = await run(false);
+  assert.equal(off.state.stats.aiCalls, off.ai.calls.length);
+});

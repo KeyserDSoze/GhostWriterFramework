@@ -55,6 +55,18 @@ describe("the page a step leads to", () => {
   });
 });
 
+describe("the page a step of the pilot (an editorial step) leads to", () => {
+  it("is the Synopsis for the description of the book, and the entry of the chapter while the chapter is not in the book", () => {
+    expect(target("editorial")).toEqual({ href: "/app/books/book%201/planning", kind: "synopsis" });
+    expect(target("editorial", { chapterNumber: 3 })).toEqual({ href: "/app/books/book%201/planning#outline-chapter-3", kind: "synopsis", chapter: 3 });
+  });
+
+  it("is the chapter once the book has it, and its scene when the step is about one the book has", () => {
+    expect(target("editorial", { chapterNumber: 2 })).toEqual({ href: "/app/books/book%201/chapters/002-low%20tide", kind: "chapter", chapter: 2 });
+    expect(target("editorial", { chapterNumber: 1, sceneNumber: 2 })).toEqual({ href: "/app/books/book%201/chapters/001-the-glass-harbor/paragraphs/002", kind: "scene", chapter: 1, scene: 2 });
+  });
+});
+
 describe("whether two addresses are the same page", () => {
   it("is so when only the place in the page differs", () => {
     expect(samePage("/app/books/b/planning#outline-chapter-3", "/app/books/b/planning")).toBe(true);

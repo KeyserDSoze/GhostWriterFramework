@@ -264,12 +264,15 @@ describe("the overview of the configuration", () => {
     await waitFor(() => expect(within(panel("overview")).getByText(t("autopilot.config.overview.length", { count: 2, words: formatWhole(1400, "en") }))).toBeInTheDocument());
   });
 
-  it("says that the Scaletta cannot be read here, and that the autopilot cannot start from this page", async () => {
+  it("says that the Synopsis cannot be read here, and that nothing can be saved from this page until it can", async () => {
     mocks.outlineMissing = true;
     seedBar({ noState: true });
     render(<Page />);
     await waitFor(() => expect(within(panel("overview")).getByText(t("autopilot.config.overview.unreadable"))).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: t("autopilot.actions.start") })).toBeDisabled();
+    choose("review");
+    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.readers") }));
+    expect(within(bar()).getByRole("button", { name: t("autopilot.setup.save") })).toBeDisabled();
+    expect(mocks.runtime.configure).not.toHaveBeenCalled();
   });
 
   it("has no field for chapters, scenes or words anywhere in the configuration", () => {
@@ -281,13 +284,14 @@ describe("the overview of the configuration", () => {
 });
 
 describe("the review, the save and the reset", () => {
-  it("has how the autopilot reviews the book in Review: the readers, the plan, the specialists, the pauses, the sessions, the score and the rounds, the caps and the fill of the Outline", async () => {
+  it("has what the review of the book and every run use in Review: the readers, the pause after every chapter, the score and the rounds, the caps; and nothing of the classic per-chapter pipeline", async () => {
     seedRun({ status: "paused" });
     render(<Page />);
     choose("review");
     const review = panel("review");
-    for (const key of ["readers", "readersOnPlan", "specialists", "pauseAfterEachChapter", "fillOutline"]) expect(within(review).getByRole("switch", { name: t(`autopilot.setup.${key}`) }), key).toBeInTheDocument();
-    for (const key of ["maxReaders", "chaptersPerRun"]) expect(within(review).getByLabelText(t(`autopilot.setup.${key}`)), key).toBeInTheDocument();
+    for (const key of ["readers", "pauseAfterEachChapter"]) expect(within(review).getByRole("switch", { name: t(`autopilot.setup.${key}`) }), key).toBeInTheDocument();
+    expect(within(review).getByLabelText(t("autopilot.setup.maxReaders"))).toBeInTheDocument();
+    for (const key of ["readersOnPlan", "specialists", "fillOutline", "chaptersPerRun"]) expect(i18n.exists(`autopilot.setup.${key}`), `${key} has no text any more`).toBe(false);
     // The card of the review is a chunk of its own: its fields are there once it is drawn.
     expect(await within(review).findByLabelText(t("autopilot.review.target.label"))).toBeInTheDocument();
     for (const key of ["rounds", "readerRounds", "campaignRounds", "tokens"]) expect(within(review).getByLabelText(t(`autopilot.review.${key}.label`)), key).toBeInTheDocument();
@@ -304,15 +308,15 @@ describe("the review, the save and the reset", () => {
     expect(bar()).toHaveClass("sticky", "top-0");
   });
 
-  it("saves what the review changed with configure, and the brief of the Scaletta with it, while the autopilot is stopped", async () => {
+  it("saves what the review changed with configure, without the brief (the Synopsis owns it), while the autopilot is stopped", async () => {
     seedRun({ status: "paused" });
     render(<Page />);
     await screen.findByText(IDEA);
     choose("review");
-    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.specialists") }));
+    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.readers") }));
     fireEvent.click(within(bar()).getByRole("button", { name: t("autopilot.setup.save") }));
     await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
-    expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.objectContaining({ idea: IDEA, genre: "mystery", wordsPerScene: 1400 }), options: expect.objectContaining({ specialists: false }) });
+    expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ readers: false }) });
     expect(mocks.runtime.updateOptions).not.toHaveBeenCalled();
     await waitFor(() => expect(within(bar()).getByRole("button", { name: t("autopilot.setup.save") })).toBeDisabled());
   });
@@ -322,7 +326,7 @@ describe("the review, the save and the reset", () => {
     render(<Page />);
     await screen.findByText(IDEA);
     choose("review");
-    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.specialists") }));
+    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.readers") }));
     await waitFor(() => expect(useSaveStore.getState().current?.dirty).toBe(true));
     await act(async () => { await triggerCurrentSave(); });
     await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
@@ -351,10 +355,10 @@ describe("the review, the save and the reset", () => {
 });
 
 describe("a Scaletta with no chapters", () => {
-  const EMPTY = "The Synopsis has no chapters: add them before you start.";
+  const EMPTY = "The Synopsis has no chapters: add them before the pilot starts.";
   const emptyScaletta = () => { mocks.local = new MemoryBookStore({ "director.md": "---\nname: Ada\n---\nThe vision.\n", "outline/book.md": serializeOutlineBook({ body: IDEA, origin: "author" }), "outline/_brief.md": serializeOutlineBrief({ genre: "", audience: "", wordsPerScene: 1400, synopsis: "" }) }); };
 
-  it("says why the autopilot cannot start, in the overview with a way to the Scaletta, and the start is off with the same reason", async () => {
+  it("says why the pilot has nothing to write, in the overview with a way to the Synopsis, and the page has no start to refuse", async () => {
     emptyScaletta();
     seedBar({ noState: true });
     render(<Page />);
@@ -362,28 +366,23 @@ describe("a Scaletta with no chapters", () => {
     const overview = panel("overview");
     expect(within(overview).getByText(EMPTY)).toBeInTheDocument();
     expect(within(overview).getAllByRole("link", { name: t("autopilot.config.overview.edit") })[0]).toHaveAttribute("href", `${ROOT}/planning`);
-    const start = within(document.querySelector("[data-autopilot-start]") as HTMLElement).getByRole("button", { name: t("autopilot.actions.start") });
-    expect(start).toBeDisabled();
-    expect(document.getElementById(start.getAttribute("aria-describedby") ?? "")).toHaveTextContent(EMPTY);
-    fireEvent.click(start);
+    expect(screen.queryByRole("button", { name: t("autopilot.actions.start") })).not.toBeInTheDocument();
     expect(mocks.runtime.start).not.toHaveBeenCalled();
   });
 
-  it("does not stop a book that has a plan, whose chapters are in the plan: it starts as it did", async () => {
+  it("does not say it of a book that has a plan, whose chapters are in the plan", async () => {
     emptyScaletta();
     seedRun({ status: "paused" });
     render(<Page />);
     await screen.findByText(IDEA);
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
-    expect(within(document.querySelector("[data-autopilot-start]") as HTMLElement).getByRole("button", { name: t("autopilot.actions.resume") })).toBeEnabled();
   });
 
-  it("does not stop a book that has entries in its Scaletta", async () => {
+  it("does not say it of a book that has entries in its Synopsis", async () => {
     seedBar({ noState: true });
     render(<Page />);
     await screen.findByText(IDEA);
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
-    expect(within(document.querySelector("[data-autopilot-start]") as HTMLElement).getByRole("button", { name: t("autopilot.actions.start") })).toBeEnabled();
   });
 });
 
@@ -395,7 +394,7 @@ describe("a book created from a size", () => {
     await screen.findByText(IDEA);
     choose("review");
     expect(field("autopilot.setup.maxReaders")).toHaveValue(3);
-    expect(screen.getByRole("switch", { name: t("autopilot.setup.readersOnPlan") })).toBeChecked();
+    expect(screen.getByRole("switch", { name: t("autopilot.setup.readers") })).toBeChecked();
   });
 });
 
@@ -420,7 +419,7 @@ describe("publishing", () => {
     fireEvent.click(screen.getByRole("radio", { name: t("autopilot.quick.publish.choice.off") }));
     fireEvent.click(within(bar()).getByRole("button", { name: t("autopilot.setup.save") }));
     await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
-    expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ publishEvery: "off", syncAfterChapter: false }) });
+    expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ publishEvery: "off", syncAfterChapter: false }) });
   });
 
   it("shows the choice the author made from the quick commands, not an older switch that says otherwise", () => {
@@ -455,7 +454,7 @@ describe("while the autopilot runs", () => {
     expect(await screen.findByLabelText(t("autopilot.review.target.label"))).toBeDisabled();
     for (const key of ["rounds", "tokens"]) expect(field(`autopilot.review.${key}.label`), key).toBeDisabled();
     expect(screen.getByLabelText(t("autopilot.review.money.label", { currency: "USD" }))).toBeDisabled();
-    expect(screen.getByRole("switch", { name: t("autopilot.setup.specialists") })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: t("autopilot.setup.readers") })).toBeDisabled();
   });
 
   it("changes where it publishes and the pause after every chapter with updateOptions, and nothing else", async () => {
@@ -658,41 +657,44 @@ describe("the danger zone", () => {
   });
 });
 
-describe("the button at the bottom", () => {
-  const bottom = () => document.querySelector<HTMLElement>("[data-autopilot-start]") as HTMLElement;
+describe("the page starts nothing: the pilot is planned and started from the Autopilot page", () => {
+  const nothingStarts = () => {
+    for (const name of [t("autopilot.actions.start"), t("autopilot.actions.resume"), t("autopilot.actions.retry"), t("autopilot.actions.approvePlan")]) expect(screen.queryByRole("button", { name }), name).not.toBeInTheDocument();
+    expect(document.querySelector("[data-autopilot-start] button")).toBeNull();
+  };
 
-  it("starts a book that never started with the brief of the Scaletta, and opens the live page", async () => {
+  it("has no start for a book that never started, and saves its first configuration with the bar", async () => {
     seedBar({ noState: true });
     render(<Page />);
     await screen.findByText(IDEA);
-    expect(bottom().compareDocumentPosition(document.querySelector("[role=tablist]") as Node) & Node.DOCUMENT_POSITION_PRECEDING, "after the parts").toBeTruthy();
-    fireEvent.click(within(bottom()).getByRole("button", { name: t("autopilot.actions.start") }));
-    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith("book-1", { brief: expect.objectContaining({ idea: IDEA }), options: expect.anything() }));
-    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(`${ROOT}/autopilot`));
-    expect(await screen.findByText("The live page")).toBeInTheDocument();
+    nothingStarts();
+    choose("review");
+    type(field("autopilot.setup.maxReaders"), "4");
+    fireEvent.click(within(bar()).getByRole("button", { name: t("autopilot.setup.save") }));
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ maxReaders: 4 }) }));
+    expect(mocks.runtime.start).not.toHaveBeenCalled();
+    expect(screen.getByTestId("location")).toHaveTextContent(SETTINGS);
   });
 
-  it("resumes a book that is stopped, saving what was changed first, and opens the live page", async () => {
-    seedRun({ status: "paused" });
+  it("has no resume for a book that is stopped, a book that failed, or one that is complete", async () => {
+    for (const status of ["paused", "error", "completed"] as const) {
+      seedRun({ status });
+      const view = render(<Page />);
+      await screen.findByText(IDEA);
+      nothingStarts();
+      view.unmount();
+    }
+    expect(mocks.runtime.start).not.toHaveBeenCalled();
+  });
+
+  it("keeps what was typed when the save fails, and does not leave the page", async () => {
+    seedBar({ noState: true });
+    mocks.runtime.configure.mockRejectedValueOnce(new Error("No working copy."));
     render(<Page />);
     await screen.findByText(IDEA);
     choose("review");
     type(field("autopilot.setup.maxReaders"), "4");
-    fireEvent.click(within(bottom()).getByRole("button", { name: t("autopilot.actions.resume") }));
-    await waitFor(() => expect(mocks.runtime.start).toHaveBeenCalledWith("book-1"));
-    expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.objectContaining({ idea: IDEA }), options: expect.objectContaining({ maxReaders: 4 }) });
-    expect(mocks.runtime.configure.mock.invocationCallOrder[0]).toBeLessThan(mocks.runtime.start.mock.invocationCallOrder[0]);
-    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(`${ROOT}/autopilot`));
-  });
-
-  it("does not leave the page when the start fails, so that nothing that was written is lost", async () => {
-    seedBar({ noState: true });
-    mocks.runtime.start.mockRejectedValueOnce(new Error("No AI model."));
-    render(<Page />);
-    await screen.findByText(IDEA);
-    choose("review");
-    type(field("autopilot.setup.maxReaders"), "4");
-    fireEvent.click(within(bottom()).getByRole("button", { name: t("autopilot.actions.start") }));
+    fireEvent.click(within(bar()).getByRole("button", { name: t("autopilot.setup.save") }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
     expect(screen.getByTestId("location")).toHaveTextContent(SETTINGS);
     expect(field("autopilot.setup.maxReaders")).toHaveValue(4);

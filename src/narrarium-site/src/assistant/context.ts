@@ -523,7 +523,7 @@ export function buildContextTitle(
     case "book-team":
       return "Team";
     case "book-squads":
-      return "Squads";
+      return "Editorial squads";
     case "book-provocateurs":
       return "Provocateurs";
     case "book-guardians":
@@ -599,7 +599,7 @@ export function buildContextSummary(
     case "book-team":
       return `The team of ${structure?.title ?? book?.name ?? "book"}: the Director, Brainstormer, Ghostwriters, Researchers, Provocateurs, Guardians, Auditors, evaluation style and simulated readers, each with its own page.`;
     case "book-squads":
-      return `The squads of ${structure?.title ?? book?.name ?? "book"}: the lineups of the team for design, Scripts and writing (who makes the work, who challenges it, who votes and who decides), several for each family, with one default the autopilot fields.`;
+      return `The editorial squads of ${structure?.title ?? book?.name ?? "book"}: the lineups of the team for design, Scripts and writing (who makes the work, who challenges it, who votes and who decides), several for each family, with one default the autopilot fields.`;
     case "book-provocateurs":
       return `Managing the Provocateurs of the editorial team (who challenge the work with divergent ideas and objections) for ${structure?.title ?? book?.name ?? "book"}.`;
     case "book-guardians":

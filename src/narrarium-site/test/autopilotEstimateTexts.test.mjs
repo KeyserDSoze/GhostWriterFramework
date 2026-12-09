@@ -23,9 +23,9 @@ const SIZES = keys(autopilotEn.autopilot.presets, "autopilot.presets.");
 const PREVIEW = keys(autopilotEn.autopilot.estimate, "autopilot.estimate.");
 const REST = keys(autopilotEn.autopilot.approval.rest, "autopilot.approval.rest.");
 
-test("the sizes of the form and the preview of the run have their texts in the catalogue loaded with the pages of the autopilot, in both languages, and nowhere else", () => {
+test("the sizes of the form and the estimates of the run have their texts in the catalogue loaded with the pages of the autopilot, in both languages, and nowhere else", () => {
   assert.ok(SIZES.length >= 8, `the sizes have their texts (${SIZES.length})`);
-  assert.ok(PREVIEW.length >= 50, `the preview has its texts (${PREVIEW.length})`);
+  assert.ok(PREVIEW.length >= 20, `the estimates have their texts (${PREVIEW.length})`);
   assert.deepEqual(keys(autopilotIt.autopilot.presets, "autopilot.presets.").sort(), [...SIZES].sort());
   assert.deepEqual(keys(autopilotIt.autopilot.estimate, "autopilot.estimate.").sort(), [...PREVIEW].sort());
   for (const key of [...SIZES, ...PREVIEW]) {
@@ -64,14 +64,17 @@ test("every warning the engine can give is said by the page in its own words, or
   assert.ok(union, "the engine declares its warnings as a union");
   const codes = [...union[1].matchAll(/code: "([A-Za-z]+)"/g)].map((match) => match[1]);
   assert.deepEqual([...codes].sort(), ["noModel", "noPrice", "noSpeed", "reasoningModel", "smallOutput", "smallWindow"]);
-  // The page's own words for the notes that repeat for every role of a model; the other codes keep the engine's text, in the language of the book.
+  // The page says what stops a run in its own words (a role with no model) or in the engine's (a window or a reply that is too small); a missing price or speed, and a model that
+  // reasons, are said by the figures themselves («Not known», «Not estimated»), so the page keeps no sentence for them.
   const ENGINE_WORDS = ["smallWindow", "smallOutput"];
-  for (const code of codes.filter((entry) => !ENGINE_WORDS.includes(entry))) {
+  const SAID_BY_THE_FIGURES = ["noPrice", "noSpeed", "reasoningModel"];
+  for (const code of codes.filter((entry) => !ENGINE_WORDS.includes(entry) && !SAID_BY_THE_FIGURES.includes(entry))) {
     for (const [language, locale] of Object.entries({ en: autopilotEn, it: autopilotIt })) {
       const text = code === "noModel" ? [locale.autopilot.estimate.warning.noModel, locale.autopilot.estimate.warning.noModelServer] : [locale.autopilot.estimate.warning[code]];
       for (const line of text) assert.ok(String(line ?? "").trim(), `${language}: ${code}`);
     }
   }
+  for (const code of SAID_BY_THE_FIGURES) assert.ok(codes.includes(code), `${code} is still an engine warning`);
   for (const severity of ["error", "warning", "info"]) {
     assert.ok(autopilotEn.autopilot.estimate.severity[severity] && autopilotIt.autopilot.estimate.severity[severity], severity);
   }
@@ -95,11 +98,6 @@ test("a book that never ran has no «No activity yet» and no «Nothing has happ
   }
 });
 
-test("the title of the preview is the one the owner asked for, in both languages", () => {
-  assert.equal(autopilotEn.autopilot.estimate.title, "What to expect from this run");
-  assert.equal(autopilotIt.autopilot.estimate.title, "Cosa aspettarsi da questa corsa");
-});
-
 test("what the rest will cost, at the end of the plan, has its texts in the catalogue loaded with the pages of the autopilot, in both languages, and nowhere else", () => {
   assert.deepEqual([...REST].sort(), ["autopilot.approval.rest.again", "autopilot.approval.rest.full", "autopilot.approval.rest.intro", "autopilot.approval.rest.router", "autopilot.approval.rest.smallOutput", "autopilot.approval.rest.smallWindow", "autopilot.approval.rest.smallWindowDefault", "autopilot.approval.rest.tightWindow", "autopilot.approval.rest.tightWindowDefault", "autopilot.approval.rest.title", "autopilot.approval.rest.tokens", "autopilot.approval.rest.working"]);
   assert.deepEqual(keys(autopilotIt.autopilot.approval.rest, "autopilot.approval.rest.").sort(), [...REST].sort());
@@ -117,7 +115,7 @@ test("the card at the end of the plan is called what the owner asked for, in bot
   assert.match(autopilotIt.autopilot.approval.rest.intro, /stima, non un preventivo/i);
 });
 
-test("the words the card shares with the preview of the form are the same words: it adds no second way to say a figure that is not known", () => {
+test("the words the card shares with the estimate of the pilot plan are the same words: it adds no second way to say a figure that is not known", () => {
   for (const locale of [autopilotEn, autopilotIt]) {
     for (const key of ["notKnown", "notEstimated", "costWhy", "minutesWhy", "minutesWhyRoles"]) assert.ok(String(locale.autopilot.estimate[key]).trim(), key);
     assert.equal(get(locale, "autopilot.approval.rest.notKnown"), undefined);

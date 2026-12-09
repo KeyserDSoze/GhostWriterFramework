@@ -340,12 +340,12 @@ const TEXTS: Record<PilotActionId, (context: ActionContext) => { label: Text; hi
   "continue-scripts": (c) => ({ label: say(`Continue with the Scripts (${c.count ?? 0} left)`, `Continua con gli Script (ne mancano ${c.count ?? 0})`), hint: say("Only the chapters still without Scripts are made.", "Si fanno solo i capitoli ancora senza Script.") }),
   "decide-scripts-director": () => ({ label: say("Let the Director choose the Scripts", "Lascia scegliere al Direttore gli Script"), hint: say("The Director compares the Scripts and each proposal scene by scene.", "Il Direttore confronta gli Script e ogni proposta scena per scena.") }),
   "review-scripts": () => ({ label: say("Review the Scripts", "Rivedi gli Script"), hint: say("You choose among the Scripts and their proposals.", "Scegli tu tra gli Script e le loro proposte.") }),
-  "validate-scripts": () => ({ label: say("Validate and approve the Scripts", "Valida e approva gli Script"), hint: say("Each chapter's Scripts are read again by the validate squad; what passes is approved.", "Gli Script di ogni capitolo sono riletti dalla squadra di validazione; ciò che passa è approvato.") }),
+  "validate-scripts": () => ({ label: say("Validate and approve the Scripts", "Valida e approva gli Script"), hint: say("Each chapter's Scripts are read again by the validate editorial squad; what passes is approved.", "Gli Script di ogni capitolo sono riletti dalla squadra editoriale di validazione; ciò che passa è approvato.") }),
   "start-writing": (c) => ({ label: say(`Start writing the chapters (${c.count ?? 0})`, `Inizia a scrivere i capitoli (${c.count ?? 0})`), hint: say(`Each chapter is written from its approved Scripts${c.each ? " and validated as it is made" : ""}.`, `Ogni capitolo si scrive dai suoi Script approvati${c.each ? " e si valida appena fatto" : ""}.`) }),
   "continue-writing": (c) => ({ label: say(`Continue writing (chapter ${c.chapter ?? 1} of ${c.total ?? 1})`, `Continua a scrivere (capitolo ${c.chapter ?? 1} di ${c.total ?? 1})`), hint: say("The next chapter is written on the summary of the ones before.", "Il prossimo capitolo si scrive sul riassunto di quelli prima.") }),
   "decide-writing-director": () => ({ label: say("Let the Director choose the chapters", "Lascia scegliere al Direttore i capitoli"), hint: say("The Director chooses between each written chapter and its proposal.", "Il Direttore sceglie tra ogni capitolo scritto e la sua proposta.") }),
   "review-writing": () => ({ label: say("Review the chapters", "Rivedi i capitoli"), hint: say("You choose among the chapters and their proposals.", "Scegli tu tra i capitoli e le loro proposte.") }),
-  "validate-writing": () => ({ label: say("Validate the chapters", "Valida i capitoli"), hint: say("Each written chapter is read again by the validate squad; what passes is approved and frozen.", "Ogni capitolo scritto è riletto dalla squadra di validazione; ciò che passa è approvato e congelato.") }),
+  "validate-writing": () => ({ label: say("Validate the chapters", "Valida i capitoli"), hint: say("Each written chapter is read again by the validate editorial squad; what passes is approved and frozen.", "Ogni capitolo scritto è riletto dalla squadra editoriale di validazione; ciò che passa è approvato e congelato.") }),
   "resume-after-pause": (c) => ({ label: say(`Resume — ${STAGE_NAMES[c.stage ?? "design-create"].en}`, `Riprendi — ${STAGE_NAMES[c.stage ?? "design-create"].it}`), hint: say("It goes on where you paused it; nothing is decided by resuming.", "Riparte da dove l'hai fermato; riprendere non decide nulla.") }),
   "fix-upstream-design": () => ({ label: say("Approve the Synopsis first", "Approva prima la Sinossi"), hint: say("The Scripts are written from an approved design.", "Gli Script si scrivono da un progetto approvato.") }),
   "fix-upstream-scripts": () => ({ label: say("Approve the Scripts first", "Approva prima gli Script"), hint: say("The chapters are written from approved Scripts.", "I capitoli si scrivono da Script approvati.") }),
@@ -357,7 +357,7 @@ const TEXTS: Record<PilotActionId, (context: ActionContext) => { label: Text; hi
   "finished-plan": () => ({ label: say("The plan is done", "Il piano è finito"), hint: say("Every stage that was on is done: change the plan to go further.", "Ogni fase attiva è finita: cambia il piano per andare oltre.") }),
   "finished-all": () => ({ label: say("The book is written and approved", "Il libro è scritto e approvato"), hint: say("Open the result.", "Apri il risultato.") }),
   "open-stage": (c) => ({ label: say(c.stage?.startsWith("design") ? "Review it myself in the Studio" : c.stage?.startsWith("scripting") ? "Review it myself in Scripting" : "Review it myself in Writing", c.stage?.startsWith("design") ? "Rivedi io nello Studio" : c.stage?.startsWith("scripting") ? "Rivedi io in Script" : "Rivedi io in Scrittura"), hint: say("Open the page of this stage.", "Apri la pagina di questa fase.") }),
-  "change-plan": () => ({ label: say("Change the plan or the squad", "Cambia il piano o la squadra"), hint: say("Edit the stages, the squads, where it stops and the budget.", "Modifica le fasi, le squadre, dove si ferma e il budget.") }),
+  "change-plan": () => ({ label: say("Change the plan or the editorial squad", "Cambia il piano o la squadra editoriale"), hint: say("Edit the stages, the editorial squads, where it stops and the budget.", "Modifica le fasi, le squadre editoriali, dove si ferma e il budget.") }),
   "run-one-chapter": () => ({ label: say("Run only one chapter", "Fai solo un capitolo"), hint: say("Work on one chapter and stop.", "Lavora su un capitolo e si ferma.") }),
 };
 
@@ -488,9 +488,9 @@ export function applyPilotEdit(plan: PilotPlan, edit: PilotEdit, progress: Recor
       const family = splitStage(stage).family;
       const known = squads ? squads.find((entry) => entry.id === change.squad) : undefined;
       const declared = known?.family ?? familyOfSquadId(change.squad);
-      if (state === "done") problems.push({ path: `stages.${stage}.squad`, code: "stage-done", message: `${stage} is done: its squad cannot change.` });
-      else if (squads && !known) problems.push({ path: `stages.${stage}.squad`, code: "unknown-squad", message: `There is no squad «${change.squad}».` });
-      else if (declared && declared !== family) problems.push({ path: `stages.${stage}.squad`, code: "wrong-family", message: `The squad «${change.squad}» is for ${declared}, not for ${stage}.` });
+      if (state === "done") problems.push({ path: `stages.${stage}.squad`, code: "stage-done", message: `${stage} is done: its editorial squad cannot change.` });
+      else if (squads && !known) problems.push({ path: `stages.${stage}.squad`, code: "unknown-squad", message: `There is no editorial squad «${change.squad}».` });
+      else if (declared && declared !== family) problems.push({ path: `stages.${stage}.squad`, code: "wrong-family", message: `The editorial squad «${change.squad}» is for ${declared}, not for ${stage}.` });
       else {
         next.stages[stage].squad = change.squad;
         delete next.resolved[stage];

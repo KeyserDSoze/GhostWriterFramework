@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPOSITORY_SYNC_INTERVAL_MS, triggerCurrentRepositorySync, triggerOfficialRepositoryCheckpoint, useRegisterRepositorySync, useRepositorySyncStore } from "@/store/repositorySyncStore";
-import { markCurrentPageSaveClean, triggerCurrentSave, useSaveStore } from "@/store/saveStore";
+import { triggerCurrentSave, useSaveStore } from "@/store/saveStore";
 
 const target = { bookId: "book", owner: "owner", repo: "repo", branch: "main", accountIdentity: "account" };
 
@@ -19,7 +19,7 @@ afterEach(() => {
 describe("batched repository sync", () => {
   it("keeps 20 local saves local until the five-minute tick, then pushes once", async () => {
     const sync = vi.fn(() => true);
-    const save = vi.fn(() => { markCurrentPageSaveClean(); return true; });
+    const save = vi.fn(() => { useSaveStore.setState((state) => (state.current ? { current: { ...state.current, dirty: false } } : state)); return true; });
     useSaveStore.setState({ current: { dirty: true, save } });
     renderHook(() => useRegisterRepositorySync({ busy: false, onSync: sync, target, availability: "ready", cadence: "five-minutes" }));
 

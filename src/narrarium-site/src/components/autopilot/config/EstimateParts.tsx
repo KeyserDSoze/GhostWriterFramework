@@ -2,9 +2,9 @@ import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Info, XCircle } from "lucide-react";
-import type { AiRuntimeConfig, EstimateCapability, EstimateResult } from "narrarium-engine";
+import type { EstimateCapability, EstimateResult } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
-import { ROLES, roleOf, type EstimateBasis, type RoleId, type WarningGroup } from "@/autopilot/runEstimate";
+import { ROLES, roleOf, type EstimateBasis, type RoleId } from "@/autopilot/runEstimate";
 import type { Range } from "@/autopilot/runEstimateFormat";
 import { cn } from "@/lib/utils";
 
@@ -158,58 +158,5 @@ export function WarningBox({ code, severity, capabilities, children, buttons }: 
         {buttons && <div className="flex flex-wrap gap-2">{buttons}</div>}
       </div>
     </li>
-  );
-}
-
-export interface EstimateWarningsProps {
-  groups: readonly WarningGroup[];
-  /** Where the book runs: the way to give a role a model is a row of the AI Router here, and the settings of the personal server there. */
-  host: "browser" | "server";
-  /** The configuration the estimate was made with: with no integration at all, the way to a model is AI Integrations. */
-  ai: AiRuntimeConfig | null;
-  /** The language the engine's own sentences are in, so that they can be marked with it. */
-  textLanguage: "it" | "en";
-}
-
-/** The warnings of an estimate in words, each with the way to put it right when there is one: a role with no model, a window that is too small. */
-export function EstimateWarnings({ groups, host, ai, textLanguage }: EstimateWarningsProps) {
-  const { t } = useTranslation();
-  const { roleName, roleNames } = useRoleNames();
-  if (groups.length === 0) return null;
-
-  const action = (group: WarningGroup): ReactNode => {
-    if (group.code === "noModel") {
-      if (host === "server") return <ActionLink to="/app/settings/server">{t("autopilot.estimate.actions.server")}</ActionLink>;
-      if ((ai?.aiIntegrations.length ?? 0) === 0) return <ActionLink to="/app/settings/ai-integrations">{t("autopilot.estimate.actions.integrations")}</ActionLink>;
-      return uniqueRoles(group.capabilities).map((role) => (
-        <ActionLink key={role} to={`/app/settings/ai-router#router-row-${rowOf(role, group.capabilities)}`}>{t("autopilot.estimate.actions.routerRow", { role: roleName(role) })}</ActionLink>
-      ));
-    }
-    if (group.code === "smallWindow") {
-      if (host === "server") return <ActionLink to="/app/settings/server">{t("autopilot.estimate.actions.server")}</ActionLink>;
-      return <ActionLink to={`/app/settings/ai-router#router-row-${group.capability}`}>{t("autopilot.estimate.actions.routerRow", { role: roleName(roleOf(group.capability)) })}</ActionLink>;
-    }
-    return null;
-  };
-
-  const sentence = (group: WarningGroup): ReactNode => {
-    switch (group.code) {
-      case "noModel": return t(host === "server" ? "autopilot.estimate.warning.noModelServer" : "autopilot.estimate.warning.noModel", { roles: roleNames(group.capabilities) });
-      case "noPrice":
-      case "noSpeed":
-      case "reasoningModel": return t(`autopilot.estimate.warning.${group.code}`, { model: isolate(group.model), roles: roleNames(group.capabilities) });
-      // The engine's own words, in the language of the book.
-      default: return <span lang={textLanguage}>{group.text}</span>;
-    }
-  };
-
-  return (
-    <ul aria-label={t("autopilot.estimate.warnings.label")} className="space-y-2">
-      {groups.map((group, index) => (
-        <WarningBox key={`${group.code}:${index}`} code={group.code} severity={group.severity} capabilities={"capability" in group ? [group.capability] : undefined} buttons={action(group)}>
-          {sentence(group)}
-        </WarningBox>
-      ))}
-    </ul>
   );
 }

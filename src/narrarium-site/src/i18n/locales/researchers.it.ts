@@ -1,7 +1,7 @@
 /** Testi della pagina dei Ricercatori e dei comandi di ricerca della pagina Deep Research (vedi `@/i18n/researchers`). */
 const researchersIt = {
   researchers: {
-    eyebrow: "Squadra editoriale",
+    eyebrow: "Squadra",
     title: "Ricercatori",
     description: "I ricercatori rispondono alle domande di fatto: il Ricercatore generale / Deep Research e i tuoi, ognuno con il suo mandato, le modalità in cui lavora, le fonti che può usare e i suoi limiti. Ogni ricerca che fanno è conservata nell'archivio Deep Research.",
     archiveNote: "Ogni ricerca di questi ricercatori — con fonti esterne, solo AI o sulle fonti del libro — è conservata nell'archivio Deep Research, con chi l'ha chiesta, perché e su cosa si basa.",

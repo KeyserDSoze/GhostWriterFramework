@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
 
 // Budgets (spec point 5), with GitHub blocked and a fake AI provider whose model has a price: a small monthly budget of all the books is set from the dashboard; the run makes its
 // calls; the top bar warns when the budget is at 80% (in words, and the call that goes on is held back so that the state can be looked at); the autopilot is then paused by the
@@ -42,7 +42,7 @@ test("a budget warns at 80%, pauses the autopilot at 100% through the engine's o
   await page.setViewportSize({ width: 1500, height: 1000 });
   const github: string[] = [];
   await page.route(/^https:\/\/([a-z-]+\.)?github(usercontent)?\.com\//, (route) => { github.push(route.request().url()); return route.abort("blockedbyclient"); });
-  const books = [{ id: BOOK_ID, repo: LOCAL_REPOSITORY_ID, name: BOOK_NAME, files: await bookFiles(IDEA, 6) }];
+  const books = [{ id: BOOK_ID, repo: LOCAL_REPOSITORY_ID, name: BOOK_NAME, files: await entriesFiles(IDEA, 6) }];
   const settings = settingsOf(ai.url, books);
   settings.aiIntegrations[0].chatModels[0] = { ...settings.aiIntegrations[0].chatModels[0], pricing: PRICE } as typeof settings.aiIntegrations[0]["chatModels"][0];
   const { openAi } = await seed(page, settings, books, { marker: "narrarium-e2e-budgets-seeded-v1" });

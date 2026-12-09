@@ -10,7 +10,7 @@ export default {
     list: "Auditor di questo libro",
     editor: "Scheda dell'auditor",
     select: "Scegli un auditor per vederlo e modificarlo.",
-    devilsAdvocate: "L'Avvocato del diavolo non è un auditor: è uno dei Provocatori della squadra editoriale. Nemmeno i Guardiani sono auditor: argomentano, gli auditor controllano.",
+    devilsAdvocate: "L'Avvocato del diavolo non è un auditor: è uno dei Provocatori della Squadra. Nemmeno i Guardiani sono auditor: argomentano, gli auditor controllano.",
     openWildcards: "Apri i Provocatori",
     styleTitle: "Stile di valutazione: «{{title}}»",
     origin: {

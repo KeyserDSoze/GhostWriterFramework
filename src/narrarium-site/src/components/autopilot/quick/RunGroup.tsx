@@ -147,11 +147,9 @@ function Stopped({ model, profileHintId, runExtra, trailing, primary, pilot }: {
   }
   // A book that is complete has nothing left to run in the live panel; on its page the author adds chapters, in the settings.
   if (completed && variant === "dock") return null;
-  // A complete book is extended by the chapter entries the author adds to its Scaletta: this band has no read of the Scaletta, so it offers to add them (the
-  // configuration, which reads the Scaletta, offers to write them).
-  const extending = false;
+  // A complete book is extended by the chapter entries the author adds to its Synopsis: this band offers to add them, and the pilot plan writes them.
   // On the page of every book, a book that is complete leads to its result, which its live page shows first.
-  if (completed && !extending && variant === "hub") {
+  if (completed && variant === "hub") {
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild size="sm">
@@ -163,7 +161,7 @@ function Stopped({ model, profileHintId, runExtra, trailing, primary, pilot }: {
       </div>
     );
   }
-  if (completed && !extending) {
+  if (completed) {
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild size="sm">
@@ -179,7 +177,7 @@ function Stopped({ model, profileHintId, runExtra, trailing, primary, pilot }: {
   const blocked = acting || noAi;
   // A run that never started is started, not resumed: the card of the page of every book says it (the page of the book has its own invitation).
   const starting = variant === "hub" && summary.status === "idle";
-  const main = extending ? t("autopilot.actions.writeNewChapters") : awaitingPlan ? t("autopilot.actions.approvePlan") : summary.status === "error" ? t("autopilot.actions.retry") : starting ? t("autopilot.actions.start") : t("autopilot.actions.resume");
+  const main = awaitingPlan ? t("autopilot.actions.approvePlan") : summary.status === "error" ? t("autopilot.actions.retry") : starting ? t("autopilot.actions.start") : t("autopilot.actions.resume");
   const described = [model.profileStop ? profileHintId : undefined, noAi ? ids.noAi : undefined].filter(Boolean).join(" ") || undefined;
   const pilotAction = pilot ? pilot.next.primary : null;
   return (

@@ -56,12 +56,12 @@ export function useSquads(bookId: string | undefined, enabled = true): SquadsSta
     loaded,
     error,
     reload,
-    save: (squad) => commit(squadChanges(squad, { now: new Date(), expectedHash: current.current?.hashes[squad.id] ?? null }), `Squads: ${squad.name || squad.id}`),
-    remove: (id) => commit(squadDeleteChanges(id, { expectedHash: current.current?.hashes[id] ?? null }), `Squads: delete ${id}`),
+    save: (squad) => commit(squadChanges(squad, { now: new Date(), expectedHash: current.current?.hashes[squad.id] ?? null }), `Editorial squads: ${squad.name || squad.id}`),
+    remove: (id) => commit(squadDeleteChanges(id, { expectedHash: current.current?.hashes[id] ?? null }), `Editorial squads: delete ${id}`),
     setDefault: (family, id) => {
       const live = current.current;
       const defaults = { ...(live?.defaults ?? {}), [family]: id };
-      return commit(squadDefaultsChanges(defaults, { expectedHash: live?.defaultsHash ?? null }), `Squads: default of ${family}`);
+      return commit(squadDefaultsChanges(defaults, { expectedHash: live?.defaultsHash ?? null }), `Editorial squads: default of ${family}`);
     },
   };
 }

@@ -89,7 +89,7 @@ test.describe("on a computer", () => {
     await expect(page.locator("[data-team-member]")).toHaveCount(9);
     // On its own page the group is open, with the Squads first.
     await expect(menu(page).getByRole("button", { name: /Team/ })).toHaveAttribute("aria-expanded", "true");
-    await expect(menu(page).getByRole("link", { name: "Squads" })).toHaveAttribute("href", `${ROOT}/team/squads`);
+    await expect(menu(page).getByRole("link", { name: "Editorial squads" })).toHaveAttribute("href", `${ROOT}/team/squads`);
     await page.locator("[data-team-member='guardians']").click();
     await expect(page).toHaveURL(new RegExp(`${ROOT}/guardians$`));
     const trail = page.getByRole("navigation", { name: "Where you are" });

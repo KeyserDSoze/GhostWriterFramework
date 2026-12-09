@@ -57,7 +57,6 @@ const LABELS = [
   "outline.apply.choice.follow",
   "outline.apply.choice.keep",
   "outline.apply.choice.later",
-  "autopilot.setup.fillOutline",
   "assistant.applyAllFiles",
   "assistant.undoChanges",
 ];

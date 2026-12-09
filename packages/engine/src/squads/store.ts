@@ -92,9 +92,9 @@ function normalizeLineup(raw: unknown, kind: "create" | "validate", problems: st
  */
 export function normalizeSquad(raw: unknown): { squad: Squad | null; problems: string[] } {
   const problems: string[] = [];
-  if (!isObject(raw)) return { squad: null, problems: ["the file is not a squad"] };
-  if (raw.version !== SQUAD_FORMAT_VERSION) return { squad: null, problems: [typeof raw.version === "number" && raw.version > SQUAD_FORMAT_VERSION ? "the squad was written by a newer version of the app" : "the squad has no version 1"] };
-  if (typeof raw.id !== "string" || !SQUAD_ID.test(raw.id)) problems.push("the squad has no valid id");
+  if (!isObject(raw)) return { squad: null, problems: ["the file is not an editorial squad"] };
+  if (raw.version !== SQUAD_FORMAT_VERSION) return { squad: null, problems: [typeof raw.version === "number" && raw.version > SQUAD_FORMAT_VERSION ? "the editorial squad was written by a newer version of the app" : "the editorial squad has no version 1"] };
+  if (typeof raw.id !== "string" || !SQUAD_ID.test(raw.id)) problems.push("the editorial squad has no valid id");
   if (!isSquadFamily(raw.family)) problems.push(`«${String(raw.family)}» is not a family of work (design, scripting, writing)`);
   const create = normalizeLineup(raw.create, "create", problems);
   const validate = normalizeLineup(raw.validate, "validate", problems);
@@ -215,16 +215,16 @@ export async function loadSquads(store: BookStore, options: { language: string }
     const read = parseSquad(file.content);
     if (!read.squad) {
       const newer = read.problems.some((problem) => problem.includes("newer version"));
-      problems.push({ path: entry.path, code: newer ? "newer_version" : "unreadable", message: `${entry.path}: ${read.problems.join("; ")}; the squad is not offered and the file is not written over` });
+      problems.push({ path: entry.path, code: newer ? "newer_version" : "unreadable", message: `${entry.path}: ${read.problems.join("; ")}; the editorial squad is not offered and the file is not written over` });
       continue;
     }
     const squad = read.squad;
     if (isBuiltinSquadId(squad.id)) {
-      problems.push({ path: entry.path, code: "id_reserved", message: `${entry.path}: the id ${squad.id} belongs to a built-in squad; duplicate the built-in under a new id instead` });
+      problems.push({ path: entry.path, code: "id_reserved", message: `${entry.path}: the id ${squad.id} belongs to a built-in editorial squad; duplicate the built-in under a new id instead` });
       continue;
     }
     if (seen.has(squad.id)) {
-      problems.push({ path: entry.path, code: "duplicate_id", message: `${entry.path}: another file already holds the squad ${squad.id}` });
+      problems.push({ path: entry.path, code: "duplicate_id", message: `${entry.path}: another file already holds the editorial squad ${squad.id}` });
       continue;
     }
     seen.add(squad.id);
@@ -236,8 +236,8 @@ export async function loadSquads(store: BookStore, options: { language: string }
   for (const family of SQUAD_FAMILIES) {
     const named = defaultsFile?.defaults?.defaults[family];
     const found = named ? squads.find((squad) => squad.id === named) : undefined;
-    if (named && !found) problems.push({ path: SQUAD_DEFAULTS_FILE, code: "default_missing", message: `the default squad of ${family} (${named}) does not exist: the built-in Complete stands in` });
-    else if (found && found.family !== family) problems.push({ path: SQUAD_DEFAULTS_FILE, code: "default_wrong_family", message: `the default squad of ${family} (${named}) is for ${found.family}: the built-in Complete stands in` });
+    if (named && !found) problems.push({ path: SQUAD_DEFAULTS_FILE, code: "default_missing", message: `the default editorial squad of ${family} (${named}) does not exist: the built-in Complete stands in` });
+    else if (found && found.family !== family) problems.push({ path: SQUAD_DEFAULTS_FILE, code: "default_wrong_family", message: `the default editorial squad of ${family} (${named}) is for ${found.family}: the built-in Complete stands in` });
     defaults[family] = found && found.family === family ? found.id : defaultSquadId(family);
   }
   return { squads, defaults, problems, hashes, defaultsHash };
@@ -245,16 +245,16 @@ export async function loadSquads(store: BookStore, options: { language: string }
 
 /** The change that writes a squad (one file). A built-in is never written to the book. `expectedHash`: the hash read with it, `null` for a new squad. */
 export function squadChanges(squad: Squad, options: { now: Date; expectedHash: string | null }): BookFileChange[] {
-  if (squad.builtin || isBuiltinSquadId(squad.id)) throw new Error("a built-in squad is never written to the book: duplicate it first");
-  if (!SQUAD_ID.test(squad.id)) throw new Error(`«${squad.id}» is not a valid squad id`);
+  if (squad.builtin || isBuiltinSquadId(squad.id)) throw new Error("a built-in editorial squad is never written to the book: duplicate it first");
+  if (!SQUAD_ID.test(squad.id)) throw new Error(`«${squad.id}» is not a valid editorial squad id`);
   const written: Squad = { ...squad, updated: options.now.toISOString() };
   delete written.builtin;
   return [{ path: squadPath(squad.id), content: serializeSquad(written), expectedHash: options.expectedHash }];
 }
 
 export function squadDeleteChanges(id: string, options: { expectedHash?: string | null } = {}): BookFileChange[] {
-  if (isBuiltinSquadId(id)) throw new Error("a built-in squad cannot be deleted");
-  if (!SQUAD_ID.test(id)) throw new Error(`«${id}» is not a valid squad id`);
+  if (isBuiltinSquadId(id)) throw new Error("a built-in editorial squad cannot be deleted");
+  if (!SQUAD_ID.test(id)) throw new Error(`«${id}» is not a valid editorial squad id`);
   return [{ path: squadPath(id), content: null, ...(options.expectedHash !== undefined ? { expectedHash: options.expectedHash } : {}) }];
 }
 

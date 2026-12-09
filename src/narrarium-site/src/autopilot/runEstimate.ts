@@ -388,13 +388,6 @@ export function estimateDelta(withTargets: EstimateResult, without: EstimateResu
   };
 }
 
-/** The same form with the targets for the readers taken out of its review policy: what the run costs without them. */
-export function withoutReaderTargets(options: AutopilotOptions): AutopilotOptions {
-  if (!options.review) return options;
-  const { readersTarget: _target, readerTargets: _each, readersExcluded: _left, ...review } = options.review;
-  return { ...options, review: Object.keys(review).length ? review : undefined };
-}
-
 // ─── What an author reads ────────────────────────────────────────────────────
 
 export type RoleId = "writer" | "director" | "readers" | "specialists" | "summaries";
@@ -410,81 +403,4 @@ export const ROLES: ReadonlyArray<{ role: RoleId; capabilities: readonly Estimat
 
 export function roleOf(capability: EstimateCapability): RoleId {
   return ROLES.find((entry) => entry.capabilities.includes(capability))?.role ?? "writer";
-}
-
-export interface RoleCalls {
-  role: RoleId;
-  calls: { min: number; max: number };
-  /** The models asked, by the name the configuration gives them. */
-  models: string[];
-  /** A capability of the role that makes calls has no model. */
-  missing: boolean;
-}
-
-/** The calls of the run by role, without the roles that make none. Their sum is the total. */
-export function callsByRole(estimate: EstimateResult): RoleCalls[] {
-  return ROLES.map(({ role, capabilities }) => {
-    const entries = capabilities.map((capability) => estimate.capabilities[capability]).filter((entry) => entry.calls.max > 0);
-    return {
-      role,
-      calls: { min: entries.reduce((total, entry) => total + entry.calls.min, 0), max: entries.reduce((total, entry) => total + entry.calls.max, 0) },
-      models: [...new Set(entries.flatMap((entry) => (entry.model ? [entry.model] : [])))],
-      missing: entries.some((entry) => entry.model === null),
-    };
-  }).filter((entry) => entry.calls.max > 0);
-}
-
-/**
- * A warning of the estimate as an author reads it. The notes that repeat for every role of one model (no price, no speed, it reasons) are one line for the model, and every role
- * that has no model is one line; the others (a window, a limit) are the engine's own, with its own words.
- */
-export type WarningGroup =
-  | { code: "noModel"; severity: "error"; capabilities: EstimateCapability[] }
-  | { code: "noPrice" | "noSpeed" | "reasoningModel"; severity: EstimateWarning["severity"]; model: string; capabilities: EstimateCapability[] }
-  | { code: "smallWindow" | "smallOutput"; severity: EstimateWarning["severity"]; capability: EstimateCapability; model: string; text: string }
-  /** A code this page does not know (an engine newer than the page): its own words, with its own gravity. */
-  | { code: "other"; severity: EstimateWarning["severity"]; text: string };
-
-const GRAVITY: Record<EstimateWarning["severity"], number> = { error: 0, warning: 1, info: 2 };
-
-export function groupWarnings(warnings: readonly EstimateWarning[]): WarningGroup[] {
-  const groups: WarningGroup[] = [];
-  const shared = new Map<string, Extract<WarningGroup, { capabilities: EstimateCapability[] }>>();
-  for (const warning of warnings) {
-    switch (warning.code) {
-      case "noModel": {
-        const found = shared.get("noModel");
-        if (found) found.capabilities.push(warning.capability);
-        else {
-          const group: WarningGroup = { code: "noModel", severity: "error", capabilities: [warning.capability] };
-          shared.set("noModel", group);
-          groups.push(group);
-        }
-        break;
-      }
-      case "noPrice":
-      case "noSpeed":
-      case "reasoningModel": {
-        const key = `${warning.code}\n${warning.model}`;
-        const found = shared.get(key);
-        if (found) found.capabilities.push(warning.capability);
-        else {
-          const group: WarningGroup = { code: warning.code, severity: warning.severity, model: warning.model, capabilities: [warning.capability] };
-          shared.set(key, group);
-          groups.push(group);
-        }
-        break;
-      }
-      case "smallWindow":
-      case "smallOutput":
-        groups.push({ code: warning.code, severity: warning.severity, capability: warning.capability, model: warning.model, text: warning.text });
-        break;
-      default: {
-        const unknown = warning as { severity?: EstimateWarning["severity"]; text?: unknown };
-        const severity = unknown.severity === "error" || unknown.severity === "warning" ? unknown.severity : "info";
-        if (typeof unknown.text === "string" && unknown.text) groups.push({ code: "other", severity, text: unknown.text });
-      }
-    }
-  }
-  return groups.map((group, order) => ({ group, order })).sort((left, right) => GRAVITY[left.group.severity] - GRAVITY[right.group.severity] || left.order - right.order).map(({ group }) => group);
 }

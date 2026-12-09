@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
 
 // A run of this browser against a fake AI provider whose model has a price: before anything is spent the top bar shows no spend; once the run has made its
 // calls the bar shows what was spent today and this month (a link to the dashboard), loaded after the page was drawn; and the dashboard of the costs says the same
@@ -55,7 +55,7 @@ const ledgerOf = (page: Page) => page.evaluate(() => new Promise<LedgerRow[]>((r
 test("the spend of a run is in the top bar, loaded after the first paint, and in the dashboard of the costs", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1500, height: 1000 });
-  const books = [{ id: BOOK_ID, repo: LOCAL_REPOSITORY_ID, name: BOOK_NAME, files: await bookFiles(IDEA) }];
+  const books = [{ id: BOOK_ID, repo: LOCAL_REPOSITORY_ID, name: BOOK_NAME, files: await entriesFiles(IDEA) }];
   const settings = settingsOf(ai.url, books);
   settings.aiIntegrations[0].chatModels[0] = { ...settings.aiIntegrations[0].chatModels[0], pricing: PRICE } as typeof settings.aiIntegrations[0]["chatModels"][0];
   const { openAi } = await seed(page, settings, books, { marker: "narrarium-e2e-dashboard-seeded-v1" });
@@ -68,14 +68,11 @@ test("the spend of a run is in the top bar, loaded after the first paint, and in
   await page.waitForTimeout(800);
   await expect(page.locator("[data-costs-indicator]"), "no spend, no indicator").toHaveCount(0);
 
-  // The run makes its calls, then pauses after the step that runs.
-  await startAutopilot(page, BOOK_ID);
+  // The run makes its calls: the pilot of the design (planned and started from the Autopilot page) goes on until its stage ends, with no call left in flight.
+  await startAutopilot(page, BOOK_ID, { preset: "auto-design" });
   await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["running"]);
   if (!(await page.locator("[data-autopilot-band]").first().isVisible().catch(() => false))) await page.getByRole("link", { name: "Live" }).first().click();
-  const pause = page.getByRole("button", { name: /^Pause after this step/ }).first();
-  await expect(pause).toBeVisible({ timeout: 60_000 });
-  await pause.click();
-  await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["paused", "completed"], 90_000);
+  await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["paused", "completed"], 150_000);
   expect(openAi, "no request went to the real OpenAI").toEqual([]);
   const requests = ai.requests;
   await expect.poll(async () => (await ledgerOf(page)).reduce((sum, row) => sum + row.calls, 0), { timeout: 20_000, message: "every call of the run is in the ledger" }).toBe(requests);

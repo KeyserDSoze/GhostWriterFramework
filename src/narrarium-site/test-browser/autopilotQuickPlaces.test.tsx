@@ -286,7 +286,7 @@ describe("the choice of publishing in the configuration of the autopilot", () =>
 
   function openSetup(options: Record<string, unknown>) {
     const state = stateWith(options);
-    render(<MemoryRouter><SetupCard book={GITHUB_BOOK} state={state} {...FORM} tab="publishing" running={false} busy={false} disabled={false} run={run as never} /></MemoryRouter>);
+    render(<MemoryRouter><SetupCard book={GITHUB_BOOK} state={state} {...FORM} tab="publishing" running={false} busy={false} run={run as never} /></MemoryRouter>);
   }
 
   it("shows how the author chose to publish from the quick commands, not an older option that says otherwise", () => {
@@ -310,7 +310,7 @@ describe("the choice of publishing in the configuration of the autopilot", () =>
     fireEvent.click(choice("off"));
     save();
     await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
-    expect(runtime.configure).toHaveBeenLastCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ syncAfterChapter: false, publishEvery: "off" }) });
+    expect(runtime.configure).toHaveBeenLastCalledWith("book-1", { options: expect.objectContaining({ syncAfterChapter: false, publishEvery: "off" }) });
   });
 
   it("changes both when every chapter is chosen: the way the older switch always meant it", async () => {
@@ -318,12 +318,12 @@ describe("the choice of publishing in the configuration of the autopilot", () =>
     fireEvent.click(choice("chapter"));
     save();
     await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
-    expect(runtime.configure).toHaveBeenLastCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ syncAfterChapter: true, publishEvery: "chapter" }) });
+    expect(runtime.configure).toHaveBeenLastCalledWith("book-1", { options: expect.objectContaining({ syncAfterChapter: true, publishEvery: "chapter" }) });
   });
 
   it("leaves the older option to decide, as it always did, when the author does not touch the choice", async () => {
     openSetup({ syncAfterChapter: true });
-    fireEvent.click(screen.getByLabelText(t("autopilot.setup.specialists")));
+    fireEvent.click(screen.getByLabelText(t("autopilot.setup.readers")));
     save();
     await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
     const options = (runtime.configure.mock.calls[0] as unknown as [string, { options: Record<string, unknown> }])[1].options;

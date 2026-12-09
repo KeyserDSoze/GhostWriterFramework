@@ -172,11 +172,11 @@ describe("the live page of the autopilot (what is happening)", () => {
 });
 
 describe("the live panel of a book that never started", () => {
-  it("leads to the configuration, where the autopilot is started now", () => {
+  it("leads to the Autopilot page, where the pilot is planned and started", () => {
     seedBar({ noState: true, dockOpen: true });
     useAutopilotStore.setState({ dockTab: "book" });
     render(<MemoryRouter initialEntries={["/app/books/book-1"]}><AutopilotDock /></MemoryRouter>);
-    expect(screen.getByRole("link", { name: t("autopilot.actions.start") })).toHaveAttribute("href", SETTINGS);
+    expect(screen.getByRole("link", { name: t("autopilot.actions.start") })).toHaveAttribute("href", "/app/books/book-1/autopilot");
   });
 
   it("keeps out of the way on the configuration too, and says what happens when it is brought back there, since that page does not", () => {

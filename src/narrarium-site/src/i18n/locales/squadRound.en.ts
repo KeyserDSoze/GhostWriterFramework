@@ -1,12 +1,12 @@
 /** Texts of the squad round dialog (the two-click launcher of Scripting and Writing) and of the readers' score badges, bundled with them (see `@/i18n/squadRound`). */
 const squadRoundEn = {
   squadRound: {
-    title: { scripting: "Write the Scripts with the squad", writing: "Write the chapters with the squad" },
+    title: { scripting: "Write the Scripts with the editorial squad", writing: "Write the chapters with the editorial squad" },
     description: {
-      scripting: "The squad you choose discusses, writes, votes and decides, round by round. What it makes arrives as Scripts or as proposals to compare; nothing you approved is overwritten.",
-      writing: "The squad you choose writes the chapters, round by round. What it makes arrives as a first text or as proposals to compare; nothing you approved is overwritten.",
+      scripting: "The editorial squad you choose discusses, writes, votes and decides, round by round. What it makes arrives as Scripts or as proposals to compare; nothing you approved is overwritten.",
+      writing: "The editorial squad you choose writes the chapters, round by round. What it makes arrives as a first text or as proposals to compare; nothing you approved is overwritten.",
     },
-    squad: { label: "Squad", missing: "The squad is not found: the default one stands in.", customize: "Customize…", customizeHint: "Opens the squads of the book in a new tab.", loading: "Reading the squads…", failed: "The squads could not be read: {{message}}" },
+    squad: { label: "Editorial squad", missing: "The editorial squad is not found: the default one stands in.", customize: "Customize…", customizeHint: "Opens the editorial squads of the book in a new tab.", loading: "Reading the editorial squads…", failed: "The editorial squads could not be read: {{message}}" },
     default: "default",
     scope: {
       legend: "What it works on",
@@ -21,7 +21,7 @@ const squadRoundEn = {
     },
     prompt: { label: "What you ask, in your words (optional)", hint: "Said once to every run of this round; it is not a rule." },
     validate: {
-      label: "Then validate with the validate squad and approve if it passes",
+      label: "Then validate with the validate editorial squad and approve if it passes",
       hintDirector: "{{director}} approves in your name when the validate round passes; what does not pass stays as it is, and you are told.",
       hintAuthor: "The validate round reads and judges, and you decide what to approve.",
       explainer: "The validate round",
@@ -33,7 +33,7 @@ const squadRoundEn = {
       blocked: "No chapter has an approved Synopsis entry. Approve the entries first, or tick the box to go on from the entries as they are.",
       writingBlocked: "The Scripts of these chapters are not approved. Approve them first, or tick the box to go on from the Scripts as they are.",
     },
-    running: "The autopilot is working now: these chapters are added to its plan, with its squads.",
+    running: "The autopilot is working now: these chapters are added to its plan, with its editorial squads.",
     runningNoEdit: "The autopilot is working on a plan now. Wait for it to stop, or change its plan in the Autopilot.",
     start: "Start",
     startRunning: "Add to the plan",
@@ -75,17 +75,17 @@ const squadRoundEn = {
     unknown: "—",
   },
   studioSquad: {
-    legend: "Squad",
-    label: "Squad of this kind of work",
-    none: "No squad: set everything by hand",
-    hint: "Choosing a squad fills rounds, who takes part, the targets and the limits. Everything stays editable under «Customize».",
-    notFor: "This kind of work has no squad of its own: set it under «Customize».",
+    legend: "Editorial squad",
+    label: "Editorial squad of this kind of work",
+    none: "No editorial squad: set everything by hand",
+    hint: "Choosing an editorial squad fills rounds, who takes part, the targets and the limits. Everything stays editable under «Customize».",
+    notFor: "This kind of work has no editorial squad of its own: set it under «Customize».",
     customize: "Customize",
     customizeHint: "Every setting of the run, one by one.",
-    applied: "Filled from the squad «{{name}}».",
-    manage: "Squads of the book",
-    loading: "Reading the squads…",
-    explainer: "How this squad would run",
+    applied: "Filled from the editorial squad «{{name}}».",
+    manage: "Editorial squads of the book",
+    loading: "Reading the editorial squads…",
+    explainer: "How this editorial squad would run",
   },
 } as const;
 export default squadRoundEn;

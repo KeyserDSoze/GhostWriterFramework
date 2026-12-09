@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { autopilotFacts, bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, autopilotFacts, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
 
 // In-app navigation never reloads the page, and the autopilot that runs in this browser goes on: the links of the live panel (every book's activity,
 // a book's card, the page of the autopilot), the launcher, the row of the active books on the page of every book and the switch to another book.
@@ -16,8 +16,8 @@ let ai: StubProvider;
 
 async function library(): Promise<SeedBook[]> {
   return [
-    { ...GLASS, files: await bookFiles("A harbor town built on glass hides a lie that the tide will tell.", 2) },
-    { ...TIDE, files: await bookFiles("A lighthouse keeper's last winter.", 1) },
+    { ...GLASS, files: await entriesFiles("A harbor town built on glass hides a lie that the tide will tell.", 2) },
+    { ...TIDE, files: await entriesFiles("A lighthouse keeper's last winter.", 1) },
   ];
 }
 

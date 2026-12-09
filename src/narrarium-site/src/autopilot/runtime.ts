@@ -195,6 +195,8 @@ export class AutopilotMoveBackError extends Error {
 }
 
 /** Held for the whole of a run of a book: the automatic sync of the branches leaves the book alone meanwhile (`@/branches/autoSync`). */
+/** The longest a start waits for a run that has paused and is ending its loop. */
+const RUN_ENDING_WAIT_MS = 3_000;
 const LOCK_PREFIX = AUTOPILOT_LOCK_PREFIX;
 /** One lock per connection to the personal server: whoever holds it keeps the live connection for the whole browser. */
 const STREAM_LOCK_PREFIX = "narrarium:autopilot-stream:";
@@ -591,11 +593,12 @@ export class BrowserAutopilotRuntime {
     if (existing && (existing.key === key || existing.session.running)) return existing.session;
     existing?.unsubscribe();
     // The step that runs: what its calls cost is counted as one task of the book's autopilot (`usage` of the AI port), whichever tab or page shows it.
-    const running: { activity?: string } = {};
+    // `last`: the step that has just ended, until the next one starts or the run is over: the calls the run makes in between (the book memory after a step) are that step's.
+    const running: { activity?: string; last?: string } = {};
     const session = new AutopilotSession({
       bookId: book.id,
       store: createBrowserBookStore(book, branch),
-      ai: this.aiOfPage(createBrowserAi({ usage: () => ({ bookId: book.id, bookName: bookTitle(book.id), origin: "autopilot", ...(running.activity ? { task: running.activity } : {}) }) })),
+      ai: this.aiOfPage(createBrowserAi({ usage: () => ({ bookId: book.id, bookName: bookTitle(book.id), origin: "autopilot", ...(running.activity ?? running.last ? { task: running.activity ?? running.last } : {}) }) })),
       host: "browser",
       hostLabel: browserLabel(),
       hostId: localDeviceId(),
@@ -618,8 +621,9 @@ export class BrowserAutopilotRuntime {
     void ensureCallsHost();
     const scope = currentRepositoryScopeIdentity();
     const unsubscribe = session.subscribe((event) => {
-      if (event.type === "task-started") running.activity = event.activity.id;
-      else if (event.type === "task-finished" || event.type === "run-ended") running.activity = undefined;
+      if (event.type === "task-started") { running.activity = event.activity.id; running.last = undefined; }
+      else if (event.type === "task-finished") { running.activity = undefined; running.last = event.activity.id; }
+      else if (event.type === "run-ended") { running.activity = undefined; running.last = undefined; }
       // What a run says while its page ends is not shown here or in the other tabs, and changes nothing of what resumes it.
       if (pageEnding()) return;
       const title = bookTitle(book.id);
@@ -952,6 +956,13 @@ export class BrowserAutopilotRuntime {
     }
     const options = startOptions;
     const session = this.localSession(book, resolveBookBranch(book));
+    // A run that has just paused is over a moment before its loop is: a start made at once (the «Raise the budget and go on» of a stop) waits for the loop to end, and is refused
+    // only when the run is really going on.
+    if (session.running) {
+      await Promise.race([session.waitForIdle(), new Promise<void>((resolve) => setTimeout(resolve, RUN_ENDING_WAIT_MS))]);
+      // The lock of the run is let go right after its loop: a moment, so that the start finds it free.
+      await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    }
     if (session.running) throw new AutopilotBusyError(browserLabel());
     const lockManager = this.locks();
     if (!lockManager?.request) throw new AutopilotSetupError("web-locks");

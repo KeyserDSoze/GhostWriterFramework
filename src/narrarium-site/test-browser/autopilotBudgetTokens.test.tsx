@@ -54,7 +54,7 @@ const run = vi.fn(async (_name: string, action: (runtime: unknown, bookId: strin
 });
 
 function openForm(state: AutopilotState | null = null) {
-  render(<MemoryRouter><SetupCard book={BOOK} state={state} {...FORM} running={false} busy={false} disabled={false} run={run as never} /></MemoryRouter>);
+  render(<MemoryRouter><SetupCard book={BOOK} state={state} {...FORM} running={false} busy={false} run={run as never} /></MemoryRouter>);
 }
 
 const existing = (options: Record<string, unknown> = {}) => ({ ...createAutopilotState(new Date(T0), { ...DEFAULT_BRIEF, idea: "A glass harbor" }), options: { ...DEFAULT_OPTIONS, ...options } }) as AutopilotState;
@@ -77,7 +77,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  runtime.start.mockClear();
+  runtime.configure.mockClear();
   runtime.configure.mockClear();
 });
 
@@ -106,28 +106,28 @@ describe("the token budget in the form of the autopilot", () => {
     expect(moneyField()).toHaveAccessibleDescription(/never resets/);
   });
 
-  it("starts the autopilot with the tokens typed, as a whole number", async () => {
+  it("saves the settings with the tokens typed, as a whole number", async () => {
     openForm();
     await drawn();
     type(tokensField(), "250000");
     expect(tokensField().value).toBe("250000");
-    fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
-    await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(1));
-    expect(runtime.start).toHaveBeenCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ budgetTokens: 250000, budgetLimit: 0 }) });
-    const [, started] = runtime.start.mock.calls[0] as unknown as [string, { options: Parameters<typeof normalizeOptions>[0] }];
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
+    await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
+    expect(runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ budgetTokens: 250000, budgetLimit: 0 }) });
+    const [, started] = runtime.configure.mock.calls[0] as unknown as [string, { options: Parameters<typeof normalizeOptions>[0] }];
     expect(normalizeOptions(started.options).budgetTokens, "the engine keeps it as it is").toBe(250000);
   });
 
-  it("takes a budget of millions of tokens, and never a negative one: it says so, and starts nothing", async () => {
+  it("takes a budget of millions of tokens, and never a negative one: it says so, and saves nothing", async () => {
     openForm();
     await drawn();
     type(tokensField(), "40000000");
     expect(tokensField().value).toBe("40000000");
     type(tokensField(), "-5");
     expect(tokensField()).toHaveAttribute("aria-invalid", "true");
-    fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
     await waitFor(() => expect(tokensField()).toHaveFocus());
-    expect(runtime.start).not.toHaveBeenCalled();
+    expect(runtime.configure).not.toHaveBeenCalled();
   });
 
   it("keeps the money cap and the token cap apart, and takes a decimal comma", async () => {
@@ -135,9 +135,9 @@ describe("the token budget in the form of the autopilot", () => {
     await drawn();
     type(moneyField(), "12,5");
     type(tokensField(), "90000");
-    fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
-    await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(1));
-    expect(runtime.start).toHaveBeenCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ budgetLimit: 12.5, budgetTokens: 90000 }) });
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
+    await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
+    expect(runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ budgetLimit: 12.5, budgetTokens: 90000 }) });
   });
 
   it("shows what the autopilot has saved, and saves a change with its settings", async () => {
@@ -147,7 +147,7 @@ describe("the token budget in the form of the autopilot", () => {
     type(tokensField(), "75000");
     fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
     await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
-    expect(runtime.configure).toHaveBeenCalledWith("book-1", { brief: expect.anything(), options: expect.objectContaining({ budgetTokens: 75000 }) });
+    expect(runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ budgetTokens: 75000 }) });
   });
 
   it("reads a state saved before there was a token budget as no limit, and does not invent one when other settings are saved", async () => {
@@ -173,7 +173,7 @@ describe("the token budget in the form of the autopilot", () => {
   });
 
   it("is locked while the autopilot runs, like the rest of the settings", async () => {
-    render(<MemoryRouter><SetupCard book={BOOK} state={existing({ budgetTokens: 1000 })} {...FORM} running busy={false} disabled={false} run={run as never} /></MemoryRouter>);
+    render(<MemoryRouter><SetupCard book={BOOK} state={existing({ budgetTokens: 1000 })} {...FORM} running busy={false} run={run as never} /></MemoryRouter>);
     await drawn();
     expect(tokensField()).toBeDisabled();
   });

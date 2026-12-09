@@ -1458,7 +1458,8 @@ export class AutopilotRun {
         break;
       }
       let task: TaskDescriptor | null = null;
-      const spend = newSpend();
+      // What the book memory spent after the step before is counted with this one: its calls are the run's like any other.
+      const spend = this.takeMemorySpend();
       let lastLabel: string | undefined;
       /** The replies of this execution of the step, saved as each completes (D13); opened once the step is known. */
       let journal: CheckpointJournal | null = null;
@@ -2098,18 +2099,51 @@ export class AutopilotRun {
       await this.refreshBookMemory({ kind: "editorial-run-ended", ref: this.runId });
     }
     if (this.editorialUnpublished && !this.leaseLost) await this.publishEditorialWork(state, code);
+    state = await this.settleMemorySpend(state);
     this.emit({ type: "run-ended", runId: this.runId, status: state.status, message: state.message, ...(code ? { code } : {}) });
     return state;
   }
 
-  /** The memory of the book after an event. Never blocks, never throws: a limit, a failure or a memory that cannot be read is in its log and the run goes on. */
+  /** What the book memory has spent since the last step counted it: its calls are the run's calls, in its stats, its tokens and its cost. */
+  private memorySpend: StepSpend = newSpend();
+
+  private takeMemorySpend(): StepSpend {
+    const taken = this.memorySpend;
+    this.memorySpend = newSpend();
+    return taken;
+  }
+
+  /**
+   * The memory of the book after an event. Never blocks, never throws: a limit, a failure or a memory that cannot be read is in its log and the run goes on. The calls it makes are counted
+   * (`memorySpend`) with the next step's, or at the end of the run, so that the run's stats say what the ledger says.
+   */
   private async refreshBookMemory(event: MemoryEvent): Promise<void> {
     if (!this.config.bookMemory || this.leaseLost) return;
+    const counted: AiPort = { complete: async (request) => { const response = await this.config.ai.complete(request); recordSpend(this.memorySpend, response); return response; } };
     try {
-      await updateBookMemory({ store: this.config.store, ai: this.config.ai, now: this.now, language: this.language || undefined, signal: this.controller.signal }, event);
+      await updateBookMemory({ store: this.config.store, ai: counted, now: this.now, language: this.language || undefined, signal: this.controller.signal }, event);
     } catch {
       // The memory is a convenience of the book: it never stops the run.
     }
+  }
+
+  /** At the end of the run: what the book memory spent since the last step is added to the stats of the state the run leaves (a compare-and-swap write of the file as it is). */
+  private async settleMemorySpend(state: AutopilotState): Promise<AutopilotState> {
+    if (!spentSomething(this.memorySpend) || this.leaseLost) return state;
+    const spend = this.takeMemorySpend();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const stored = await readStoredAutopilot(this.store);
+        if (stored.corrupt || !stored.state) return state;
+        const next = stampState({ ...stored.state, stats: withSpend(stored.state.stats, spend) }, this.now());
+        await this.store.commit([stateChange(next, stored.stateHash)], "Autopilot: the calls of the book memory");
+        this.known = next;
+        return { ...state, stats: next.stats };
+      } catch {
+        // A conflict: the file is read again.
+      }
+    }
+    return state;
   }
 
   /** The end of a run that saved editorial work that is not published yet: the host publishes the book as the run leaves it, when the book is published at all. A failure is told, never raised. */

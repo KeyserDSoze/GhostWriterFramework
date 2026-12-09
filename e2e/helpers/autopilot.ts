@@ -476,7 +476,6 @@ export const filesUnder = (page: Page, repo: string, prefix: string) => page.eva
  * Waits for the autopilot of a book to reach one of `statuses`, and fails with what the state says (its status, its last error and its steps) when it
  * does not: a run that ends in error says why in the failure itself.
  */
-const planningContinuationDrivers = new WeakMap<Page, Promise<void>>();
 type AuthorGateAction = "resume" | "planning" | "quality" | "pending" | null;
 const authorGateActions = new WeakMap<Page, Promise<AuthorGateAction>>();
 
@@ -549,22 +548,6 @@ export function reviewChoices(review: Record<string, unknown> | null): Record<st
   return choices;
 }
 
-/** Normal starts in unrelated E2E specs cross the first explicit Planning decision as a real user would before the setup returns. */
-function driveInitialPlanning(page: Page): Promise<void> {
-  const previous = planningContinuationDrivers.get(page);
-  if (previous) return previous;
-  const driver = (async () => {
-    const deadline = Date.now() + 120_000;
-    while (!page.isClosed() && Date.now() < deadline) {
-      if (await continueVisibleAuthorGate(page, { quality: false, allowResume: false }) === "planning") return;
-      await page.waitForTimeout(100);
-    }
-    throw new Error("The initial Planning review was not completed.");
-  })();
-  planningContinuationDrivers.set(page, driver);
-  return driver;
-}
-
 export async function waitForAutopilot(page: Page, repo: string, statuses: string[], timeout = 60_000): Promise<AutopilotFacts> {
   const started = Date.now();
   let facts: AutopilotFacts | null = null;
@@ -610,16 +593,33 @@ export async function waitForAiSettings(page: Page, providerUrl: string): Promis
   }).catch(() => null), { timeout: 20_000, message: "The settings of the account never had the AI integration's endpoint" }).toBe(providerUrl);
 }
 
-/** Turns off the optional reviewers and starts the autopilot of the book from its configuration. Planning itself always requires an explicit gate review. */
-export async function startAutopilot(page: Page, bookId: string, options: { waitForPlanning?: boolean } = {}): Promise<void> {
-  await page.goto(`app/books/${bookId}/autopilot/settings`, { waitUntil: "domcontentloaded" });
-  await page.locator("#autopilot-tab-review").click();
-  for (const name of [/Simulated readers read every chapter/, /Simulated readers react to the plan/, /Specialists check continuity/]) {
-    const toggle = page.getByRole("switch", { name });
-    if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
-  }
-  await page.getByRole("button", { name: "Start autopilot" }).click();
-  const planning = driveInitialPlanning(page);
-  if (options.waitForPlanning) await planning;
-  else void planning.catch(() => undefined);
+/**
+ * A book with a description and `chapters` empty entries of the Synopsis: what the pilot works on (the autopilot makes everything else). The specs that need a run that goes on
+ * for a while (pause, resume, a budget, a routing, a live panel) use it where they once started the classic pipeline.
+ */
+export async function entriesFiles(idea: string, chapters = 1): Promise<Record<string, string>> {
+  const engine = await engineModule("index.js");
+  const { MemoryBookStore, seedBookFiles } = await engineModule("testing/index.js");
+  const store = new MemoryBookStore(seedBookFiles({ chapters: 0 }));
+  await engine.writeOutlineBrief(store, { idea, genre: "mystery", audience: "adults", wordsPerScene: 200, synopsis: "A glassmaker's daughter finds the lie." });
+  await store.commit(Array.from({ length: chapters }, (_, index) => ({ path: engine.outlineChapterPath(index + 1), content: engine.serializeOutlineChapter({ number: index + 1, origin: "autopilot", frontmatter: { uid: `ch-e2e${String(index + 1).padStart(8, "0")}` } }), expectedHash: null })), "The book");
+  return store.toObject();
+}
+
+/**
+ * Starts the pilot of the book as an author does: the Autopilot page, the main button of its card, the plan dialog with «The whole book on its own» (and the Director's consent), and
+ * **Start**. The classic Start of the configuration is gone (the pilot replaced the classic chapter pipeline), so every spec that needs a run goes through here.
+ */
+export async function startAutopilot(page: Page, bookId: string, options: { preset?: string; budget?: number } = {}): Promise<void> {
+  await page.goto(`app/books/${bookId}/autopilot`, { waitUntil: "domcontentloaded" });
+  await page.locator("[data-next-action] [data-pilot-action]").first().click();
+  const dialog = page.getByRole("dialog", { name: "Plan and start the pilot" });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.locator(`[data-pilot-preset='${options.preset ?? "auto-book"}'] input`).check();
+  if (options.budget !== undefined) await dialog.locator("[data-pilot-budget]").fill(String(options.budget));
+  const consent = dialog.locator("[data-pilot-consent]");
+  if (await consent.count() && !(await consent.isChecked())) await consent.check();
+  await expect(dialog.locator("[data-pilot-start]")).toBeEnabled();
+  await dialog.locator("[data-pilot-start]").click();
+  await expect(dialog).toBeHidden({ timeout: 60_000 });
 }

@@ -41,7 +41,7 @@ const existing = (options: Record<string, unknown> = {}) => ({ ...createAutopilo
 const blank = reviewFormOf(DEFAULT_OPTIONS);
 
 function openForm(state: AutopilotState | null = null, props: Record<string, unknown> = {}) {
-  render(<MemoryRouter><SetupCard book={BOOK} state={state} {...FORM} running={false} busy={false} disabled={false} run={run as never} {...props} /></MemoryRouter>);
+  render(<MemoryRouter><SetupCard book={BOOK} state={state} {...FORM} running={false} busy={false} run={run as never} {...props} /></MemoryRouter>);
 }
 const part = () => document.querySelector<HTMLElement>("[data-wildcards-field]") as HTMLElement;
 const drawn = async () => { await screen.findByRole("heading", { level: 3, name: t("autopilot.review.wildcards.title") }); return part(); };
@@ -49,9 +49,9 @@ const toggle = () => within(part()).getByRole("checkbox", { name: t("autopilot.r
 const number = (key: "voices" | "rounds" | "money") => within(part()).getByLabelText(key === "money" ? t("autopilot.review.wildcards.money.label", { currency: "USD" }) : t(`autopilot.review.wildcards.${key}.label`)) as HTMLInputElement;
 const type = (input: HTMLInputElement, text: string) => { fireEvent.change(input, { target: { value: text } }); fireEvent.blur(input); };
 const started = async () => {
-  fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
-  await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(1));
-  return (runtime.start.mock.calls[0] as unknown as [string, { options: { review?: Record<string, unknown> } }])[1].options.review;
+  fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
+  await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
+  return (runtime.configure.mock.calls[0] as unknown as [string, { options: { review?: Record<string, unknown> } }])[1].options.review;
 };
 const saved = async () => {
   fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
@@ -66,7 +66,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  runtime.start.mockClear();
+  runtime.configure.mockClear();
   runtime.configure.mockClear();
 });
 
@@ -127,7 +127,7 @@ describe("the part «Provocateurs and Guardians» of the Review tab", () => {
     expect(region.querySelector("[data-wildcards-estimate]")).toBeNull();
   });
 
-  it("starts the autopilot with the room as the part says, and says what a consultation costs", async () => {
+  it("saves the settings with the room as the part says, and says what a consultation costs", async () => {
     openForm();
     await drawn();
     fireEvent.click(toggle());
@@ -150,15 +150,15 @@ describe("the part «Provocateurs and Guardians» of the Review tab", () => {
     expect(await started()).toMatchObject({ bookRound: "apply", wildcards: { plateau: true, rounds: 2 } });
   });
 
-  it("says what is wrong under a number, takes the focus there, and starts nothing", async () => {
+  it("says what is wrong under a number, takes the focus there, and saves nothing", async () => {
     openForm();
     await drawn();
     fireEvent.click(toggle());
     type(number("voices"), "12");
-    fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
     await waitFor(() => expect(number("voices")).toHaveFocus());
     expect(number("voices")).toHaveAttribute("aria-invalid", "true");
-    expect(runtime.start).not.toHaveBeenCalled();
+    expect(runtime.configure).not.toHaveBeenCalled();
   });
 
   it("shows the room the book has, and turning its switch off sends null, which the engine reads as taking it back", async () => {

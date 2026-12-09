@@ -19,7 +19,7 @@ import {
   type PlannedChapter,
   type ServerAiStatus,
 } from "narrarium-engine";
-import { callsByRole, configFromServerStatus, estimateRun, groupWarnings, measuredTokensPerWord, type EstimateSources, type SetupFormValues } from "@/autopilot/runEstimate";
+import { configFromServerStatus, estimateRun, measuredTokensPerWord, type EstimateSources, type SetupFormValues } from "@/autopilot/runEstimate";
 import { activityOf } from "./helpers/autopilotBand";
 import { longPlan, planOf } from "./helpers/autopilotFixtures";
 
@@ -263,78 +263,6 @@ describe("the models of a book that runs on the personal server", () => {
     expect(estimateModelsFromConfig(quiet).autopilot?.model).toBeDefined();
     const broken = configFromServerStatus(status({ taskRouting: { autopilot: { primary: { integrationId: "gone", model: "nope" }, fallbacks: [] } } }), browser);
     expect(estimateModelsFromConfig(broken).autopilot).toBeUndefined();
-  });
-});
-
-describe("the warnings, grouped the way an author reads them", () => {
-  it("says once that no model is set, for every role that lacks one", () => {
-    const { estimate } = estimateRun(sourcesOf({ ai: null }), FORM);
-    const groups = groupWarnings(estimate.warnings);
-    const missing = groups.filter((group) => group.code === "noModel");
-    expect(missing).toHaveLength(1);
-    expect(missing[0]).toMatchObject({ severity: "error", capabilities: ["autopilot", "director", "reader-evaluation", "reader-evaluation-summary", "review", "simple-tasks"] });
-  });
-
-  it("says once, for a model that serves every role, that it has no price, no speed or that it reasons", () => {
-    const model = { id: "l1", name: "thinker", capabilities: ["default"], supportsToolCalls: true, supportsReasoning: true };
-    const config: AiRuntimeConfig = { aiIntegrations: [{ ...LOCAL, chatModels: [model] }], defaultWritingIntegrationId: "home" };
-    const { estimate } = estimateRun(sourcesOf({ ai: config }), FORM);
-    const groups = groupWarnings(estimate.warnings);
-    for (const code of ["noPrice", "noSpeed", "reasoningModel"]) {
-      const found = groups.filter((group) => group.code === code);
-      expect(found, code).toHaveLength(1);
-      expect(found[0]).toMatchObject({ model: "thinker", capabilities: ["autopilot", "director", "reader-evaluation", "reader-evaluation-summary", "review", "simple-tasks"] });
-    }
-  });
-
-  it("separates the models: two models with no price are two lines", () => {
-    const config: AiRuntimeConfig = {
-      aiIntegrations: [{ ...LOCAL, chatModels: [{ id: "a", name: "alpha", capabilities: ["default", "autopilot"] }, { id: "b", name: "beta", capabilities: ["director", "review"] }] }],
-      defaultWritingIntegrationId: "home",
-      taskRouting: { director: { primary: { integrationId: "home", model: "beta" }, fallbacks: [] }, review: { primary: { integrationId: "home", model: "beta" }, fallbacks: [] } },
-    };
-    const groups = groupWarnings(estimateRun(sourcesOf({ ai: config }), FORM).estimate.warnings).filter((group) => group.code === "noPrice");
-    expect(groups.map((group) => ("model" in group ? group.model : "")).sort()).toEqual(["alpha", "beta"]);
-  });
-
-  it("keeps each window, each limit and the outline as the engine says them, with the engine's own words", () => {
-    const small = { id: "s", name: "small-8k", capabilities: ["default"], supportsToolCalls: true, maxInputTokens: 8000, maxOutputTokens: 2000, pricing: { inputPerMTok: 1, outputPerMTok: 1 } };
-    const config: AiRuntimeConfig = { aiIntegrations: [{ ...LOCAL, chatModels: [small] }], defaultWritingIntegrationId: "home" };
-    const { estimate } = estimateRun(sourcesOf({ ai: config, book: { ...sourcesOf().book, outline: { entries: 20, lastChapter: 20, words: 900 } } }), FORM);
-    const groups = groupWarnings(estimate.warnings);
-    const windows = groups.filter((group) => group.code === "smallWindow");
-    expect(windows.length).toBeGreaterThan(0);
-    for (const group of windows) expect(group).toMatchObject({ severity: "error", text: expect.stringContaining("small-8k") });
-    expect(groups.some((group) => group.code === "smallOutput")).toBe(true);
-  });
-
-  it("puts what stops the run before what only changes a figure, and that before what is only a note", () => {
-    const config: AiRuntimeConfig = { aiIntegrations: [{ ...LOCAL, chatModels: [{ id: "s", name: "small", capabilities: ["default"], supportsReasoning: true, maxInputTokens: 8000 }] }], defaultWritingIntegrationId: "home" };
-    const groups = groupWarnings(estimateRun(sourcesOf({ ai: config }), FORM).estimate.warnings);
-    const order = { error: 0, warning: 1, info: 2 } as const;
-    expect(groups.map((group) => order[group.severity])).toEqual([...groups.map((group) => order[group.severity])].sort((a, b) => a - b));
-    expect(groups[0].severity).toBe("error");
-  });
-});
-
-describe("the calls by role", () => {
-  it("are five rows, readers and their summary in one, and add up to the total of the run", () => {
-    const { estimate } = estimateRun(sourcesOf(), FORM);
-    const roles = callsByRole(estimate);
-    expect(roles.map((role) => role.role)).toEqual(["writer", "director", "readers", "specialists", "summaries"]);
-    expect(roles.reduce((sum, role) => sum + role.calls.min, 0)).toBe(estimate.calls.min);
-    expect(roles.reduce((sum, role) => sum + role.calls.max, 0)).toBe(estimate.calls.max);
-    const readers = roles.find((role) => role.role === "readers")!;
-    expect(readers.calls.max).toBe(estimate.capabilities["reader-evaluation"].calls.max + estimate.capabilities["reader-evaluation-summary"].calls.max);
-  });
-
-  it("leave out a role that makes no call, and say which model each one asks and which has none", () => {
-    const form = { ...FORM, options: { ...FORM.options, readers: false, readersOnPlan: false, specialists: false } };
-    const roles = callsByRole(estimateRun(sourcesOf(), form).estimate);
-    expect(roles.map((role) => role.role)).toEqual(["writer", "director", "summaries"]);
-    expect(roles[0].models).toEqual(["writer-1"]);
-    const none = callsByRole(estimateRun(sourcesOf({ ai: null }), form).estimate);
-    expect(none.every((role) => role.models.length === 0)).toBe(true);
   });
 });
 

@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { bookFiles, openApp, seed, settingsOf, startProvider, waitForAiSettings, type StubProvider } from "./helpers/autopilot";
+import { bookFiles, entriesFiles, openApp, seed, settingsOf, startProvider, waitForAiSettings, type StubProvider } from "./helpers/autopilot";
 import { startServer, type StubServer } from "./helpers/server";
 
 // What the costs say before and beside a run, with GitHub blocked, a fake AI provider whose model has a price and a stub personal server:
@@ -60,25 +60,30 @@ function watchGitHub(page: Page): string[] {
   return github;
 }
 
-test("the setup compares the estimate of the run with the budget, says where it would stop, and one click raises the budget until it fits", async ({ page }) => {
+test("the plan of the pilot compares the estimate of the whole pilot with the budget, says where it would stop, and one click raises the budget until it fits", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   const github = watchGitHub(page);
-  const books = [{ id: BOOK.id, repo: BOOK.repo, name: BOOK.name, files: await bookFiles(IDEA, 6) }];
+  const books = [{ id: BOOK.id, repo: BOOK.repo, name: BOOK.name, files: await entriesFiles(IDEA, 6) }];
   const settings = settingsOf(ai.url, books) as ReturnType<typeof settingsOf> & { costBudgets?: unknown };
   settings.aiIntegrations[0].chatModels[0] = { ...settings.aiIntegrations[0].chatModels[0], pricing: PRICE } as typeof settings.aiIntegrations[0]["chatModels"][0];
   settings.costBudgets = { global: { USD: { total: 0.05 } } };
   const { openAi } = await seed(page, settings, books, { marker: "narrarium-e2e-outlook-seeded-v1" });
   await openApp(page);
-  await page.goto(`app/books/${BOOK.id}/autopilot/settings`, { waitUntil: "domcontentloaded" });
+  await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
+  await page.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });
+  await page.locator("[data-next-action] [data-pilot-action]").first().click();
+  const dialog = page.getByRole("dialog", { name: "Plan and start the pilot" });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.locator("[data-pilot-preset='auto-book'] input").check();
 
-  const outlook = page.locator("#autopilot-estimate [data-budget-outlook]");
+  const outlook = dialog.locator("[data-budget-outlook]");
   await expect(outlook).toBeVisible({ timeout: 30_000 });
   await expect(outlook).toHaveAttribute("data-budget-outlook", "stops");
-  await expect(outlook.locator("[data-outlook-text]")).toHaveText(/^This run is estimated at \$[\d.]+( to \$[\d.]+)?, you have \$0\.05 left in the budget \(All books, in total\): it would stop (at about chapter \d+\.|somewhere between chapter \d+ and chapter \d+\.)$/);
-  await expect(outlook.getByRole("button", { name: "Start anyway" }), "the setup card has nothing to start: its own start button is below").toHaveCount(0);
-  await capture(page, "outlook", "#autopilot-estimate [data-budget-outlook]");
+  await expect(outlook.locator("[data-outlook-text]")).toHaveText(/^This run is estimated at \$[\d.]+( to \$[\d.]+)?, you have \$0\.05 left in the budget \(All books, in total\): it would stop (before it finishes\.|at about chapter \d+\.|somewhere between chapter \d+ and chapter \d+\.)$/);
+  await expect(outlook.getByRole("button", { name: "Start anyway" }), "the plan has its own Start: the outlook only informs and offers to raise the budget").toHaveCount(0);
+  await capture(page, "outlook", "[data-budget-outlook]");
 
   await outlook.getByRole("button", { name: /^Raise the budget to / }).click();
   await expect(outlook).toHaveAttribute("data-budget-outlook", "fits");

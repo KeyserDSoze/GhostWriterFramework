@@ -49,7 +49,7 @@ function pickFrom<T extends { enabled?: boolean }>(ids: readonly string[], roste
 
 export function lineupOf(squad: Squad, stage: PilotStageId): SquadLineup {
   const { family, kind } = splitStage(stage);
-  if (family !== squad.family) throw new Error(`the squad «${squad.name}» is for ${squad.family}, not for the stage ${stage}`);
+  if (family !== squad.family) throw new Error(`the editorial squad «${squad.name}» is for ${squad.family}, not for the stage ${stage}`);
   return squad[kind];
 }
 

@@ -23,7 +23,6 @@ const LABELS = [
   "autopilot.actions.intervene",
   "autopilot.actions.retry",
   "autopilot.actions.addChapters",
-  "autopilot.actions.writeNewChapters",
   "autopilot.actions.resume",
   "autopilot.actions.reset",
   "autopilot.danger.title",
@@ -51,15 +50,11 @@ const LABELS = [
   "autopilot.presets.story.name",
   "autopilot.presets.novella.name",
   "autopilot.presets.novel-draft.name",
-  "autopilot.estimate.title",
   "autopilot.estimate.stats.calls",
-  "autopilot.estimate.stats.inputTokens",
-  "autopilot.estimate.stats.outputTokens",
   "autopilot.estimate.stats.cost",
   "autopilot.estimate.stats.minutes",
   "autopilot.estimate.notKnown",
   "autopilot.estimate.notEstimated",
-  "autopilot.estimate.assumptions.title",
   "autopilot.estimate.severity.error",
   "autopilot.estimate.severity.warning",
   "autopilot.estimate.severity.info",
@@ -92,15 +87,14 @@ describe.each<Language>(["en", "it"])("the help of the autopilot (%s)", (languag
     expect(help).toContain("mini-player");
   });
 
-  it("describes the sizes and the preview of the run: what it says, what it cannot say, and why the cost or the time may be not known", () => {
+  it("describes how an estimate is read: what it says, what it cannot say, and why the cost or the time may be not known", () => {
     const help = helpOf(language);
-    expect(help).toContain(language === "en" ? "## What to expect from a run" : "## Cosa aspettarsi da una corsa");
+    expect(help).toContain(language === "en" ? "## How an estimate is read" : "## Come si legge una stima");
     const said = language === "en"
-      ? ["rounds of review", "Director", "thinking before it answers", "billed again", "retries", "no price", "your own computer", "learned from the steps", "personal server", "AI Router", "Add chapters", "Synopsis"]
-      : ["giri di revisione", "Direttore", "ragionare prima di rispondere", "fatturato di nuovo", "nuovi tentativi", "senza prezzo", "tuo computer", "si impara dai passi", "server personale", "Router AI", "Aggiungi capitoli", "Sinossi"];
+      ? ["rounds of review", "Director", "thinking before it answers", "billed again", "retries", "no price", "your own computer", "learned from the steps", "personal server", "AI Router", "Synopsis"]
+      : ["giri di revisione", "Direttore", "ragionare prima di rispondere", "fatturato di nuovo", "nuovi tentativi", "senza prezzo", "tuo computer", "si impara dai passi", "server personale", "Router AI", "Sinossi"];
     expect(said.filter((word) => !help.includes(word))).toEqual([]);
-    // The guide says that a size never writes the director, and that a book that never ran has no empty card.
-    expect(help).toMatch(language === "en" ? /file is not touched/ : /file non viene toccato/);
+    // The guide says that a book that never ran has no empty card.
     expect(help).toMatch(language === "en" ? /no card yet/ : /non ha ancora la scheda/);
   });
 
@@ -116,9 +110,9 @@ describe.each<Language>(["en", "it"])("the help of the autopilot (%s)", (languag
       ? ["as it is now and not from the numbers of the brief", "only the chapters still to write", "rounds of review your director allows", "your Synopsis", "personal server", "just before it is written", "never the book", "announces nothing", "Not known", "Not estimated", "the steps of the planning already count", "shown once", "made again"]
       : ["così com'è ora e non sui numeri del brief", "solo i capitoli ancora da scrivere", "giri di revisione che il tuo direttore permette", "la tua Sinossi", "server personale", "subito prima di scriverlo", "mai il libro", "non annuncia nulla", "Non noto", "Non stimato", "i passi della pianificazione contano già", "una volta sola", "rifatto"];
     expect(said.filter((phrase) => !section.includes(phrase))).toEqual([]);
-    // The part about the estimate tells where the same estimate is on the screen of the plan, and the screen of the plan where the estimate of the form is.
-    expect(help.slice(help.indexOf(language === "en" ? "## What to expect from a run" : "## Cosa aspettarsi da una corsa"), from)).toContain(language === "en" ? "at the end of the plan that waits for you" : "in fondo al piano che aspetta te");
-    expect(section).toContain(language === "en" ? "What to expect from a run" : "Cosa aspettarsi da una corsa");
+    // The part about the estimate tells where the estimate of what is left is on the screen of the plan, and the screen of the plan where the estimates are explained.
+    expect(help.slice(help.indexOf(language === "en" ? "## How an estimate is read" : "## Come si legge una stima"), from)).toContain(language === "en" ? "at the end of the plan that waits for you" : "in fondo al piano che aspetta te");
+    expect(section).toContain(language === "en" ? "How an estimate is read" : "Come si legge una stima");
   });
 
   it("describes the result of a finished book and the panel of an error, with the kinds of error by their titles", () => {

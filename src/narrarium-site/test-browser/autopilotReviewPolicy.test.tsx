@@ -3,28 +3,18 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BRIEF, DEFAULT_OPTIONS, createAutopilotState, defaultDirector, normalizeOptions, serializeDirector, type AutopilotState } from "narrarium-engine";
 
-const mocks = vi.hoisted(() => ({ director: null as string | null, estimateState: null as unknown }));
+const mocks = vi.hoisted(() => ({ director: null as string | null }));
 
 // The director's profile is what a blank field means: the card reads `director.md` of the book.
 vi.mock("@/autopilot/useBookFiles", () => ({
   useBookFiles: (_bookId: string, paths: readonly string[]) => ({ files: new Map(paths.includes("director.md") && mocks.director ? [["director.md", mocks.director]] : []), failed: false }),
 }));
-vi.mock("@/autopilot/useRunEstimate", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/autopilot/useRunEstimate")>()),
-  useRunEstimateSources: () => ({
-    sources: { book: { read: true, directorFile: true, directorRounds: 2, context: {}, designWritten: false, outline: { entries: 4, lastChapter: 4, words: 400 } }, ai: null, aiFrom: "browser", activities: [], state: mocks.estimateState, chapters: null, canonEntries: 0, currency: "USD" },
-    reading: false,
-    server: { status: "idle" },
-    host: "browser",
-  }),
-}));
 
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { SetupCard } from "@/components/autopilot/config/SetupCard";
-import { RunPreview } from "@/components/autopilot/config/RunPreview";
 import { EMPTY_OUTLINE_BRIEF } from "@/autopilot/outlineBrief";
-import { hasReaderTargets, policyUpdate, readReviewForm, reviewFormOf, samePolicy, typedNumber } from "@/autopilot/reviewPolicy";
+import { policyUpdate, readReviewForm, reviewFormOf, samePolicy, typedNumber } from "@/autopilot/reviewPolicy";
 import type { BookEntry } from "@/types/settings";
 
 const T0 = "2026-11-26T10:00:00.000Z";
@@ -43,7 +33,7 @@ const field = (key: string, options?: Record<string, unknown>) => screen.getByLa
 const drawn = () => screen.findByLabelText(t("autopilot.review.target.label"));
 
 function openForm(state: AutopilotState | null = null, props: Record<string, unknown> = {}) {
-  render(<MemoryRouter><SetupCard book={BOOK} state={state} {...FORM} running={false} busy={false} disabled={false} run={run as never} {...props} /></MemoryRouter>);
+  render(<MemoryRouter><SetupCard book={BOOK} state={state} {...FORM} running={false} busy={false} run={run as never} {...props} /></MemoryRouter>);
 }
 
 function type(input: HTMLInputElement, text: string) {
@@ -58,8 +48,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   mocks.director = null;
-  mocks.estimateState = null;
-  runtime.start.mockClear();
+  runtime.configure.mockClear();
   runtime.configure.mockClear();
 });
 
@@ -130,7 +119,6 @@ describe("the form of the review, as the engine reads it", () => {
       expect(policyUpdate({}, { readersTarget: 7, readerTargets: { a: 8 }, readersExcluded: ["b"] })).toMatchObject({ readersTarget: null, readerTargets: null, readersExcluded: null });
       const before = normalizeOptions({ review: { readersTarget: 7, readerTargets: { a: 8 }, readersExcluded: ["b"] } });
       expect(normalizeOptions({ review: policyUpdate({}, before.review) }, before).review, "emptied, they go back").toBeUndefined();
-      expect([hasReaderTargets({ targetScore: 8 }), hasReaderTargets({ readersTarget: 7 }), hasReaderTargets({ readersExcluded: ["a"] }), hasReaderTargets({ readerTargets: {} })]).toEqual([false, true, true, false]);
     });
 
     it("tells two policies apart by the targets for the readers too, whatever the order of what they list", () => {
@@ -186,14 +174,14 @@ describe("the card «Review» of the configuration", () => {
     expect(screen.getByRole("region", { name: t("autopilot.review.title") })).toBeInTheDocument();
   });
 
-  it("starts the autopilot with the policy typed, field by field", async () => {
+  it("saves the settings with the policy typed, field by field", async () => {
     openForm();
     await drawn();
     type(field("target"), "8,5");
     type(field("rounds"), "4");
-    fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
-    await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(1));
-    const [, started] = runtime.start.mock.calls[0] as unknown as [string, { options: Record<string, unknown> }];
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
+    await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
+    const [, started] = runtime.configure.mock.calls[0] as unknown as [string, { options: Record<string, unknown> }];
     expect(started.options.review).toEqual({ targetScore: 8.5, maxRounds: 4, readerRounds: null, campaignMaxRounds: null });
     expect(normalizeOptions(started.options).review).toEqual({ targetScore: 8.5, maxRounds: 4 });
   });
@@ -213,11 +201,11 @@ describe("the card «Review» of the configuration", () => {
     openForm();
     await drawn();
     type(field("target"), "8.2");
-    fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
     await waitFor(() => expect(field("target")).toHaveFocus());
     expect(field("target")).toHaveAttribute("aria-invalid", "true");
     expect(field("target")).toHaveAccessibleDescription(new RegExp(t("autopilot.review.problems.step").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    expect(runtime.start).not.toHaveBeenCalled();
+    expect(runtime.configure).not.toHaveBeenCalled();
   });
 
   it("keeps the readers' rounds closed while the readers are off, and says why", async () => {
@@ -227,34 +215,6 @@ describe("the card «Review» of the configuration", () => {
     expect(field("readerRounds")).toHaveAccessibleDescription(t("autopilot.review.readerRounds.off"));
   });
 
-
-  it("shows the estimate of the run with the new values once one changed, and not before", async () => {
-    render(<MemoryRouter><SetupCard book={BOOK} state={existing()} {...FORM} running={false} busy={false} disabled={false} run={run as never} branch="main" /></MemoryRouter>);
-    await drawn();
-    expect(document.querySelector("[data-review-estimate]")).toBeNull();
-    type(field("rounds"), "6");
-    await waitFor(() => expect(document.querySelector("[data-review-estimate]")).not.toBeNull());
-    expect(document.querySelector("[data-review-estimate]")?.textContent).toContain(t("autopilot.review.estimate.run"));
-    expect(document.querySelector("[data-review-estimate]")?.textContent).toMatch(/AI calls/);
-  });
-
-  it("says, for a finished book, that nothing is left for a run: the values are for the chapters to come and for a review of the book", async () => {
-    const finished = { ...existing(), finalDone: true, plan: { approved: true, rounds: 1, revisionNotes: [], readerReactions: [], readersDone: true, chapters: [1, 2, 3, 4].map((number) => ({ number, title: `C${number}`, slug: `00${number}-c`, summary: "", goal: "", keyEvents: [], reveals: [], status: "done", scenes: [{ number: 1, title: "S", goal: "", beats: [], characters: [], status: "reviewed", revisions: 0 }] })) } } as unknown as AutopilotState;
-    mocks.estimateState = finished;
-    render(<MemoryRouter><SetupCard book={BOOK} state={finished} {...FORM} running={false} busy={false} disabled={false} run={run as never} branch="main" /></MemoryRouter>);
-    await drawn();
-    type(field("rounds"), "6");
-    await waitFor(() => expect(document.querySelector("[data-review-estimate='nothing']")).not.toBeNull());
-    expect(document.querySelector("[data-review-estimate='nothing']")?.textContent).toBe(t("autopilot.review.estimate.nothing"));
-  });
-
-  it("makes the preview of the run say the rounds of the policy, next to the director's", () => {
-    const inputs = { sources: { book: { read: true, directorFile: true, directorRounds: 2, context: {}, designWritten: false, outline: { entries: 4, lastChapter: 4, words: 400 } }, ai: null, aiFrom: "browser" as const, activities: [], state: null, chapters: null, canonEntries: 0, currency: "USD" }, reading: false, server: { status: "idle" as const }, host: "browser" as const };
-    const { rerender } = render(<MemoryRouter><RunPreview inputs={inputs} form={{ brief: DEFAULT_BRIEF, options: { ...DEFAULT_OPTIONS, review: { maxRounds: 5 } } }} dirty={false} bookId="book-1" /></MemoryRouter>);
-    expect(document.querySelector("[data-estimate='rounds']")?.textContent).toContain("The review of this run allows up to 5 rounds of review per chapter (your director: 2).");
-    rerender(<MemoryRouter><RunPreview inputs={inputs} form={{ brief: DEFAULT_BRIEF, options: DEFAULT_OPTIONS }} dirty={false} bookId="book-1" /></MemoryRouter>);
-    expect(document.querySelector("[data-estimate='rounds']")?.textContent).toContain("Your director allows up to 2 rounds of review per chapter.");
-  });
 
   describe("and the round for the whole book", () => {
     const part = () => document.querySelector<HTMLElement>("[data-book-round-field]") as HTMLElement;
@@ -274,14 +234,14 @@ describe("the card «Review» of the configuration", () => {
       for (const name of ["off", "apply", "ask"] as const) expect(mode(name)).toHaveAccessibleDescription(t(`autopilot.review.bookRound.${name}.hint`));
     });
 
-    it("starts the autopilot with the way chosen, and sends nothing of it while it is off", async () => {
+    it("saves the settings with the way chosen, and sends nothing of it while it is off", async () => {
       openForm();
       await drawn();
       fireEvent.click(mode("ask"));
       expect(mode("ask")).toBeChecked();
-      fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
-      await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(1));
-      const review = (runtime.start.mock.calls[0] as unknown as [string, { options: Record<string, unknown> }])[1].options.review as Record<string, unknown>;
+      fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
+      await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
+      const review = (runtime.configure.mock.calls[0] as unknown as [string, { options: Record<string, unknown> }])[1].options.review as Record<string, unknown>;
       expect(review).toMatchObject({ bookRound: "ask" });
       expect(normalizeOptions({ review }).review).toEqual({ bookRound: "ask" });
     });
@@ -318,9 +278,9 @@ describe("the card «Review» of the configuration", () => {
     const targetOf = (name: string) => screen.getByLabelText(t("autopilot.review.readers.table.targetLabel", { name })) as HTMLInputElement;
     const countsOf = (name: string) => screen.getByLabelText(t("autopilot.review.readers.table.countsLabel", { name })) as HTMLInputElement;
     const startAndRead = async () => {
-      fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
-      await waitFor(() => expect(runtime.start).toHaveBeenCalledTimes(1));
-      return (runtime.start.mock.calls[0] as unknown as [string, { options: Record<string, unknown> }])[1].options.review as Record<string, unknown>;
+      fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
+      await waitFor(() => expect(runtime.configure).toHaveBeenCalledTimes(1));
+      return (runtime.configure.mock.calls[0] as unknown as [string, { options: Record<string, unknown> }])[1].options.review as Record<string, unknown>;
     };
 
     it("has the average of the readers and a table with each active reader: its weight (the director's), its target and whether it counts, each said in a line", async () => {
@@ -342,7 +302,7 @@ describe("the card «Review» of the configuration", () => {
       expect(screen.getByText(t("autopilot.review.readers.intro"))).toBeInTheDocument();
     });
 
-    it("starts the autopilot with the targets typed: the average, a target for a reader, and a reader that does not count", async () => {
+    it("saves the settings with the targets typed: the average, a target for a reader, and a reader that does not count", async () => {
       openForm();
       await drawn();
       type(average(), "7,5");
@@ -374,13 +334,13 @@ describe("the card «Review» of the configuration", () => {
       await drawn();
       type(targetOf("General Reader"), "11");
       type(average(), "7.25");
-      fireEvent.click(screen.getByRole("button", { name: t("autopilot.actions.start") }));
+      fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
       await waitFor(() => expect(average()).toHaveFocus());
       expect(average()).toHaveAttribute("aria-invalid", "true");
       expect(average()).toHaveAccessibleDescription(new RegExp(t("autopilot.review.problems.tenth").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
       expect(targetOf("General Reader")).toHaveAttribute("aria-invalid", "true");
       expect(targetOf("General Reader")).toHaveAccessibleDescription(t("autopilot.review.problems.range", { min: 1, max: 10 }));
-      expect(runtime.start).not.toHaveBeenCalled();
+      expect(runtime.configure).not.toHaveBeenCalled();
     });
 
     it("keeps it all closed while the readers are off, and says why", async () => {
@@ -390,18 +350,6 @@ describe("the card «Review» of the configuration", () => {
       expect(average()).toBeDisabled();
       expect(targetOf("General Reader")).toBeDisabled();
       expect(countsOf("General Reader")).toBeDisabled();
-    });
-
-    it("says what the targets add to the estimate of the run, in one line, once they are set", async () => {
-      render(<MemoryRouter><SetupCard book={BOOK} state={existing()} {...FORM} running={false} busy={false} disabled={false} run={run as never} branch="main" /></MemoryRouter>);
-      await drawn();
-      type(average(), "7.5");
-      const delta = await waitFor(() => {
-        const found = document.querySelector("[data-review-readers-delta]");
-        expect(found).not.toBeNull();
-        return found as HTMLElement;
-      });
-      expect(delta.textContent).toMatch(/^What the readers' targets add: .* AI calls/);
     });
 
     it("is in Italian when the app is", async () => {

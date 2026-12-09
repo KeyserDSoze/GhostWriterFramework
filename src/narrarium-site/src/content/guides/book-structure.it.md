@@ -25,5 +25,5 @@ Oltre al testo, un libro conserva il lavoro intorno al testo in cartelle sue, co
 - `editorial/consolidation/`: ciò che è consolidato o riaperto in ogni ambiente, con le sue basi; `editorial/instructions.md`: le tue istruzioni persistenti; `editorial/maintenance.yml`: ciò che resta da aggiornare dopo una proposta che hai usato;
 - `editorial/runs/`: i giri editoriali; `editorial/merges/`, `editorial/regenerations/` ed `editorial/comparisons/`: le unioni, le rigenerazioni e i confronti dei lettori;
 - `history/`: ciò che una proposta che hai usato ha sostituito (`history/prose/`, `history/scripts/`, `history/drafts/`);
-- `provocateurs/`, `guardians/` e `researchers/`: i profili della squadra editoriale che il libro ha cambiato o aggiunto;
+- `provocateurs/`, `guardians/` e `researchers/`: i profili della Squadra che il libro ha cambiato o aggiunto;
 - `research/`: l'archivio delle ricerche.

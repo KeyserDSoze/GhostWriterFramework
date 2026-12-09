@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, CircleHelp, Loader2, Plane, RotateCcw, SlidersHorizontal, XCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -23,14 +23,13 @@ import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useSettingsStore } from "@/store/settingsStore";
 
 /**
- * The configuration of a book's autopilot, in tabs: the overview (the state, and what the Scaletta says of the book, read only), the review, the resume after a restart,
- * publishing, the permanent rules, the profiles it follows and the danger zone. The bar at the top saves and resets; the button at the end starts the
- * autopilot and opens the live page, which shows what is happening.
+ * The configuration of a book's autopilot, in tabs: the overview (the state, and what the Synopsis says of the book, read only), the review, the pilot plan, the resume after a restart,
+ * publishing, the permanent rules, the profiles it follows and the danger zone. The bar at the top saves and resets; nothing here starts the autopilot: the pilot
+ * is planned and started from the Autopilot page or the Pilot plan tab, and the live page shows what is happening.
  */
 export function AutopilotSettingsPage() {
   const { bookId } = useParams<{ bookId: string }>();
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const settings = useSettingsStore((store) => store.settings);
   const { branch, ready } = useWorkingBranch(bookId);
   const { book, structure, error, reload } = useBookStructure(bookId);
@@ -123,11 +122,8 @@ export function AutopilotSettingsPage() {
           state={state}
           running={running}
           busy={busy !== null}
-          disabled={state ? false : noAi || !canRefresh}
-          asking={asking}
           autoResume={autoResume}
           run={run}
-          onStarted={() => navigate(liveHref)}
           outline={outline}
           tab={tab}
           onTab={setTab}

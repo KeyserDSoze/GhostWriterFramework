@@ -23,7 +23,7 @@ Nella **Bibbia**, la sezione **Costituzione narrativa** dice che cosa vuoi che l
 
 - **Aggiungi** scrive una voce che è tua fin dall'inizio e vincola ogni agente.
 - **Blocca** la rende intoccabile: nessun agente può cambiarla o aggirarla, e solo tu la sblocchi.
-- Gli agenti possono proporre voci (**Proposta dalla squadra editoriale**, **Proposta dal direttore**…). Una proposta non vincola nessuno finché non scegli **Adotta come tua**; **Rifiuta** la lascia fuori, con la sua storia.
+- Gli agenti possono proporre voci (**Proposta dalla Squadra**, **Proposta dal direttore**…). Una proposta non vincola nessuno finché non scegli **Adotta come tua**; **Rifiuta** la lascia fuori, con la sua storia.
 - **Mostra** filtra **Tutto**, **Ciò che vincola** o le **Proposte**.
 
 Il Direttore adotta una proposta al posto tuo solo se gli hai delegato la scelta, e allora la voce è segnata **Adottata dal direttore**. In una saga, la Costituzione della saga vincola ogni volume.

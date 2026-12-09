@@ -12,7 +12,7 @@ import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { PILOT_STAGE_ORDER, stageFamily } from "@/autopilot/pilotModel";
 import { formatMinutes, formatMoney, roundMoneyRange } from "@/autopilot/runEstimateFormat";
 import { useOutlineBriefOf } from "@/autopilot/useOutlineBrief";
-import { useBudgetOutlook } from "@/costs/useBudgetOutlook";
+import { BudgetOutlook } from "@/components/costs/budget/BudgetOutlook";
 import { useMoney } from "@/costs/useMoney";
 import { editorialEstimateModels } from "@/editorial/moneyEstimate";
 import { useBookStructure } from "@/hooks/useBookStructure";
@@ -147,7 +147,6 @@ export function PilotPlanEditor({ bookId, mode, pilot, onDone, onCancel, preset,
     }
   }, [resolvedPlan, progress, models, money.display, locale]);
   const total = estimate?.total ?? null;
-  const outlook = useBudgetOutlook({ bookId, cost: total?.cost ?? undefined, currency: total?.cost?.currency ?? money.display });
   const needsConsent = Boolean(resolvedPlan && unsupervised(resolvedPlan));
   const ticked = plan?.directorMayApprove === true;
   const consentMissing = needsConsent && !ticked;
@@ -397,11 +396,12 @@ export function PilotPlanEditor({ bookId, mode, pilot, onDone, onCancel, preset,
             <p className="text-muted-foreground">
               {[t("pilot.estimate.calls", { min: total.calls.min, max: total.calls.max }), total.cost ? fmtCost(total.cost) : t("pilot.estimate.unpriced"), total.minutes ? t("pilot.estimate.minutes", { min: formatMinutes(total.minutes.min, locale), max: formatMinutes(total.minutes.max, locale) }) : null].filter(Boolean).join(" · ")}
               {plan.budget.maxCost && total.cost && total.cost.max > plan.budget.maxCost && <span data-pilot-budget-warning="" className="ml-1 font-medium text-amber-900 dark:text-amber-200">{t("pilot.estimate.mayStop", { cap: formatMoney(plan.budget.maxCost, total.cost.currency, locale) })}</span>}
-              {outlook && outlook.kind !== "unknown" && outlook.kind !== "fits" && <span className="ml-1 font-medium text-amber-900 dark:text-amber-200">{t(`squads.round.budget.${outlook.kind === "may-stop" ? "mayStop" : outlook.kind}`)}</span>}
             </p>
           ) : <p className="text-muted-foreground">{t("pilot.estimate.none")}</p>}
         </div>
       </div>
+
+      {total && stagesOn.length > 0 && <BudgetOutlook bookId={bookId} cost={total.cost ?? undefined} currency={total.cost?.currency ?? money.display} />}
 
       <div className={cn("space-y-1 rounded-xl border p-3", needsConsent ? "border-amber-500/50 bg-amber-500/5" : "")}>
         <label htmlFor={`${id}-consent`} className={cn("flex cursor-pointer items-start gap-2 text-sm font-medium", TARGET)}>

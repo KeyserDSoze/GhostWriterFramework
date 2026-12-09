@@ -36,7 +36,7 @@ function checkLineup(kind: "create" | "validate", lineup: SquadLineup, roster: S
   if (target.readers) {
     scoreProblem(problems, at("round.target.readers.average"), target.readers.average, "The readers' average");
     if (!whole(target.readers.minVotes, 1, SQUAD_MAX_READERS)) add("round.target.readers.minVotes", "min_votes", "the minimum of votes is a whole number from 1");
-    else if (target.readers.minVotes > readerCount && readerCount > 0) add("round.target.readers.minVotes", "min_votes", `the target asks for at least ${target.readers.minVotes} votes but the squad has ${readerCount} reader${readerCount === 1 ? "" : "s"}`);
+    else if (target.readers.minVotes > readerCount && readerCount > 0) add("round.target.readers.minVotes", "min_votes", `the target asks for at least ${target.readers.minVotes} votes but the editorial squad has ${readerCount} reader${readerCount === 1 ? "" : "s"}`);
     if (readerCount === 0) add("round.target.readers", "no-readers", "A readers' target is set but no reader votes: only the Director's score decides", "warning");
   }
   for (const [name, score] of Object.entries(target.criteria ?? {})) scoreProblem(problems, at(`round.target.criteria.${name}`), score, `The target of ${name}`);
@@ -72,14 +72,14 @@ function checkLineup(kind: "create" | "validate", lineup: SquadLineup, roster: S
 export function validateSquad(squad: Squad, roster: SquadRoster): SquadProblem[] {
   const problems: SquadProblem[] = [];
   const add = (path: string, code: string, message: string) => problems.push({ path, code, message, severity: "error" });
-  if (typeof squad.id !== "string" || !SQUAD_ID.test(squad.id)) add("id", "id", "the squad has no valid id");
-  else if (isBuiltinSquadId(squad.id) && !squad.builtin) add("id", "id_reserved", "this id belongs to a built-in squad");
+  if (typeof squad.id !== "string" || !SQUAD_ID.test(squad.id)) add("id", "id", "the editorial squad has no valid id");
+  else if (isBuiltinSquadId(squad.id) && !squad.builtin) add("id", "id_reserved", "this id belongs to a built-in editorial squad");
   const name = typeof squad.name === "string" ? squad.name.trim() : "";
-  if (!name) add("name", "name", "the squad needs a name");
+  if (!name) add("name", "name", "the editorial squad needs a name");
   if (name.length > SQUAD_NAME_MAX) add("name", "name_long", `the name is longer than ${SQUAD_NAME_MAX} characters`);
   if (typeof squad.description === "string" && squad.description.trim().length > SQUAD_DESCRIPTION_MAX) add("description", "description_long", `the description is longer than ${SQUAD_DESCRIPTION_MAX} characters`);
   if (!isSquadFamily(squad.family)) {
-    add("family", "family", "the squad is for design, scripting or writing");
+    add("family", "family", "the editorial squad is for design, scripting or writing");
     return problems;
   }
   for (const kind of STAGE_KINDS) checkLineup(kind, squad[kind], roster, problems);

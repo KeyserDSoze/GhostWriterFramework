@@ -43,17 +43,17 @@ test("the Scripting page: the squad round in two clicks leaves Scripts with a re
   await expect(page.getByRole("heading", { level: 1, name: "Chapter 1 — Arrival" })).toBeVisible({ timeout: 30_000 });
   const actions = page.getByRole("toolbar", { name: "Actions of the chapter's Scripts" });
   const buttons = actions.getByRole("button");
-  await expect(buttons.first()).toHaveText("Write the Scripts with the squad");
+  await expect(buttons.first()).toHaveText("Write the Scripts with the editorial squad");
   await expect(actions.getByRole("button", { name: "Quick: Ghostwriter alone", exact: true })).toBeVisible();
   await expect(page.locator("[data-scripting-quick-note]")).toHaveText("No discussion, no readers: a proposal to compare.");
   await shot(page, "wp6-scripting-toolbar");
 
   // Click 1: the squad round opens already showing the default squad and the round in words.
   await buttons.first().click();
-  const dialog = page.getByRole("dialog", { name: "Write the Scripts with the squad" });
-  await expect(dialog.getByLabel("Squad", { exact: true })).toHaveValue("builtin-scripting-complete", { timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Write the Scripts with the editorial squad" });
+  await expect(dialog.getByLabel("Editorial squad", { exact: true })).toHaveValue("builtin-scripting-complete", { timeout: 30_000 });
   await expect(dialog.locator("[data-round-explainer='scripting-create']")).toBeVisible({ timeout: 30_000 });
-  await dialog.getByLabel("Squad", { exact: true }).selectOption("builtin-scripting-light");
+  await dialog.getByLabel("Editorial squad", { exact: true }).selectOption("builtin-scripting-light");
   await expect(dialog.locator("[data-round-explainer='scripting-create']")).toContainText("Light");
   await shot(page, "wp6-squad-round-dialog");
 
@@ -86,11 +86,11 @@ test("the Scripting hub offers the squad for every chapter first, and the mobile
   await waitForAiSettings(page, ai.url);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`app/books/${BOOK.id}/scripting`, { waitUntil: "domcontentloaded" });
-  const squad = page.getByRole("button", { name: "Write the Scripts of every chapter with the squad" });
+  const squad = page.getByRole("button", { name: "Write the Scripts of every chapter with the editorial squad" });
   await expect(squad).toBeVisible({ timeout: 30_000 });
   expect((await squad.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await squad.click();
-  const dialog = page.getByRole("dialog", { name: "Write the Scripts with the squad" });
+  const dialog = page.getByRole("dialog", { name: "Write the Scripts with the editorial squad" });
   await expect(dialog.getByRole("button", { name: "Start", exact: true })).toBeVisible({ timeout: 30_000 });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);

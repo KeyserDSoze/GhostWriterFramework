@@ -182,7 +182,7 @@ test("every text that names a count has a form for one and for many, in both lan
 
 test("the texts of the control band, the tabs, the danger zone and the mini-player are in the bundle loaded with the autopilot, in both languages, written in Italian and with the same values to fill in", () => {
   const trees = ["autopilot.band", "autopilot.tabs", "autopilot.danger", "autopilot.dock"];
-  const alone = ["autopilot.actions.retry", "autopilot.actions.addChapters", "autopilot.actions.writeNewChapters", "autopilot.actions.readChapter", "autopilot.actions.intervene"];
+  const alone = ["autopilot.actions.retry", "autopilot.actions.addChapters", "autopilot.actions.readChapter", "autopilot.actions.intervene"];
   const keys = [...trees.flatMap((tree) => leaves(get(autopilotEn, tree), tree)), ...alone];
   assert.ok(keys.length > 45, `the band and the mini-player have their texts (saw ${keys.length})`);
   for (const key of keys) {

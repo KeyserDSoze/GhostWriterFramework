@@ -1,12 +1,12 @@
 /** Testi del dialogo del giro di squadra (il lancio in due clic di Script e Scrittura) e dei voti dei lettori, nello stesso pacchetto (vedi `@/i18n/squadRound`). */
 const squadRoundIt = {
   squadRound: {
-    title: { scripting: "Scrivi gli Script con la squadra", writing: "Scrivi i capitoli con la squadra" },
+    title: { scripting: "Scrivi gli Script con la squadra editoriale", writing: "Scrivi i capitoli con la squadra editoriale" },
     description: {
-      scripting: "La squadra che scegli discute, scrive, vota e decide, giro dopo giro. Quello che produce arriva come Script o come proposte da confrontare; niente di ciò che hai approvato viene sovrascritto.",
-      writing: "La squadra che scegli scrive i capitoli, giro dopo giro. Quello che produce arriva come primo testo o come proposte da confrontare; niente di ciò che hai approvato viene sovrascritto.",
+      scripting: "La squadra editoriale che scegli discute, scrive, vota e decide, giro dopo giro. Quello che produce arriva come Script o come proposte da confrontare; niente di ciò che hai approvato viene sovrascritto.",
+      writing: "La squadra editoriale che scegli scrive i capitoli, giro dopo giro. Quello che produce arriva come primo testo o come proposte da confrontare; niente di ciò che hai approvato viene sovrascritto.",
     },
-    squad: { label: "Squadra", missing: "La squadra non si trova: al suo posto c'è quella predefinita.", customize: "Personalizza…", customizeHint: "Apre le squadre del libro in una nuova scheda.", loading: "Leggo le squadre…", failed: "Non sono riuscito a leggere le squadre: {{message}}" },
+    squad: { label: "Squadra editoriale", missing: "La squadra editoriale non si trova: al suo posto c'è quella predefinita.", customize: "Personalizza…", customizeHint: "Apre le squadre editoriali del libro in una nuova scheda.", loading: "Leggo le squadre editoriali…", failed: "Non sono riuscito a leggere le squadre editoriali: {{message}}" },
     default: "predefinita",
     scope: {
       legend: "Su cosa lavora",
@@ -21,7 +21,7 @@ const squadRoundIt = {
     },
     prompt: { label: "Cosa chiedi, con le tue parole (facoltativo)", hint: "Detto una volta a ogni run di questo giro; non è una regola." },
     validate: {
-      label: "Poi valida con la squadra di validazione e approva se passa",
+      label: "Poi valida con la squadra editoriale di validazione e approva se passa",
       hintDirector: "{{director}} approva a tuo nome se il giro di validazione passa; ciò che non passa resta com'è e te lo diciamo.",
       hintAuthor: "Il giro di validazione legge e giudica, e tu decidi cosa approvare.",
       explainer: "Il giro di validazione",
@@ -33,7 +33,7 @@ const squadRoundIt = {
       blocked: "Nessun capitolo ha la voce della Sinossi approvata. Approva prima le voci, oppure spunta la casella per andare avanti dalle voci come sono.",
       writingBlocked: "Gli Script di questi capitoli non sono approvati. Approvali prima, oppure spunta la casella per andare avanti dagli Script come sono.",
     },
-    running: "L'autopilota sta lavorando: questi capitoli sono aggiunti al suo piano, con le sue squadre.",
+    running: "L'autopilota sta lavorando: questi capitoli sono aggiunti al suo piano, con le sue squadre editoriali.",
     runningNoEdit: "L'autopilota sta lavorando a un piano. Aspetta che si fermi, o cambia il suo piano nell'Autopilota.",
     start: "Avvia",
     startRunning: "Aggiungi al piano",
@@ -75,17 +75,17 @@ const squadRoundIt = {
     unknown: "—",
   },
   studioSquad: {
-    legend: "Squadra",
-    label: "Squadra per questo tipo di lavoro",
-    none: "Nessuna squadra: imposto tutto a mano",
-    hint: "Scegliere una squadra riempie giri, chi partecipa, gli obiettivi e i limiti. Tutto resta modificabile sotto «Personalizza».",
-    notFor: "Questo tipo di lavoro non ha una squadra sua: impostalo sotto «Personalizza».",
+    legend: "Squadra editoriale",
+    label: "Squadra editoriale per questo tipo di lavoro",
+    none: "Nessuna squadra editoriale: imposto tutto a mano",
+    hint: "Scegliere una squadra editoriale riempie giri, chi partecipa, gli obiettivi e i limiti. Tutto resta modificabile sotto «Personalizza».",
+    notFor: "Questo tipo di lavoro non ha una squadra editoriale sua: impostalo sotto «Personalizza».",
     customize: "Personalizza",
     customizeHint: "Ogni impostazione del run, una per una.",
-    applied: "Riempito dalla squadra «{{name}}».",
-    manage: "Squadre del libro",
-    loading: "Leggo le squadre…",
-    explainer: "Come girerebbe questa squadra",
+    applied: "Riempito dalla squadra editoriale «{{name}}».",
+    manage: "Squadre editoriali del libro",
+    loading: "Leggo le squadre editoriali…",
+    explainer: "Come girerebbe questa squadra editoriale",
   },
 } as const;
 export default squadRoundIt;

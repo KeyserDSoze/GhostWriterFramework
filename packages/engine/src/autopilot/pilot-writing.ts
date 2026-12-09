@@ -423,7 +423,7 @@ async function consolidate(context: WritingDriverContext, runs: Array<{ unit: Pi
     const refs = own.map((item) => item.ref);
     if (!refs.includes(run.unit.ref)) refs.unshift(run.unit.ref);
     const note = run.shortfall
-      ? say(italian, `Approved by ${by} below the target (the squad accepts the best version): run ${run.runId}.`, `Approvato da ${by === "director" ? "il Direttore" : "l'autore"} sotto l'obiettivo (la squadra accetta la versione migliore): giro ${run.runId}.`)
+      ? say(italian, `Approved by ${by} below the target (the editorial squad accepts the best version): run ${run.runId}.`, `Approvato da ${by === "director" ? "il Direttore" : "l'autore"} sotto l'obiettivo (la squadra editoriale accetta la versione migliore): giro ${run.runId}.`)
       : say(italian, `Approved by the validation run ${run.runId}.`, `Approvato dal giro di validazione ${run.runId}.`);
     let result;
     try {

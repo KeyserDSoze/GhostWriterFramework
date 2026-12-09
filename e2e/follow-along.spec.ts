@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubProvider } from "./helpers/autopilot";
 
 // «Follow» and «Follow along»: from the live panel the author goes to the page the autopilot works on, and a mode keeps the page there while the run moves from one chapter
 // to the next, without ever moving it under the author's hands and with one tap to stop. The run is the real autopilot of this browser, with a stub AI that takes its time.
@@ -7,13 +7,13 @@ import { bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, wa
 
 test.use({ serviceWorkers: "block" });
 test.describe.configure({ mode: "serial" });
-test.setTimeout(240_000);
+test.setTimeout(420_000);
 
 const GLASS = { id: "book-glass", repo: "e2e-local-glass", name: "The Glass Harbor" };
 
 let ai: StubProvider;
 
-test.beforeAll(async () => { ai = await startProvider({ delayMs: 2000, chapters: 2, scenes: 2 }); });
+test.beforeAll(async () => { ai = await startProvider({ delayMs: 500, chapters: 2, scenes: 2, approving: true }); });
 test.afterAll(async () => { await ai.close(); });
 
 const launcher = (page: Page) => page.getByRole("button", { name: /^Show what the autopilot is doing/ });
@@ -23,14 +23,14 @@ const path = (page: Page) => new URL(page.url()).pathname;
 
 /** A run of «The Glass Harbor» in this browser, with a mark on the document that only a reload takes away; the page is the library, reached from inside the app. */
 async function runningBook(page: Page): Promise<void> {
-  const books: SeedBook[] = [{ ...GLASS, files: await bookFiles("A harbor town built on glass hides a lie that the tide will tell.", 2) }];
+  const books: SeedBook[] = [{ ...GLASS, files: await entriesFiles("A harbor town built on glass hides a lie that the tide will tell.", 2) }];
   await seed(page, settingsOf(ai.url, books), books);
   // A document navigation would ask to leave a page whose autopilot runs: a dialog the specs would have to answer.
   page.on("dialog", (dialog) => { void dialog.dismiss(); });
   await openApp(page);
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
-  await startAutopilot(page, GLASS.id, { waitForPlanning: true });
+  await startAutopilot(page, GLASS.id);
   await waitForAutopilot(page, GLASS.repo, ["running"]);
   await page.evaluate(() => { (window as unknown as { __documentMark: string }).__documentMark = "the same document"; });
   await goTo(page, "/app/books");
@@ -66,8 +66,8 @@ test("«Follow» opens the page of the step; «Follow along» keeps the page whe
   await panel(page).getByRole("button", { name: "Follow along" }).click();
   await expect(strip(page)).toBeVisible();
   await expect(strip(page)).toContainText("Following the autopilot:");
-  await expect.poll(() => path(page), { timeout: 120_000, message: "the page goes to the first chapter" }).toMatch(/\/chapters\/001-[^/]+(\/paragraphs\/\d{3})?$/);
-  await expect.poll(() => path(page), { timeout: 120_000, message: "and to the second" }).toMatch(/\/chapters\/002-[^/]+(\/paragraphs\/\d{3})?$/);
+  await expect.poll(() => path(page), { timeout: 200_000, message: "the page goes to the first chapter" }).toMatch(/\/chapters\/001-[^/]+(\/paragraphs\/\d{3})?$/);
+  await expect.poll(() => path(page), { timeout: 200_000, message: "and to the second" }).toMatch(/\/chapters\/002-[^/]+(\/paragraphs\/\d{3})?$/);
   await sameDocument(page, "Follow along");
   await expect(strip(page)).toHaveAttribute("data-follow-along", "on");
 

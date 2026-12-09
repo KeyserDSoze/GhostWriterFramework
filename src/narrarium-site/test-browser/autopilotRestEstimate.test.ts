@@ -17,7 +17,7 @@ import {
   type AutopilotState,
   type PlannedChapter,
 } from "narrarium-engine";
-import { REST_WARNING_CODES, estimateRest, groupWarnings, restProblems, restScenesPerChapter, type EstimateSources } from "@/autopilot/runEstimate";
+import { REST_WARNING_CODES, estimateRest, restProblems, restScenesPerChapter, type EstimateSources } from "@/autopilot/runEstimate";
 import { activityOf } from "./helpers/autopilotBand";
 import { chapter, planOf, scene, waitingPlanningOf } from "./helpers/autopilotFixtures";
 
@@ -253,7 +253,7 @@ describe("the problems that matter when a plan waits for the author", () => {
 
   it("leave out what the figures already say (no price, no speed) and what is about something else (reasoning, the outline)", () => {
     const raw = warningsOf(small);
-    expect(groupWarnings(raw).map((group) => group.code)).toEqual(expect.arrayContaining(["smallWindow", "smallOutput", "noPrice", "noSpeed", "reasoningModel"]));
+    expect(raw.map((warning) => warning.code)).toEqual(expect.arrayContaining(["smallWindow", "smallOutput", "noPrice", "noSpeed", "reasoningModel"]));
     const codes = restProblems(raw).map((problem) => problem.code);
     expect(codes.length).toBeGreaterThan(0);
     expect(codes.every((code) => (REST_WARNING_CODES as readonly string[]).includes(code))).toBe(true);

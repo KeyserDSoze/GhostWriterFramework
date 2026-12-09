@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Eraser, Loader2, Pencil, Plane } from "lucide-react";
@@ -22,8 +22,6 @@ export interface ConfigOverviewProps {
   lastChapter: number;
   /** The Scaletta has no chapter entries and the book no plan: the autopilot cannot start, and the page says so. */
   noChapters: boolean;
-  /** The run's estimate, shown under the Scaletta. */
-  preview?: ReactNode;
   /** «Use my Synopsis only»: empty the chapter-by-chapter plot of the brief, so that the entries are the one source (#125). Absent: not offered. */
   onSynopsisOnly?: () => Promise<SynopsisOnlyOutcome>;
 }
@@ -34,7 +32,7 @@ export type SynopsisOnlyOutcome = "saved" | "conflict" | "failed";
  * The first part of the configuration: the state of the autopilot with its live page, and what it follows from the Scaletta: the brief and the
  * chapter entries, read here and never edited here. The link goes to the Scaletta, where they are written.
  */
-export function ConfigOverview({ bookId, state, fresh, brief, chapters, readable, loaded, lastChapter, noChapters, preview, onSynopsisOnly }: ConfigOverviewProps) {
+export function ConfigOverview({ bookId, state, fresh, brief, chapters, readable, loaded, lastChapter, noChapters, onSynopsisOnly }: ConfigOverviewProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || i18n.language || "en";
   const scaletta = `/app/books/${encodeURIComponent(bookId)}/planning`;
@@ -114,8 +112,6 @@ export function ConfigOverview({ bookId, state, fresh, brief, chapters, readable
           </>
         )}
       </section>
-
-      {preview}
     </div>
   );
 }

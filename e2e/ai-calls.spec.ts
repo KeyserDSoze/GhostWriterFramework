@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { KEY, bookFiles, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, KEY, openApp, seed, settingsOf, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
 
 // A book of this browser runs one step against a fake AI provider: the browser's AI call store (IndexedDB `narrarium-ai-calls`) holds what was sent and what came back, the step opens
 // with its messages from #task-<id> and survives a reload, no record keeps the key of the integration, and with the recording turned off for the book on this device nothing is kept
@@ -18,7 +18,7 @@ const IDEA = `A harbor town built on glass hides a lie that the tide will tell (
 
 let ai: StubProvider;
 
-const book = async () => [{ id: BOOK_ID, repo: LOCAL_REPOSITORY_ID, name: "The Glass Harbor", files: await bookFiles(IDEA) }];
+const book = async () => [{ id: BOOK_ID, repo: LOCAL_REPOSITORY_ID, name: "The Glass Harbor", files: await entriesFiles(IDEA) }];
 
 /** What the browser's AI call store holds: how many tasks, and every text (decompressed) with its field. */
 const storeOf = (page: Page) => page.evaluate(async () => {
@@ -42,6 +42,9 @@ async function runOneStep(page: Page, openAi: string[]): Promise<void> {
   await waitForAiSettings(page, ai.url);
   await startAutopilot(page, BOOK_ID);
   await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["running"]);
+  // A pilot step asks several things at once, and the pause aborts the calls that are still on their way: it is asked once a call of the step has been answered (each answer takes 600 ms).
+  await expect.poll(() => ai.requests, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
   // The runtime lives in the document: the page is left by the app's own links, not by a new document.
   const pause = page.getByRole("button", { name: /^Pause after this step/ }).first();
   if (!(await pause.isVisible().catch(() => false))) await page.getByRole("link", { name: "Live" }).first().click();
@@ -72,7 +75,11 @@ test("a step run in this browser is recorded in the browser's store and opens wi
   expect(kept.texts.some((entry) => entry.text.includes(KEY)), "no record keeps the key of the integration").toBe(false);
   expect(kept.texts.some((entry) => entry.text.includes("[redacted]")), "the place the key was in says so").toBe(true);
 
-  const activity = await firstActivity(page);
+  // The step the messages belong to: a pilot run has several steps, and the first of the log may be one that asked nothing.
+  const activity = { id: await page.evaluate(() => new Promise<string>((resolve) => {
+    const open = indexedDB.open("narrarium-ai-calls");
+    open.onsuccess = () => { const all = open.result.transaction("calls", "readonly").objectStore("calls").getAll(); all.onsuccess = () => resolve((all.result as Array<{ activityId: string; ended?: unknown }>)[0].activityId); };
+  })) };
   await page.evaluate((id) => { window.location.hash = `#task-${id}`; }, activity.id);
   const view = page.locator("[data-task-calls]").first();
   await expect(view).toBeVisible({ timeout: 30_000 });

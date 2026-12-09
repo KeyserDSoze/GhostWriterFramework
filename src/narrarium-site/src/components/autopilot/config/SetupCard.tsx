@@ -1,17 +1,15 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Github, Loader2, Play, Rocket, Save, RotateCcw } from "lucide-react";
-import { BookConflictError, DEFAULT_BRIEF, chapterNumberFromSlug, DEFAULT_OPTIONS, FROZEN_EDITS_MODES, autopilotPresetSkeleton, effectivePublish, type AutopilotBrief, type AutopilotLiveOptions, type AutopilotOptions, type AutopilotPublishMode, type AutopilotState, type StartOptions } from "narrarium-engine";
+import { Github, Loader2, Save, RotateCcw } from "lucide-react";
+import { BookConflictError, chapterNumberFromSlug, DEFAULT_OPTIONS, FROZEN_EDITS_MODES, autopilotPresetSkeleton, effectivePublish, type AutopilotLiveOptions, type AutopilotOptions, type AutopilotPublishMode, type AutopilotState, type StartOptions } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ConfigOverview, type SynopsisOnlyOutcome } from "@/components/autopilot/config/ConfigOverview";
 import { ConfigTabs, type ConfigTab } from "@/components/autopilot/config/ConfigTabs";
 import { NumberField } from "@/components/autopilot/config/NumberField";
-import { BookRunPreview } from "@/components/autopilot/config/RunPreview";
 import { OperationNotice } from "@/components/autopilot/OperationNotice";
 import { ResumeCard } from "@/components/autopilot/config/ResumeCard";
 import type { useAutopilotActions } from "@/autopilot/useAutopilotActions";
-import type { OutlineBrief } from "@/autopilot/outlineBrief";
 import type { OutlineBriefOfBook } from "@/autopilot/useOutlineBrief";
 import type { BookStructure } from "@/types/book";
 import { bookStorageMode, type BookEntry } from "@/types/settings";
@@ -23,7 +21,7 @@ import { policyUpdate, readReviewForm, reviewFormOf, samePolicy, type ReviewForm
 import type { ReviewCardHandle } from "@/components/autopilot/config/ReviewCard";
 import { ExistingContentCard } from "@/components/autopilot/config/ExistingContentCard";
 import { ExistingContentRun } from "@/components/autopilot/config/ExistingContentRun";
-import { markCurrentPageSaveClean, useRegisterPageSave } from "@/store/saveStore";
+import { useRegisterPageSave } from "@/store/saveStore";
 import "@/i18n/autopilotCallsSettings";
 
 // The tab of the AI calls is a chunk of its own: nothing of it is loaded until the tab is drawn.
@@ -35,17 +33,12 @@ const PilotPlanTab = lazy(() => import("@/components/autopilot/config/PilotPlanT
 
 type RunAction = ReturnType<typeof useAutopilotActions>["run"];
 
-// A typo guard, not a product limit: a book has no maximum number of chapters. The engine accepts the same range.
-const MAX_CHAPTERS = 100_000;
-
 /** Where the book can be published, in the order the choice lists them: the most often first. */
 const PUBLISH_MODES: readonly AutopilotPublishMode[] = ["step", "chapter", "off"];
 
 /** The switches of the review: whether the run can change them while it goes on is said by `live`. */
-const REVIEW_SWITCHES: Array<{ key: "readers" | "readersOnPlan" | "specialists" | "pauseAfterEachChapter"; live?: boolean }> = [
+const REVIEW_SWITCHES: Array<{ key: "readers" | "pauseAfterEachChapter"; live?: boolean }> = [
   { key: "readers" },
-  { key: "readersOnPlan" },
-  { key: "specialists" },
   { key: "pauseAfterEachChapter", live: true },
 ];
 
@@ -56,16 +49,10 @@ export interface SetupCardProps {
   running: boolean;
   /** Something holds the book: an action of the page, the live panel or another tab. */
   busy: boolean;
-  /** The autopilot cannot be started from here (no AI model, the book is not ready). */
-  disabled: boolean;
-  /** The director waits for an answer, which is given on the live page: the autopilot is not started from here then. */
-  asking?: boolean;
   /** The autopilot runs on a personal server, which resumes a run by itself after it restarts: the switch «Resume after a restart» is shown, and sent. */
   autoResume?: boolean;
   run: RunAction;
-  /** Once the autopilot has started: the page opens the live page. */
-  onStarted?: () => void;
-  /** The brief and the chapter entries of the Scaletta, read by the page: what the run is started with. */
+  /** The brief and the chapter entries of the Synopsis, read by the page: the overview shows them. */
   outline: OutlineBriefOfBook;
   /** The part of the configuration that is selected, and the choice of another one. */
   tab: string;
@@ -82,14 +69,14 @@ export interface SetupCardProps {
 }
 
 /**
- * The configuration of the autopilot, in tabs: the overview (the state, and the Scaletta's brief and chapters, read only), the review (the simulated
- * readers, the specialists, the pauses, the sessions and the budgets, the frozen chapters), the resume after a restart (for
- * a book a personal server runs, and for a run in this browser), publishing (on GitHub, every step, every chapter or never), the rules, the profiles and the danger zone. The options are saved
- * with the bar at the top («Salva»: `configure` while the autopilot is stopped, `updateOptions` for what can change during a run); «Azzera» is the reset.
- * The start button at the bottom starts the autopilot with the brief of the Scaletta (for a book that never started) or resumes it, and `onStarted`
- * takes the author to the live page.
+ * The configuration of the autopilot, in tabs: the overview (the state, and the Synopsis' brief and chapters, read only), the review (what the review of the book
+ * uses: the readers, the review policy and the budgets; the pause after every chapter; the frozen chapters; what exists), the pilot plan (the six stages and
+ * their editorial squads: where the pilot is planned and started), the resume after a restart (for a book a personal server runs, and for a run in this browser),
+ * publishing (on GitHub, every step, every chapter or never), the AI calls, the rules, the profiles and the danger zone. The options are saved with the bar at the top
+ * («Salva»: `configure` while the autopilot is stopped, `updateOptions` for what can change during a run); «Azzera» is the reset. Nothing here starts the autopilot: the
+ * pilot is started from the Autopilot page or from the Pilot plan tab.
  */
-export function SetupCard({ book, state, running, busy, disabled, asking = false, autoResume = false, run, onStarted, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
+export function SetupCard({ book, state, running, busy, autoResume = false, run, outline, tab, onTab, onReset, rules, profiles, danger, branch, structure }: SetupCardProps) {
   const { t, i18n } = useTranslation();
   const github = bookStorageMode(book) === "github";
   const host = book.autopilotHost === "server" ? "server" : "browser";
@@ -111,23 +98,10 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
     setReview(reviewFormOf(initial));
   }, [initial, dirty]);
 
-  // What the run is started with: the Scaletta's brief and its chapter entries. Without a readable Scaletta the words of the state (or the defaults) stand.
-  const fallback: AutopilotBrief = state?.brief ?? DEFAULT_BRIEF;
-  // Nothing is saved or started before the Scaletta is read, and never without it: the brief would be lost.
+  // Nothing is saved before the Synopsis is read: the state keeps the brief the file has.
   const ready = outline.loaded && outline.readable;
-  // A book with no chapter entries and no plan has nothing to write: the start says why and is not offered. Nothing stands in for the chapters.
+  // A book with no chapter entries and no plan has nothing to write: the overview says why.
   const noChapters = ready && outline.lastChapter === 0 && !(state?.plan?.chapters.length);
-  const noChaptersId = "autopilot-no-chapters";
-  const brief = useMemo<AutopilotBrief>(() => {
-    const written: OutlineBrief | null = ready ? outline.brief : null;
-    return {
-      idea: written ? written.idea : fallback.idea,
-      synopsis: written ? written.synopsis : fallback.synopsis,
-      genre: written ? written.genre : fallback.genre,
-      audience: written ? written.audience : fallback.audience,
-      wordsPerScene: written ? written.wordsPerScene : fallback.wordsPerScene,
-    };
-  }, [outline, state, ready, fallback]);
 
   const patchOptions = (patch: Partial<AutopilotOptions>) => { setOptions((current) => ({ ...current, ...patch })); setDirty(true); };
   const existingChapters = useMemo(() => (structure?.chapters ?? []).map((entry) => ({ number: chapterNumberFromSlug(entry.slug) ?? 0, title: entry.title })).filter((entry) => entry.number > 0), [structure]);
@@ -135,7 +109,6 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
   const reviewReading = readReviewForm(review);
   // The policy changed when it is not the one the state has.
   const policyChanged = !samePolicy(reviewReading.policy, initial.review);
-  const reviewChanged = policyChanged || reviewReading.budgetLimit !== initial.budgetLimit || reviewReading.budgetTokens !== (initial.budgetTokens ?? 0);
   // While a run goes on, only where the book is published, the pause after every chapter, the frozen chapters and the resume after a restart can change.
   const locked = running || busy;
   const liveLocked = busy;
@@ -183,51 +156,15 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
     }
     const action = running
       ? run("options", (runtime, id) => runtime.updateOptions(id, changes), t("autopilot.setup.saved"))
-      : run("configure", (runtime, id) => runtime.configure(id, { brief, options: sentOptions() }), t("autopilot.setup.saved"));
+      : run("configure", (runtime, id) => runtime.configure(id, { options: sentOptions() }), t("autopilot.setup.saved"));
     const ok = await action;
     if (ok) setDirty(false);
     return ok;
   };
   useRegisterPageSave({ dirty, onSave: save });
 
-  const completed = state?.status === "completed";
-  // The Scaletta asks for more chapters than the plan has: resuming extends the plan, so the button says it writes them.
-  const extending = completed && Boolean(state?.plan && outline.lastChapter > state.plan.chapters.length);
-  const startLabel = fresh
-    ? t("autopilot.actions.start")
-    : extending
-      ? t("autopilot.actions.writeNewChapters")
-      : state?.planning?.gates["synopsis-consolidated"]?.status === "waiting-author"
-        || state?.planning?.gates["plan-approved"]?.status === "waiting-author"
-        ? t("autopilot.actions.approvePlan")
-        : state?.status === "error"
-          ? t("autopilot.actions.retry")
-          : t("autopilot.actions.resume");
-  const canStart = !running && !asking && (fresh || !completed || extending);
-  const start = () => {
-    if (!ready || !reviewReady()) return;
-    void run("start", async (runtime, id) => {
-      if (fresh) {
-        await runtime.start(id, { brief, options: sentOptions() });
-        return;
-      }
-      // What the author changed is saved first: the run starts with it.
-      if (dirty) await runtime.configure(id, { brief, options: sentOptions() });
-      await runtime.start(id);
-    }).then((ok) => {
-      if (!ok) return;
-      setDirty(false);
-      markCurrentPageSaveClean();
-      onStarted?.();
-    });
-  };
-
   const [callsOpened, setCallsOpened] = useState(tab === "calls");
   useEffect(() => { if (tab === "calls") setCallsOpened(true); }, [tab]);
-  // The preview of the run is made with the review of the form: its rounds and its readers change the calls.
-  const previewPolicy = reviewReading.policy;
-  const previewKey = JSON.stringify(previewPolicy ?? null);
-  const previewForm = useMemo(() => ({ brief, options: { ...options, review: previewPolicy && Object.keys(previewPolicy).length ? previewPolicy : undefined } }), [brief, options, previewKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // «Use my Synopsis only» (#125): the brief's chapter-by-chapter plot is emptied, expecting the file as it was read, so that the entries of the Synopsis are the one source.
   const synopsisOnly = async (): Promise<SynopsisOnlyOutcome> => {
     if (branch === undefined) return "failed";
@@ -260,7 +197,6 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
           lastChapter={outline.lastChapter}
           noChapters={noChapters}
           onSynopsisOnly={synopsisOnly}
-          preview={branch !== undefined && <BookRunPreview book={book} branch={branch} structure={structure} state={state} form={previewForm} dirty={dirty} scaletta={`${outline.chapters}/${outline.lastChapter}/${outline.loaded}`} />}
         />
       ),
     },
@@ -276,15 +212,9 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
                 <Switch checked={Boolean(options[key])} disabled={live ? liveLocked : locked} onCheckedChange={(checked) => patchOptions({ [key]: checked })} />
               </label>
             ))}
-            <label className="flex items-center justify-between gap-3 text-sm">
-              <span>{t("autopilot.setup.fillOutline")}</span>
-              {/* On unless the author turned it off: a state written before the option existed has none. */}
-              <Switch checked={options.fillOutline !== false} disabled={locked} onCheckedChange={(checked) => patchOptions({ fillOutline: checked })} />
-            </label>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <NumberField id="autopilot-readers" label={t("autopilot.setup.maxReaders")} value={options.maxReaders} min={1} max={20} disabled={locked} onChange={(value) => patchOptions({ maxReaders: value })} />
-            <NumberField id="autopilot-per-run" label={t("autopilot.setup.chaptersPerRun")} value={options.chaptersPerRun} min={0} max={MAX_CHAPTERS} disabled={locked} onChange={(value) => patchOptions({ chaptersPerRun: value })} />
           </div>
           <Suspense fallback={<p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("autopilot.current.loading")}</p>}>
             <ReviewCard
@@ -296,8 +226,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
               readers={options.readers}
               spent={state?.stats?.cost ?? 0}
               spentCurrency={state?.stats?.currency}
-              changed={reviewChanged}
-              estimate={{ branch, structure, state, options, brief }}
+              estimate={{ structure, state, options }}
             />
           </Suspense>
           <fieldset className="space-y-2 pt-1" disabled={liveLocked} aria-describedby="autopilot-frozen-edits-hint">
@@ -316,7 +245,7 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
             <p id="autopilot-frozen-edits-hint" className="text-xs text-muted-foreground">{t("autopilot.config.frozenEdits.hint")}</p>
           </fieldset>
           <ExistingContentCard value={options.existing} onChange={(existing) => patchOptions({ existing })} disabled={locked} chapters={existingChapters} />
-          <ExistingContentRun book={book} branch={branch} structure={structure} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked || disabled} />
+          <ExistingContentRun book={book} branch={branch} structure={structure} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked} />
         </div>
       ),
     },
@@ -369,35 +298,23 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
 
   return (
     <div className="space-y-5">
-      {!fresh && (
-        <div data-autopilot-bar className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 border-b bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button disabled={busy || !dirty || (!running && !ready)} onClick={() => void save()}>
-              <Save className="h-4 w-4" aria-hidden="true" />{t("autopilot.setup.save")}
+      <div data-autopilot-bar className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 border-b bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={busy || !dirty || (!running && !ready)} onClick={() => void save()}>
+            <Save className="h-4 w-4" aria-hidden="true" />{t("autopilot.setup.save")}
+          </Button>
+          {state && !running && (
+            <Button variant="outline" disabled={busy} onClick={onReset}>
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />{t("autopilot.actions.reset")}
             </Button>
-            {state && !running && (
-              <Button variant="outline" disabled={busy} onClick={onReset}>
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />{t("autopilot.actions.reset")}
-              </Button>
-            )}
-          </div>
-          {dirty && <span className="text-xs font-medium text-muted-foreground">{t("autopilot.config.unsaved")}</span>}
+          )}
         </div>
-      )}
+        {dirty && <span className="text-xs font-medium text-muted-foreground">{t("autopilot.config.unsaved")}</span>}
+      </div>
 
       <ConfigTabs label={t("autopilot.config.tabsLabel")} tabs={tabs} selected={tab} onSelect={onTab} />
 
-      <div data-autopilot-start className={cn("space-y-2", (canStart || (completed && !running && !asking)) && "border-t pt-4")}>
-        {canStart ? (
-          <>
-            <Button disabled={busy || disabled || !ready || noChapters} aria-describedby={noChapters ? noChaptersId : undefined} onClick={start}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : fresh ? <Rocket className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}{startLabel}
-            </Button>
-            {noChapters && <p id={noChaptersId} className="text-sm font-medium">{t("autopilot.config.overview.noChapters")}</p>}
-          </>
-        ) : completed && !running && !asking ? (
-          <p className="text-sm text-muted-foreground">{t("autopilot.config.completeHint")}</p>
-        ) : null}
+      <div data-autopilot-start className="space-y-2">
         <OperationNotice bookId={book.id} />
       </div>
     </div>

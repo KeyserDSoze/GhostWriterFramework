@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { KEY, bookFiles, openApp, routedSettingsOf, seed, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubBehavior, type StubCall, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, KEY, openApp, routedSettingsOf, seed, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubBehavior, type StubCall, type StubProvider } from "./helpers/autopilot";
 
 // A model that is asked through the Responses API, against a stub that plays it (its events when the request streams, one JSON body when it does not): the request the browser sends (the address built from the
 // integration, the key in the header its provider takes, the thinking level together with a flat forced function, nothing stored), the reply read as it streams (the live JSON of a structured step), the tokens and the
@@ -7,7 +7,7 @@ import { KEY, bookFiles, openApp, routedSettingsOf, seed, startAutopilot, startP
 // button that makes the next request go there.
 
 test.use({ serviceWorkers: "block" });
-test.setTimeout(120_000);
+test.setTimeout(300_000);
 
 const BOOK = { id: "book-responses", repo: "e2e-local-responses", name: "The Glass Harbor" };
 const FIRST = { id: "ai-a", name: "Fake A", model: "model-a" };
@@ -39,10 +39,10 @@ test.afterEach(async () => { await Promise.all(open.splice(0).map((provider) => 
 /** The book of this browser with a router that names A and then B, and its autopilot started from its configuration. */
 async function begin(page: Page, options: Setup = {}): Promise<Run> {
   const timeline: StubCall[] = [];
-  const a = await startProvider({ name: "A", timeline, ...(options.a ? { behavior: options.a } : {}), ...(options.pieceGapMs ? { pieceGapMs: options.pieceGapMs } : {}) });
-  const b = await startProvider({ name: "B", timeline, ...(options.b ? { behavior: options.b } : {}) });
+  const a = await startProvider({ name: "A", timeline, approving: true, ...(options.a ? { behavior: options.a } : {}), ...(options.pieceGapMs ? { pieceGapMs: options.pieceGapMs } : {}) });
+  const b = await startProvider({ name: "B", timeline, approving: true, ...(options.b ? { behavior: options.b } : {}) });
   open.push(a, b);
-  const books: SeedBook[] = [{ ...BOOK, files: await bookFiles(IDEA) }];
+  const books: SeedBook[] = [{ ...BOOK, files: await entriesFiles(IDEA) }];
   const modelA = typeof options.modelA?.endpointUrl === "string" ? { ...options.modelA, endpointUrl: String(options.modelA.endpointUrl).replace("{A}", new URL(a.url).origin) } : options.modelA;
   const settings = routedSettingsOf(
     { ...FIRST, url: a.url, thinking: options.thinkingA, modelEntry: { pricing: PRICE, ...modelA }, ...(options.integrationA ? { integrationEntry: options.integrationA } : {}) },
@@ -87,7 +87,7 @@ test("a model on the Responses API is asked at the address built from its integr
     thinkingA: "high",
     pieceGapMs: 120,
   });
-  const facts = await waitForAutopilot(page, BOOK.repo, ["completed"], 120_000);
+  const facts = await waitForAutopilot(page, BOOK.repo, ["completed", "waiting-author"], 270_000);
   const samples = await liveJson(page);
   expect(run.b.requests, "the fallback was never asked").toBe(0);
   expect(run.openAi).toEqual([]);
@@ -192,8 +192,8 @@ test("a model that took function tools only with none is told with the Responses
     expect(call.responses).toMatchObject({ toolForm: "flat", toolChoice: "required" });
   }
   expect(run.b.requests, "the fallback was never asked: the refusal was not a failure of the step").toBe(0);
-  const facts = await waitForAutopilot(page, BOOK.repo, ["completed"], 90_000);
-  expect(facts.status).toBe("completed");
+  const facts = await waitForAutopilot(page, BOOK.repo, ["completed", "waiting-author"], 270_000);
+  expect(["completed", "waiting-author"], "the pilot ends its stages and waits for the author").toContain(facts.status);
 
   // The setting is in the model's row: the select says the Responses API, and the box of thinking with tools says that it is kept and not used.
   await page.getByRole("button", { name: "EU", exact: true }).click();

@@ -78,7 +78,7 @@ test.describe("on a computer", () => {
     await expect(card.locator("[data-pilot-action]").first()).toHaveText("Let the Director decide the project and the missing chapters");
     await expect(card.locator("[data-pilot-action='decide-design-director-missing']")).toBeVisible();
     await expect(card.getByRole("link", { name: "Review it myself in the Studio" })).toBeVisible();
-    await expect(card.getByRole("button", { name: "Change the plan or the squad" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Change the plan or the editorial squad" })).toBeVisible();
     // The six stages, three groups, with their counters.
     const panel = page.locator("[data-pilot-panel]");
     await expect(panel.locator("[data-stage-group]")).toHaveCount(3);
@@ -131,7 +131,7 @@ test.describe("on a computer", () => {
     await shot(page, "pilot-stage-end-desktop");
 
     // Change the plan while it is stopped: another squad for the Writing validation, and the Writing create turned off.
-    await card.getByRole("button", { name: "Change the plan or the squad" }).click();
+    await card.getByRole("button", { name: "Change the plan or the editorial squad" }).click();
     const edit = page.getByRole("dialog", { name: "Change the plan" });
     await expect(edit).toBeVisible();
     await expect(edit.locator("[data-pilot-preset]")).toHaveCount(0);
@@ -163,7 +163,7 @@ test.describe("on a phone", () => {
     expect(primary!.height).toBeGreaterThanOrEqual(44);
     await shot(page, "pilot-37-mobile");
     // The plan dialog is a sheet that fills the screen.
-    await card.getByRole("button", { name: "Change the plan or the squad" }).click();
+    await card.getByRole("button", { name: "Change the plan or the editorial squad" }).click();
     const dialog = page.getByRole("dialog", { name: "Change the plan" });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("[data-stage-row]")).toHaveCount(6);

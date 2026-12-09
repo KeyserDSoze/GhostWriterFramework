@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { autopilotFacts, bookFiles, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
+import { entriesFiles, startAutopilot, autopilotFacts, openApp, seed, settingsOf, startProvider, waitForAiSettings, waitForAutopilot, type StubProvider } from "./helpers/autopilot";
 
 // A book of this browser runs against a fake AI provider whose model has a price: every call of the run is a row of the costs ledger in the account data of this
 // device (IndexedDB `narrarium-local-account`), for the book's autopilot, its integration and its model, in the currency of the settings; the band says what the
@@ -78,7 +78,7 @@ test("a run of this browser writes its calls in the costs ledger, the band says 
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1500, height: 1000 });
   await recordStepCosts(page);
-  const books = [{ id: BOOK_ID, repo: LOCAL_REPOSITORY_ID, name: "The Lighthouse Ledger", files: await bookFiles(IDEA) }];
+  const books = [{ id: BOOK_ID, repo: LOCAL_REPOSITORY_ID, name: "The Lighthouse Ledger", files: await entriesFiles(IDEA) }];
   const settings = settingsOf(ai.url, books);
   settings.aiIntegrations[0].chatModels[0] = { ...settings.aiIntegrations[0].chatModels[0], pricing: PRICE } as typeof settings.aiIntegrations[0]["chatModels"][0];
   const { openAi } = await seed(page, settings, books, { marker: "narrarium-e2e-costs-seeded-v1" });
@@ -86,20 +86,12 @@ test("a run of this browser writes its calls in the costs ledger, the band says 
   await page.goto("app/books", { waitUntil: "domcontentloaded" });
   await waitForAiSettings(page, ai.url);
 
-  // The run: started from its configuration, it goes on until the band has said what a step spent while it ran; then it pauses after the step of the moment.
-  // Started by hand, without the helper that answers the planning gates in the background: it would resume the pause below when this lands on a gate.
-  await page.goto(`app/books/${BOOK_ID}/autopilot/settings`, { waitUntil: "domcontentloaded" });
-  await page.locator("#autopilot-tab-review").click();
-  for (const name of [/Simulated readers read every chapter/, /Simulated readers react to the plan/, /Specialists check continuity/]) {
-    const toggle = page.getByRole("switch", { name });
-    if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
-  }
-  await page.getByRole("button", { name: "Start autopilot" }).click();
+  // The run: the pilot, planned and started from the Autopilot page, goes on until the band has said what a step spent while it ran; then the design stage ends.
+  await startAutopilot(page, BOOK_ID, { preset: "auto-design" });
   await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["running"]);
   if (!(await page.locator("[data-autopilot-band]").first().isVisible().catch(() => false))) await page.getByRole("link", { name: "Live" }).first().click();
   await expect.poll(() => stepCosts(page), { timeout: 90_000, message: "the band said what the step that runs has spent so far" }).toContainEqual(expect.stringMatching(/^\(this step \$0\.\d{2,4} · \d+ calls?\)$/));
-  await page.getByRole("button", { name: /^Pause after this step/ }).first().click();
-  await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["paused", "completed"], 90_000);
+  await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["paused", "completed"], 150_000);
   expect(openAi, "no request went to the real OpenAI").toEqual([]);
   const seenStep = (await stepCosts(page)).map((text) => /this step \$([\d.]+) · (\d+) call/.exec(text)).filter(Boolean) as RegExpExecArray[];
   for (const [, amount, calls] of seenStep) expect(Number(amount), "what a step spent so far is its calls at the price of the model").toBeCloseTo(Number(calls) * PER_CALL, 9);

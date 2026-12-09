@@ -1,7 +1,7 @@
-/** Testi dei Provocatori e dei Guardiani della squadra editoriale: le loro pagine, la consultazione e la tabella delle idee, caricati con loro (vedi `@/i18n/team`). */
+/** Testi dei Provocatori e dei Guardiani della Squadra: le loro pagine, la consultazione e la tabella delle idee, caricati con loro (vedi `@/i18n/team`). */
 const teamIt = {
   team: {
-    badge: "Squadra editoriale",
+    badge: "Squadra",
     family: { provocateur: "Provocatore", guardian: "Guardiano" },
     families: { provocateur: "Provocatori", guardian: "Guardiani" },
     provocateur: {
@@ -97,7 +97,7 @@ const teamIt = {
     },
     dialog: {
       title: "Chiedi ai Provocatori e ai Guardiani",
-      description: "Chiedi alla squadra editoriale di {{target}}. Danno idee, obiezioni e difese, mai un voto; nulla viene applicato finché non scegli.",
+      description: "Chiedi alla Squadra di {{target}}. Danno idee, obiezioni e difese, mai un voto; nulla viene applicato finché non scegli.",
       who: "Chi viene interpellato",
       custom: "Scegli le voci",
       voicesHint: "Fino a 8; 3 o 4 fanno la stanza migliore.",

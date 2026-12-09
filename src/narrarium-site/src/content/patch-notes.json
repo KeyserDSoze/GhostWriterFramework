@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.170.2",
+    "date": "2026-12-09",
+    "en": {
+      "title": "The pilot starts the work: the old Start and Resume are gone, and squads are now editorial squads",
+      "summary": "The autopilot configuration no longer starts or resumes anything — the pilot, planned and started from the Autopilot page, does all the work — and what you called squads are now clearly «editorial squads», never confused with your Team.",
+      "changes": [
+        "Autopilot configuration: the Start / Resume / «Write the new chapters» button at the bottom is gone, and so are the settings that only drove the old chapter-by-chapter pipeline (readers reacting to the plan, specialists, «Fill the Synopsis with the plan», chapters per session) and the old «What to expect from this run» estimate. The page now only saves what applies to every run — the readers of the book's review, the pause after every chapter, the review policy and the money and token caps, what happens to a changed frozen chapter, what already exists, publishing, resuming after a restart, the AI calls, the rules — with the Save bar also available for a book that has not started yet.",
+        "The plan of the pilot (Autopilot page → the main button, or Configuration → Pilot plan) is where a run begins: the stages, the editorial squads, where it stops, the budget, and now the estimate of the whole pilot against your budgets with «Raise the budget» when it would stop. A book that never started shows the pilot to plan above «Configure the autopilot», and the dock's Start leads to the Autopilot page.",
+        "The configurations of the team's work are called «Editorial squads» («Squadre editoriali» in Italian) everywhere — the menu row under Team, the page, its cards and buttons, the plan dialog, the Scripts and writing launchers, the assistant, the guides, the MCP tools — so that they are no longer mistaken for the Team group, which stays «Team» («Squadra»). In Italian the Provocateurs, Guardians, constitution and AI Router labels that said «squadra editoriale» for the team now say «Squadra».",
+        "The guides explain the new way to start (the pilot) and read estimates («How an estimate is read»), in English and in Italian."
+      ]
+    },
+    "it": {
+      "title": "Il pilota avvia il lavoro: Avvia e Riprendi di una volta non ci sono più, e le squadre sono ora squadre editoriali",
+      "summary": "La configurazione dell'autopilot non avvia né riprende più nulla — fa tutto il pilota, pianificato e avviato dalla pagina Autopilot — e ciò che chiamavi squadre ora sono chiaramente «squadre editoriali», mai confuse con la tua Squadra.",
+      "changes": [
+        "Configurazione dell'autopilot: il pulsante Avvia / Riprendi / «Scrivi i nuovi capitoli» in fondo è sparito, insieme alle impostazioni che guidavano solo la vecchia pipeline capitolo per capitolo (lettori che reagiscono al piano, specialisti, «Riempi la Sinossi con il piano», capitoli per sessione) e alla vecchia stima «Cosa aspettarsi da questa corsa». La pagina ora salva solo ciò che vale per ogni esecuzione — i lettori della revisione del libro, la pausa dopo ogni capitolo, la politica di revisione e i tetti di spesa e di token, cosa succede a un capitolo congelato modificato, ciò che esiste già, la pubblicazione, la ripartenza dopo un riavvio, le chiamate AI, le regole — con la barra Salva disponibile anche per un libro non ancora avviato.",
+        "Il piano del pilota (pagina Autopilot → il pulsante principale, o Configurazione → Piano del pilota) è il luogo dove un'esecuzione comincia: le fasi, le squadre editoriali, dove si ferma, il budget, e ora la stima di tutto il pilota rispetto ai tuoi budget con «Alza il budget» quando si fermerebbe. Un libro mai avviato mostra il pilota da pianificare sopra «Configura l'autopilot», e l'Avvia del dock porta alla pagina Autopilot.",
+        "Le configurazioni del lavoro della squadra si chiamano «Squadre editoriali» («Editorial squads» in inglese) ovunque — la voce di menu sotto Squadra, la pagina, le sue schede e i pulsanti, la finestra del piano, i lanci di Script e scrittura, l'assistente, le guide, gli strumenti MCP — così non si confondono più con il gruppo Squadra, che resta «Squadra» («Team»). In italiano le etichette di Provocatori, Guardiani, costituzione e Router AI che dicevano «squadra editoriale» per il team ora dicono «Squadra».",
+        "Le guide spiegano il nuovo modo di avviare (il pilota) e come leggere le stime («Come si legge una stima»), in italiano e in inglese."
+      ]
+    }
+  },
+  {
     "version": "0.170.1",
     "date": "2026-12-09",
     "en": {

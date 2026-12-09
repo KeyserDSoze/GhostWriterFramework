@@ -67,13 +67,13 @@ test.describe("on a computer", () => {
     }
   });
 
-  test("the Team page shows the six stage cards with the default squads and who is active on the book", async ({ page }) => {
+  test("the Team page shows the six stage cards with the default editorial squads and who is active on the book", async ({ page }) => {
     await start(page);
     await visit(page, `${ROOT}/team`);
     await expect(page.locator("[data-stage-card]")).toHaveCount(6, { timeout: 30_000 });
     for (const stage of ["design-create", "design-validate", "scripting-create", "scripting-validate", "writing-create", "writing-validate"]) await expect(page.locator(`[data-stage-card='${stage}'] [data-round-squad]`)).toHaveText("Complete");
     await expect(page.locator("[data-team-active]")).toHaveCount(9);
-    await expect(page.locator("[data-team-active='provocateurs']")).toContainText("default squads");
+    await expect(page.locator("[data-team-active='provocateurs']")).toContainText("default editorial squads");
     await shot(page, "wp4-team-hub");
   });
 
@@ -88,7 +88,7 @@ test.describe("on a computer", () => {
     const name = page.getByLabel("Name", { exact: true });
     await expect(name).toHaveValue("Minimal (copy)");
     await name.fill("Writing — easy");
-    await page.getByRole("button", { name: "Save the squad" }).click();
+    await page.getByRole("button", { name: "Save the editorial squad" }).click();
     await expect(page.locator("[data-squad-family='writing'] [data-squad-item^='sq-']")).toHaveText(/Writing — easy/);
     // Zero readers and zero auditors: the round says it in words.
     await expect(page.locator("[data-round-explainer]")).toContainText("Ghostwriter");
@@ -138,7 +138,7 @@ test.describe("on a phone", () => {
     await shot(page, "wp4-team-hub-mobile");
     await page.getByRole("button", { name: "Open navigation menu" }).click();
     const drawer = page.getByRole("dialog", { name: "Navigation menu" });
-    await expect(drawer.getByRole("link", { name: "Squads", exact: true })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "Editorial squads", exact: true })).toBeVisible();
     const rows = await drawer.getByRole("link").evaluateAll((links) => links.filter((link) => link.getBoundingClientRect().height > 0).map((link) => Math.round(link.getBoundingClientRect().height)));
     expect(Math.min(...rows), "every row of the menu is at least 44 px tall").toBeGreaterThanOrEqual(44);
     const chevron = drawer.getByRole("button", { name: /Hide the pages of Team/ });

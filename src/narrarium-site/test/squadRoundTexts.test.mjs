@@ -47,8 +47,8 @@ test("the launcher texts added to Scripting and Writing exist in both languages"
     assert.ok(scripting(scriptingEn).has(key) && scripting(scriptingIt).has(key), key);
   }
   assert.equal(scripting(scriptingEn).get("scripting.actions.generate"), "Quick: Ghostwriter alone");
-  assert.equal(scripting(scriptingEn).get("scripting.actions.writeWithSquad"), "Write the Scripts with the squad");
-  assert.equal(scripting(scriptingIt).get("scripting.actions.writeWithSquad"), "Scrivi gli Script con la squadra");
+  assert.equal(scripting(scriptingEn).get("scripting.actions.writeWithSquad"), "Write the Scripts with the editorial squad");
+  assert.equal(scripting(scriptingIt).get("scripting.actions.writeWithSquad"), "Scrivi gli Script con la squadra editoriale");
   for (const key of ["writing.actions.writeWithSquad", "writing.actions.quickNote", "writing.actions.hubSquad", "writing.score.title", "writing.score.none"]) {
     assert.ok(scripting(writingEn).has(key) && scripting(writingIt).has(key), key);
   }

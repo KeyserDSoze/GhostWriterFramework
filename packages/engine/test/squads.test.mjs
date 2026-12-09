@@ -190,9 +190,9 @@ test("files: a squad round-trips with its version, unknown keys are kept and wri
 
 test("normalizeSquad: reads what it knows with the types it expects, defaults what is absent, refuses what is no squad and a version that is not 1", () => {
   assert.equal(engine.normalizeSquad(null).squad, null);
-  assert.deepEqual(engine.normalizeSquad({ version: 2, id: "x" }).problems, ["the squad was written by a newer version of the app"]);
-  assert.deepEqual(engine.normalizeSquad({ id: "sq-aaaaaaaa" }).problems, ["the squad has no version 1"]);
-  assert.deepEqual(engine.normalizeSquad({ version: 1, id: "bad id", family: "poems", create: {}, validate: null }).problems, ["the squad has no valid id", "«poems» is not a family of work (design, scripting, writing)", "the validate lineup is missing"]);
+  assert.deepEqual(engine.normalizeSquad({ version: 2, id: "x" }).problems, ["the editorial squad was written by a newer version of the app"]);
+  assert.deepEqual(engine.normalizeSquad({ id: "sq-aaaaaaaa" }).problems, ["the editorial squad has no version 1"]);
+  assert.deepEqual(engine.normalizeSquad({ version: 1, id: "bad id", family: "poems", create: {}, validate: null }).problems, ["the editorial squad has no valid id", "«poems» is not a family of work (design, scripting, writing)", "the validate lineup is missing"]);
   const minimal = engine.normalizeSquad({ version: 1, id: "sq-aaaaaaaa", name: "N", family: "design", create: { round: { count: "two" } }, validate: { decider: "author", readers: { mode: "chosen", personas: ["a", 3] } } });
   assert.deepEqual(minimal.problems, []);
   assert.equal(minimal.squad.create.round.count, 1, "a field of another type is left out and its default stands");
@@ -322,7 +322,7 @@ test("describeRound: names from the roster, the zero cases in words, the skipped
   const skipped = describe("builtin-design-complete", "design-create", {}, 1, off);
   assert.ok(describe("builtin-design-light", "design-create", {}, 1, off).warnings.includes("Marco is switched off in this book: skipped."), "a reader chosen by name that is switched off is skipped and said");
   assert.ok(skipped.warnings.includes("«devils-advocate» does not exist in this book: skipped."));
-  assert.ok(skipped.warnings.includes("The squad asks for 3 readers but only 2 are switched on in this book."));
+  assert.ok(skipped.warnings.includes("The editorial squad asks for 3 readers but only 2 are switched on in this book."));
 
   const alone = describe("builtin-writing-complete", "writing-create", { capabilities: { writingCreateRoom: false } });
   assert.deepEqual(alone.warnings, ["In this version the chapters are first written by the Ghostwriter alone; the room reviews them in the validation."]);

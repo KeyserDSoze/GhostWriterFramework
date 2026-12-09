@@ -1,6 +1,6 @@
 # Provocatori e Guardiani
 
-La squadra editoriale di un libro ha il suo Brainstormer, il suo Ghostwriter, i suoi lettori simulati, i suoi auditor, i suoi Ricercatori e il suo Direttore, e due famiglie che sfidano e difendono l'opera. I **Provocatori** la sfidano: idee divergenti, obiezioni, alternative radicali, domande e vincoli (l'Avvocato del diavolo è uno di loro). I **Guardiani** difendono ciò che funziona: le tue intenzioni e le scelte migliori del libro; contestano i cambiamenti che lo peggiorano e propongono miglioramenti coerenti. Nessuno dei due dà un voto, e nulla di ciò che dicono viene applicato da sé: sei tu a decidere che cosa tenere.
+La Squadra di un libro ha il suo Brainstormer, il suo Ghostwriter, i suoi lettori simulati, i suoi auditor, i suoi Ricercatori e il suo Direttore, e due famiglie che sfidano e difendono l'opera. I **Provocatori** la sfidano: idee divergenti, obiezioni, alternative radicali, domande e vincoli (l'Avvocato del diavolo è uno di loro). I **Guardiani** difendono ciò che funziona: le tue intenzioni e le scelte migliori del libro; contestano i cambiamenti che lo peggiorano e propongono miglioramenti coerenti. Nessuno dei due dà un voto, e nulla di ciò che dicono viene applicato da sé: sei tu a decidere che cosa tenere.
 
 I Guardiani non sono auditor: un auditor verifica dei criteri con delle prove e trova difetti (i Custodi della trama, dei segreti o delle voci sono auditor, vedi la guida *Lavoro editoriale*), mentre un Guardiano partecipa al lavoro creativo, argomenta e propone.
 
