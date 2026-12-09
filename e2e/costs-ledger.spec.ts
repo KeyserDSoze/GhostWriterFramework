@@ -97,6 +97,8 @@ test("a run of this browser writes its calls in the costs ledger, the band says 
   for (const [, amount, calls] of seenStep) expect(Number(amount), "what a step spent so far is its calls at the price of the model").toBeCloseTo(Number(calls) * PER_CALL, 9);
 
   // The ledger: every call of the run, of the book's autopilot, on the integration and the model of the run, priced in the currency of the settings.
+  // The run says it paused a moment before the book memory has made its last call (the pause is saved first): the requests are read once none has come for a while.
+  for (let last = -1; last !== ai.requests;) { last = ai.requests; await page.waitForTimeout(2500); }
   const requests = ai.requests;
   await expect.poll(async () => (await ledgerOf(page)).reduce((sum, row) => sum + row.calls, 0), { timeout: 20_000, message: "every call of the run is in the ledger" }).toBe(requests);
   const rows = await ledgerOf(page);

@@ -31,7 +31,7 @@ const AUTOPILOT_LABELS = [
   "autopilot.setup.pauseAfterEachChapter",
   "autopilot.danger.title",
   "autopilot.actions.reset",
-  "autopilot.actions.start",
+  "autopilot.config.tabs.pilot",
 ];
 
 const MENU_LABELS = ["nav.groupBook", "nav.groupDesign", "nav.groupScripting", "nav.groupWriting", "autopilot.title", "nav.team", "nav.groupCheck", "nav.groupMaterials", "bookPage.bookSettings", "nav.needsYou", "nav.quickJump"];

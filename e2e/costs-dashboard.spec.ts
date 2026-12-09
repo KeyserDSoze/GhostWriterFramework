@@ -74,6 +74,8 @@ test("the spend of a run is in the top bar, loaded after the first paint, and in
   if (!(await page.locator("[data-autopilot-band]").first().isVisible().catch(() => false))) await page.getByRole("link", { name: "Live" }).first().click();
   await waitForAutopilot(page, LOCAL_REPOSITORY_ID, ["paused", "completed"], 150_000);
   expect(openAi, "no request went to the real OpenAI").toEqual([]);
+  // The run says it paused a moment before the book memory has made its last call (the pause is saved first): the requests are read once none has come for a while.
+  for (let last = -1; last !== ai.requests;) { last = ai.requests; await page.waitForTimeout(2500); }
   const requests = ai.requests;
   await expect.poll(async () => (await ledgerOf(page)).reduce((sum, row) => sum + row.calls, 0), { timeout: 20_000, message: "every call of the run is in the ledger" }).toBe(requests);
   const rows = await ledgerOf(page);

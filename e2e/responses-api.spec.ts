@@ -112,8 +112,8 @@ test("a model on the Responses API is asked at the address built from its integr
   expect([...starts.values()].some((values) => new Set(values).size >= 2), "one reply was seen at two moments: its JSON grew").toBe(true);
 
   // What the run counted: the tokens the provider reported for every call, and what they cost at the price of the model (the 20 tokens of reasoning are inside the 50 of the output).
-  // The calls of the book memory (an update after each approved chapter) are kept in the memory's own log and limits, not in the run's statistics: the run counts the others.
-  const counted = run.a.requests - run.a.calls.filter((call) => call.tool === "book_memory_patch").length;
+  // The calls of the book memory (an update after a chapter or a stage) are the run's calls like any other, and the run's statistics count them: every request the provider got.
+  const counted = run.a.requests;
   expect(counted).toBeGreaterThanOrEqual(4);
   expect(facts?.stats?.aiCalls).toBe(counted);
   expect(facts?.stats?.inputTokens).toBe(100 * counted);

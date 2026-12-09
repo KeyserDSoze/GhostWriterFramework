@@ -109,7 +109,7 @@ describe("the choice about frozen chapters", () => {
     fireEvent.click(choice("notify"));
     fireEvent.click(screen.getByRole("button", { name: t("autopilot.setup.save") }));
     await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
-    expect(mocks.runtime.configure).toHaveBeenCalledWith(LOCAL_BOOK.id, { brief: expect.anything(), options: expect.objectContaining({ frozenEdits: "notify" }) });
+    expect(mocks.runtime.configure).toHaveBeenCalledWith(LOCAL_BOOK.id, { options: expect.objectContaining({ frozenEdits: "notify" }) });
   });
 
   it("changes while the autopilot runs, with updateOptions, and nothing else is sent", async () => {
