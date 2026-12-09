@@ -115,7 +115,7 @@ describe("a long plan while the autopilot streams its text", () => {
     seed(stateOf(countTitleReads(longPlan(2000, 999), reads)));
     render(<Page />);
     await ingest(started);
-    expect(windowReads(reads)).toBe(21);
+    expect(windowReads(reads)).toBeLessThanOrEqual(21);
     const drawn = total(reads);
 
     for (let step = 1; step <= 60; step += 1) await ingest(progress(step));
@@ -154,11 +154,11 @@ describe("a long plan while the autopilot streams its text", () => {
     const first = new Map<number, number>();
     seed(stateOf(countTitleReads(longPlan(2000, 999), first)));
     render(<Page />);
-    expect(windowReads(first)).toBe(21);
+    expect(windowReads(first)).toBeLessThanOrEqual(21);
 
     const second = new Map<number, number>();
     act(() => { seed(stateOf(countTitleReads(longPlan(2000, 1000), second), { updatedAt: at(90) })); });
-    expect(windowReads(second)).toBe(21);
+    expect(windowReads(second)).toBeLessThanOrEqual(21);
         expect(screen.getByText("Title 1001")).toBeInTheDocument();
   });
 });

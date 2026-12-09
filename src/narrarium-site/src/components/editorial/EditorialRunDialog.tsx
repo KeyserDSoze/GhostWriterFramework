@@ -1,6 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
 import { Loader2, Play, Plus, RotateCcw, Trash2, Users } from "lucide-react";
 import {
   EDITORIAL_FEEDBACK_MAX,
@@ -10,7 +9,6 @@ import {
   EDITORIAL_OBJECTIVE_MAX_CHARS,
   editorialBudgetOutlook,
   editorialPreset,
-  editorialTemplatesFor,
   estimateEditorialCalls,
   estimateEditorialCost,
   resolveEditorialConfig,
@@ -23,7 +21,6 @@ import {
   type TeamProfile,
 } from "narrarium-engine";
 import "@/i18n/editorial";
-import "@/i18n/editorialTemplates";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ServerUpdateNotice, ServerVersionStatus } from "@/components/autopilot/ServerUpdateNotice";
 import { useServerConnection } from "@/autopilot/serverConnection";
@@ -82,8 +79,11 @@ import {
   type ChapterBatchMode,
 } from "@/editorial/chapterBatch";
 import { listProblems } from "@/editorial/problemList";
-import { allTemplates, applyTemplate } from "@/editorial/runTemplates";
 import { redoForm, redoRequests, summarizeLastLoop, type LastLoop, type RedoTarget } from "@/editorial/redoLoop";
+import { squadFamilyOfPreset } from "@/editorial/squadForm";
+
+/** The squad block (the squads of the book and the round in words): loaded with the launcher's first look at a kind of work that has squads. */
+const StudioSquadBlock = lazy(() => import("@/components/editorial/StudioSquadBlock"));
 
 interface EditorialRunDialogBaseProps {
   open: boolean;
@@ -192,20 +192,9 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const server = useServerConnection();
   const serverOutdated = book.autopilotHost === "server" && server.status === "online" && serverNeedsUpdate(server.info);
   const context = useMemo<EditorialFormContext>(() => ({ entries, chapters, team, readers, ...(saga ? { saga } : {}), ...(language ? { language } : {}), ...(versions ? { versions } : {}), ...(auditors ? { auditors } : {}) }), [entries, chapters, team, readers, saga, language, versions, auditors]);
-  const uiLanguage = i18n.resolvedLanguage || i18n.language || "en";
-  const templates = useMemo(() => allTemplates(settings, uiLanguage), [settings, uiLanguage]);
-  // The form a launcher opens with, and the run preset it was filled from when a link asked for one (that fits the kind of work and that the author has).
-  const opening = (): { form: EditorialRunForm; applied: { name: string; left: number } | null } => {
-    if (redo?.targets.length) return { form: redoForm(redo.last, context, redo.targets[0]), applied: null };
-    const base = prefilledRunForm(context, prefill);
-    const asked = prefill?.template ? templates.find((entry) => entry.id === prefill.template && entry.kinds.includes(base.preset)) : undefined;
-    if (!asked) return { form: base, applied: null };
-    const filled = applyTemplate(base, asked, context);
-    return { form: filled.form, applied: { name: asked.name, left: filled.left } };
-  };
-  const openingForm = () => opening().form;
-  const [form, setForm] = useState<EditorialRunForm>(openingForm);
-  const [applied, setApplied] = useState<{ name: string; left: number } | null>(() => opening().applied);
+  // The form a launcher opens with.
+  const opening = (): EditorialRunForm => (redo?.targets.length ? redoForm(redo.last, context, redo.targets[0]) : prefilledRunForm(context, prefill));
+  const [form, setForm] = useState<EditorialRunForm>(opening);
   const [submitting, setSubmitting] = useState(false);
   const submitAbort = useRef<AbortController | null>(null);
   useEffect(() => () => submitAbort.current?.abort(), []);
@@ -216,12 +205,13 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   const [range, setRange] = useState({ from: "", to: "" });
   const [switched, setSwitched] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  // «Customize»: every setting of the run. Open while no squad fills the form; a squad chosen at the top closes it (the author may open it again).
+  const [customizeOpen, setCustomizeOpen] = useState(true);
   const modeGroup = useRef<HTMLFieldSetElement | null>(null);
   useEffect(() => {
     if (!open) return;
-    const next = opening();
-    setForm(next.form);
-    setApplied(next.applied);
+    setForm(opening());
+    setCustomizeOpen(true);
     setOutcome(null);
     setChapterMode("one");
     setPicked([]);
@@ -245,19 +235,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   }, [t, lng]);
 
   const preset = editorialPreset(form.preset);
-  // The run presets that fit the kind of work (the built-in ones, then the author's): choosing one fills the form, which stays editable and remembers where it came from.
-  const templateChoices = useMemo(() => editorialTemplatesFor(templates, form.preset), [templates, form.preset]);
-  const chooseTemplate = (id: string) => {
-    const chosen = templateChoices.find((entry) => entry.id === id);
-    if (!chosen) {
-      setApplied(null);
-      setForm((now) => { const { template: _template, ...rest } = now; return rest; });
-      return;
-    }
-    const filled = applyTemplate(form, chosen, context);
-    setForm(filled.form);
-    setApplied({ name: chosen.name, left: filled.left });
-  };
+  const squadFamily = squadFamilyOfPreset(form.preset);
   // Several chapters: the estimate is of one run, for the first chapter, and said again for all of them; the single start is the one a single chapter has.
   const batchOffered = !redo && onStartMany !== undefined && chapterBatchOffered(form.preset, context);
   const batchTargets = useMemo(() => chapterBatchTargets(form.preset, context), [form.preset, context]);
@@ -290,6 +268,10 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
   };
   // With no limit on the calls and none on the money a run stops only by its rounds and the Director: said once, calmly, under the estimate (a field that is wrong says what is wrong instead).
   const noLimits = form.maxCalls.trim() === "" && form.maxCost.trim() === "";
+  // A setting that is wrong lives under «Customize»: it opens, so that the field can be reached.
+  useEffect(() => {
+    if (problems.length > 0) setCustomizeOpen(true);
+  }, [problems.length]);
   // What is wrong, in words, for the lead sentence of a disabled start: each problem with the field it is about. In redo mode the fields the targets fix have no place in the form, and a problem
   // of «Choose at least one chapter» exists only where the chapters are chosen. What has no field is text; the others lead to theirs.
   const problemLines = (() => {
@@ -553,7 +535,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
                           disabled={sagaOnly}
                           label={t(`editorialRuns.preset.${id}.label`)}
                           hint={sagaOnly ? t("editorialRuns.dialog.preset.sagaOnly") : t(`editorialRuns.preset.${id}.hint`)}
-                          onChange={() => { setSwitched(false); setApplied(null); setForm((now) => withPreset(now, id, context)); }}
+                          onChange={() => { setSwitched(false); setForm((now) => withPreset(now, id, context)); }}
                         />
                       );
                     })}
@@ -572,29 +554,13 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
             </div>
           )}
 
-          <div data-editorial-template-picker="" className="flex min-w-0 flex-col gap-1">
-            <Label htmlFor={`${uid}-template`} className="text-sm font-semibold">{t("editorialTemplates.picker.label")}</Label>
-            <select
-              id={`${uid}-template`}
-              value={templateChoices.some((entry) => entry.id === form.template) ? form.template : ""}
-              className={cn(FIELD_CLASS, "sm:w-96")}
-              aria-describedby={describedBy(`${uid}-template-hint`, applied && `${uid}-template-applied`)}
-              onChange={(event) => chooseTemplate(event.target.value)}
-            >
-              <option value="">{t("editorialTemplates.picker.none")}</option>
-              {(["builtin", "own"] as const).map((group) => {
-                const entries = templateChoices.filter((entry) => Boolean(entry.builtin) === (group === "builtin"));
-                return entries.length ? <optgroup key={group} label={t(`editorialTemplates.picker.${group}`)}>{entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</optgroup> : null;
-              })}
-            </select>
-            <p id={`${uid}-template-hint`} className="text-xs text-muted-foreground">{t("editorialTemplates.picker.hint")} <Link to={`/app/books/${book.id}/planning/presets`} className="inline-flex min-h-6 items-center underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("editorialTemplates.picker.manage")}</Link></p>
-            {applied && (
-              <p id={`${uid}-template-applied`} role="status" data-editorial-template-applied="" className="text-xs font-medium">
-                {t("editorialTemplates.picker.applied", { name: applied.name })}{applied.left > 0 ? ` ${t("editorialTemplates.picker.left", { count: applied.left })}` : ""}
-              </p>
-            )}
-          </div>
+          {!redo && squadFamily && (
+            <Suspense fallback={null}>
+              <StudioSquadBlock key={form.preset} bookId={book.id} family={squadFamily} form={form} context={context} language={bookLanguage(language) ?? (i18n.resolvedLanguage || "en")} onApply={setForm} customizeOpen={customizeOpen} onCustomizeOpenChange={setCustomizeOpen} customizeId={`${uid}-customize`} />
+            </Suspense>
+          )}
 
+          <div id={`${uid}-customize`} hidden={!customizeOpen} data-editorial-customize={customizeOpen ? "open" : "closed"} className="flex min-w-0 flex-col gap-4">
           <div className="flex min-w-0 flex-col gap-1">
             <Label htmlFor={`${uid}-mode`} className="text-sm font-semibold">{t("editorialRuns.dialog.mode.label")}</Label>
             <select
@@ -994,6 +960,7 @@ export function EditorialRunDialog({ open, onOpenChange, book, entries, chapters
               <TextField id={`${uid}-max-cost`} label={t("editorialRuns.dialog.budget.maxCost", { currency: money.display })} value={form.maxCost} placeholder={t("editorialRuns.dialog.budget.maxCostPlaceholder")} hint={t("editorialRuns.dialog.budget.maxCostHint")} problem={problemOf("maxCost")} note={noLimits && `${uid}-no-limits`} onChange={(value) => change({ maxCost: value })} />
             </div>
           </Section>
+          </div>
 
           <div role="status" aria-labelledby={`${uid}-estimate-title`} data-editorial-estimate="" className="space-y-1 rounded-lg border border-layer bg-muted/40 p-3 text-sm">
             <p id={`${uid}-estimate-title`} className="font-semibold">{t("editorialRuns.dialog.estimate.title")}</p>

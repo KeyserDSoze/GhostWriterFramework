@@ -1,12 +1,13 @@
 import { useId, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { effectivePublish, pendingPlanningGate, type AutopilotLimitsSummary, type AutopilotPausePending, type AutopilotPublishMode, type AutopilotState, type AutopilotStateSummary } from "narrarium-engine";
+import { effectivePublish, pendingPlanningGate, type PilotSummary, type AutopilotLimitsSummary, type AutopilotPausePending, type AutopilotPublishMode, type AutopilotState, type AutopilotStateSummary } from "narrarium-engine";
 import { useSettings } from "@/drive/useSettings";
 import { useBookAutopilotView } from "@/autopilot/hooks";
 import type { HandoverPlan, HandoverRequest, HandoverSide } from "@/autopilot/handover";
 import type { BookOperation } from "@/autopilot/operations";
-import { editorialReady } from "@/autopilot/editorialRound";
+import { stageEndStop } from "@/autopilot/pilotModel";
+import { usePilot } from "@/autopilot/usePilot";
 import { retryWaitOf, type RetryWait } from "@/autopilot/retry";
 import { useServerConnection } from "@/autopilot/serverConnection";
 import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
@@ -44,11 +45,10 @@ export interface QuickModel {
   /** The autopilot runs somewhere this client cannot reach: nothing that goes to the run is sent. */
   unreachable: boolean;
   awaitingPlan: boolean;
-  /**
-   * The autopilot stopped on purpose because its editorial round is over (`editorialReady`) and nothing else asks for the author first: the main action is to see the result in the Studio,
-   * and «Resume» is for after the drafts are decided.
-   */
-  roundFinished: boolean;
+  /** The autopilot stopped on purpose at the end of a stage of the pilot and nothing else asks for the author first. */
+  stageEnd: boolean;
+  /** What the engine says of the pilot (`summary.pilot`): the main action of the bar is its primary one, with its label. `null` for a run it has no summary of. */
+  pilot: PilotSummary | null;
   completed: boolean;
   /** This browser would run the book without an AI model to run it with. */
   noAi: boolean;
@@ -73,7 +73,7 @@ export interface QuickModel {
   save: () => Promise<unknown>;
   /** Open the flow of “Where it runs” on the page of the book, with what the author asked for (the side, and when): the card finishes it. */
   openWhere: (request: HandoverRequest) => void;
-  ids: { remote: string; stopHint: string; noAi: string; where: string; publish: string; busy: string; more: string; roundHint: string };
+  ids: { remote: string; stopHint: string; noAi: string; where: string; publish: string; busy: string; more: string };
 }
 
 /** The model of the bar of a book, or `null` while the autopilot of the book has no state to command. */
@@ -84,6 +84,7 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
   const settings = useSettingsStore((state) => state.settings);
   const view = useBookAutopilotView(bookId);
   const control = useAutopilotControl(bookId);
+  const pilot = usePilot(bookId);
   const server = useServerConnection();
   const { save } = useSettings();
   const unreachable = control.running && !control.controllable;
@@ -98,7 +99,7 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
   const context = variant === "dock" ? t("autopilot.quick.contextDock", { book: book.name, panel: t("autopilot.dockTitle") }) : book.name;
   const pageHref = `/app/books/${encodeURIComponent(bookId)}/autopilot`;
   const awaitingPlan = Boolean(state && pendingPlanningGate(state));
-  const ids = { remote: `${baseId}-remote`, stopHint: `${baseId}-stop`, noAi: `${baseId}-no-ai`, where: `${baseId}-where`, publish: `${baseId}-publish`, busy: `${baseId}-busy`, more: `${baseId}-more`, roundHint: `${baseId}-round` };
+  const ids = { remote: `${baseId}-remote`, stopHint: `${baseId}-stop`, noAi: `${baseId}-no-ai`, where: `${baseId}-where`, publish: `${baseId}-publish`, busy: `${baseId}-busy`, more: `${baseId}-more` };
 
   return {
     bookId,
@@ -117,7 +118,8 @@ export function useQuickModel(bookId: string, variant: QuickVariant): QuickModel
     pausing: busy === "pause" || busy === "stop" || busy === "cancel-pause",
     unreachable,
     awaitingPlan,
-    roundFinished: !control.running && !awaitingPlan && editorialReady(state, summary.status),
+    stageEnd: stageEndStop(summary, control.running, awaitingPlan),
+    pilot,
     completed: summary.status === "completed",
     noAi: host === "browser" && settings.aiIntegrations.length === 0,
     profileStop: isProfileProblemStop(summary),

@@ -18,6 +18,14 @@ vi.mock("@/autopilot/browserAi", async (importOriginal) => ({
 vi.mock("@/hooks/useBookStructure", () => ({ useBookStructure: () => ({ book: mocks.book, structure: mocks.structure, loading: false, error: undefined, reload: vi.fn() }) }));
 vi.mock("@/github/useWorkingBranch", () => ({ useWorkingBranch: () => ({ branch: mocks.branch, ready: true, ensuring: false, error: null }) }));
 
+vi.mock("@/components/squads/SquadRoundDialog", () => ({
+  default: ({ family, chapters, initial, onStarted, onOpenChange }: { family: string; chapters: Array<{ number: number; hasContent?: boolean }>; initial?: number[]; onStarted: (outcome: { status: "started" }) => void; onOpenChange: (open: boolean) => void }) => (
+    <div role="dialog" aria-label="squad round" data-stub-squad-dialog={family} data-chapters={JSON.stringify(chapters)} data-initial={JSON.stringify(initial ?? null)}>
+      <button type="button" onClick={() => { onStarted({ status: "started" }); onOpenChange(false); }}>stub start</button>
+    </div>
+  ),
+}));
+
 import i18n from "@/i18n";
 import "@/i18n/writing";
 import "@/i18n/compare";
@@ -214,3 +222,30 @@ describe("a chapter in Writing", () => {
 });
 
 vi.setConfig({ testTimeout: 60_000 });
+
+describe("the squad launchers of Writing (WP6)", () => {
+  it("the hub starts the writing squad for the chapters not written yet first, and says where to follow it", async () => {
+    show(`${ROOT()}/writing`);
+    const button = await screen.findByRole("button", { name: t("writing.actions.hubSquad") }, { timeout: 8000 });
+    expect(button).toHaveAccessibleDescription(t("writing.actions.hubSquadHint"));
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "squad round" });
+    expect(dialog.dataset.stubSquadDialog).toBe("writing");
+    expect(JSON.parse(dialog.dataset.initial!)).toContain(4);
+    fireEvent.click(within(dialog).getByRole("button", { name: "stub start" }));
+    const started = await waitFor(() => document.querySelector<HTMLElement>("[data-writing-squad-started]")!);
+    expect(within(started).getByRole("link", { name: t("squadRound.openAutopilot") })).toHaveAttribute("href", `${ROOT()}/autopilot`);
+  });
+
+  it("a chapter has the squad beside the quick Ghostwriter proposals, with the quick note", async () => {
+    show(`${ROOT()}/writing/${GATE}`);
+    await screen.findByRole("heading", { level: 1, name: `${t("writing.hub.chapter", { number: 1 })} — The Gate` });
+    const actions = document.querySelector<HTMLElement>("[data-writing-chapter-actions]")!;
+    const squad = within(actions).getByRole("button", { name: t("writing.actions.writeWithSquad") });
+    expect(actions.querySelector("button")).toBe(squad);
+    expect(document.querySelector("[data-writing-quick-note]")).toHaveTextContent(t("writing.actions.quickNote"));
+    fireEvent.click(squad);
+    const dialog = await screen.findByRole("dialog", { name: "squad round" });
+    expect(JSON.parse(dialog.dataset.chapters!)).toEqual([{ number: 1, title: "The Gate", hasContent: true }]);
+  });
+});

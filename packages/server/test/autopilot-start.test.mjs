@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EDITORIAL_FINAL_STATUSES, createEditorialRun, prepareEnvironmentRuns, remoteBookStore } from "narrarium-engine";
+import { EDITORIAL_FINAL_STATUSES, PILOT_STAGES, createEditorialRun, pilotPreset, preparePilotRuns, remoteBookStore, splitStage } from "narrarium-engine";
+import { pilotFixtureRoster } from "narrarium-engine/testing";
 import * as testing from "../dist/testing.mjs";
 import { withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
@@ -71,26 +72,28 @@ test("an `editorial` start takes the runs it names and the autopilot works them;
   });
 });
 
-test("B04: an `editorial` start may carry the selection of the selective autopilot: the personal server keeps it with the runs and drives them as the browser does; a selection that is not one is 400", async () => {
+test("B04: an `editorial` start may carry the selection of the pilot with its plan in `options.pilot`: the personal server keeps them and drives the units as the browser does; a selection that is not one is 400", async () => {
   await withServer(async (server, client) => {
     await seededBook(client, "b");
     const api = await rawApi(server);
     const store = remoteBookStore(client, "b");
-    const prepared = await prepareEnvironmentRuns(store, { phases: ["design"], chapters: [1], gating: "skip", request: { rounds: { count: 1, mode: "exact" }, participants: { provocateurs: [], guardians: [], readers: [], auditors: [] }, limits: { maxCalls: 6 } }, language: "en" }, { now: new Date(), createdBy: "author" });
+    const plan = pilotPreset("auto-design", { roster: pilotFixtureRoster("en"), chapters: [1], gating: "skip" });
+    for (const stage of PILOT_STAGES) plan.stages[stage].squad = `builtin-${splitStage(stage).family}-minimal`;
+    plan.directorMayApprove = true;
+    const prepared = await preparePilotRuns(store, plan, { now: new Date() });
     assert.deepEqual(prepared.problems, []);
-    assert.equal(prepared.runs.length, 1);
-    await store.commit(prepared.changes, "the selection");
-    const runs = prepared.runs.map((run) => run.runId);
-    const refused = await api("POST", startRoute(), { editorial: { runs, selection: { input: { phases: [] } } }, options: OPTIONS });
+    assert.deepEqual(prepared.runs, [], "the runs of the units are made when their turn comes");
+    const refused = await api("POST", startRoute(), { editorial: { runs: [], selection: { input: { phases: [] } } }, options: OPTIONS });
     assert.deepEqual([refused.status, refused.json?.code], [400, "invalid_request"]);
     assert.match(refused.json.message, /selection/);
-    const started = await api("POST", startRoute(), { editorial: { runs, purpose: "campaign", selection: prepared.selection }, options: OPTIONS });
+    const started = await api("POST", startRoute(), { editorial: { runs: [], purpose: "campaign", selection: prepared.selection }, options: { ...OPTIONS, ...prepared.options } });
     assert.equal(started.status, 200, JSON.stringify(started.json));
     const done = await finished(client, "b");
     const editorial = done.state.editorial;
     assert.deepEqual(editorial?.selection?.input.chapters, [1], JSON.stringify(editorial ?? done.state.lastError));
-    assert.deepEqual(editorial.selection.runs.map((run) => run.runId), runs);
-    assert.ok(editorial.done.some((entry) => entry.runId === runs[0]));
+    assert.ok(editorial.selection.units.some((unit) => unit.stage === "design-create"), "the unit of the first stage was made");
+    assert.equal(done.state.options.pilot?.stages["design-create"].squad, "builtin-design-minimal", "the plan is kept in the options");
+    assert.ok(done.summary?.pilot?.next?.headline, "the summary carries what the engine says is next");
   });
 });
 

@@ -11,7 +11,7 @@ Decision D10 of `plans/consolidation.md`: an old format is converted by an **exp
 | Prose proposals in the working drafts | files of `drafts/<chapter>/` with `candidate:` | `editorial/candidates/prose/<id>/` | **Move the proposals out of the drafts** | `migrateProseCandidates` |
 | The voices of «Fuori dal coro» | `wildcards/<slug>.md`, the account's `settings.wildcards` | `provocateurs/`, `guardians/`, `settings.team` | **Move them** on the Provocateurs and Guardians pages; MCP `migrate_team` | `planTeamMigration`, `migrateTeamProfiles` |
 | Editorial runs | `run.json` of `schemaVersion: 1` | schema 2 | nothing: read and migrated when a run is read | `migrateEditorialRunV1` |
-| The personal server | a server below 0.1.49 | 0.1.49 or later | update it (Settings › Personal server › Version and updates) | `MIN_SERVER_VERSION`, `serverUpdateRequired` |
+| The personal server | a server below 0.2.0 | 0.2.0 or later | update it (Settings › Personal server › Version and updates) | `MIN_SERVER_VERSION`, `serverUpdateRequired` |
 
 ## The threads: v1 to the multi-point format
 
@@ -43,7 +43,7 @@ A `run.json` of schema 1 is read as schema 2: its Sentinels are Guardians, the P
 
 ## The personal server
 
-Each release of Narrarium needs a personal server of at least one version (`MIN_SERVER_VERSION`, 0.1.49 now). A server below it, or one that does not say its version, is told so once, in one notice (**Your personal server is … Narrarium needs 0.1.49 or later — update it**), and until it is updated nothing starts on it, moves to it or is handed over to it; the browser can still run every book, and a run already on the server can still be paused. The server is not asked feature by feature what it can do. See the [server README](../packages/server/README.md#updates).
+Each release of Narrarium needs a personal server of at least one version (`MIN_SERVER_VERSION`, 0.2.0 now). A server below it, or one that does not say its version, is told so once, in one notice (**Your personal server is … Narrarium needs 0.1.49 or later — update it**), and until it is updated nothing starts on it, moves to it or is handed over to it; the browser can still run every book, and a run already on the server can still be paused. The server is not asked feature by feature what it can do. See the [server README](../packages/server/README.md#updates).
 
 ## What is read as it is
 

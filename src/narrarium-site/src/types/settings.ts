@@ -4,7 +4,6 @@ import type { AnnotationAccountSettings } from "@/annotations/accountTags";
 import type { WildcardAccountSettings } from "@/wildcards/accountWildcards";
 import type { TeamAccountSettings } from "narrarium-engine";
 import type { ResearcherAccountSettings } from "@/research/accountResearchers";
-import type { EditorialTemplateAccountSettings } from "@/editorial/accountTemplates";
 
 // ─── Azure OpenAI ────────────────────────────────────────────────────────────
 
@@ -826,12 +825,8 @@ export interface AppSettings {
    * book's own change them in turn (built-in → account → saga → book). Absent: none of the author's own. An older client keeps the field as it is.
    */
   researchers?: ResearcherAccountSettings;
-  /**
-   * The author's run presets («Giri preimpostati»), for every book: each a named template of an editorial run (the kinds of work it fits, the rounds, who takes part,
-   * the objective, the limits…) without its scope, with tombstones for the deleted ones. The built-in ones are the engine's. Absent: none of the author's own. An
-   * older client keeps the field as it is.
-   */
-  editorialTemplates?: EditorialTemplateAccountSettings;
+  /** The author's old run presets («Giri preimpostati»), dropped by the squads: left untouched in the account data, ignored by the app, removed by a later cleanup. */
+  editorialTemplates?: unknown;
   azureOpenAI: AzureOpenAIConfig;
   aiIntegrations: AIIntegration[];
   defaultWritingIntegrationId?: string;

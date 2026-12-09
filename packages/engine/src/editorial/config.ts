@@ -66,6 +66,13 @@ export type EditorialParticipantsRequest = Partial<EditorialParticipants> & {
  */
 export type EditorialLimitsRequest = Omit<Partial<EditorialLimits>, "maxCalls"> & { maxCalls?: number | null };
 
+/** The targets a caller may name (all optional): the Director's score, the criteria and the readers' gate (the average of the readers' votes, with at least `minVotes`). */
+export interface EditorialTargetsRequest {
+  score?: number;
+  criteria?: Record<string, number>;
+  readers?: { average: number; minVotes?: number };
+}
+
 /** What a caller asks for (the interface, the MCP tool, the autopilot): every field optional but the preset and the scope. */
 export interface EditorialRunRequest {
   preset: EditorialPresetId;
@@ -75,7 +82,7 @@ export interface EditorialRunRequest {
   project?: { book?: string; saga?: string; branch?: string };
   rounds?: { count?: number; mode?: EditorialRoundMode; forceFinalDecision?: boolean; readerRounds?: number };
   participants?: EditorialParticipantsRequest;
-  targets?: { score?: number; criteria?: Record<string, number> };
+  targets?: EditorialTargetsRequest;
   apply?: EditorialApplyPolicy;
   limits?: EditorialLimitsRequest;
   research?: Partial<EditorialResearchPolicy>;
@@ -131,7 +138,7 @@ export interface EditorialSettingsLayer {
   label: "engine" | "account" | "saga" | "book" | "run";
   rounds?: { count?: number; mode?: EditorialRoundMode; forceFinalDecision?: boolean; readerRounds?: number };
   participants?: EditorialParticipantsRequest;
-  targets?: { score?: number; criteria?: Record<string, number> };
+  targets?: EditorialTargetsRequest;
   apply?: EditorialApplyPolicy;
   limits?: EditorialLimitsRequest;
   research?: Partial<EditorialResearchPolicy>;
@@ -279,6 +286,17 @@ export function resolveEditorialConfig(input: {
   }
   if (criteria && Object.keys(criteria).length > EDITORIAL_MAX_CRITERIA_TARGETS) problems.push(`targets.criteria lists ${Object.keys(criteria).length} criteria: at most ${EDITORIAL_MAX_CRITERIA_TARGETS}`);
 
+  const readersAsked = pick(layers, (layer) => layer.targets?.readers, sources, "targets.readers", undefined as EditorialTargetsRequest["readers"]);
+  let readersTarget: { average: number; minVotes?: number } | undefined;
+  if (readersAsked !== undefined) {
+    const { average, minVotes } = readersAsked as { average?: unknown; minVotes?: unknown };
+    if (typeof average !== "number" || !Number.isFinite(average) || average < 1 || average > 10) problems.push("targets.readers.average must be a number from 1 to 10");
+    if (minVotes !== undefined && !wholeIn(minVotes as number, 1, EDITORIAL_MAX_READERS)) problems.push(`targets.readers.minVotes must be a whole number from 1 to ${EDITORIAL_MAX_READERS}`);
+    else if (typeof minVotes === "number" && minVotes > participants.readers.length) problems.push(`targets.readers.minVotes is ${minVotes} but the run has ${participants.readers.length} reader${participants.readers.length === 1 ? "" : "s"}`);
+    if (!participants.readers.length) problems.push("targets.readers needs at least one reader: with no readers nothing can reach their average");
+    if (typeof average === "number") readersTarget = { average, ...(typeof minVotes === "number" ? { minVotes } : {}) };
+  }
+
   const apply = pick(layers, (layer) => layer.apply, sources, "apply", preset.apply);
   if (!["never", "ask", "delegate", "replace"].includes(apply)) problems.push("apply must be never, ask, delegate or replace");
 
@@ -329,7 +347,7 @@ export function resolveEditorialConfig(input: {
     project: { book: request.project?.book ?? "self", ...(request.project?.saga ? { saga: request.project.saga } : {}), ...(request.project?.branch ? { branch: request.project.branch } : {}) },
     rounds: { count, mode: roundMode, forceFinalDecision, ...(readerRounds !== count ? { readerRounds } : {}) },
     participants,
-    targets: { score, ...(criteria ? { criteria } : {}) },
+    targets: { score, ...(criteria ? { criteria } : {}), ...(readersTarget ? { readers: readersTarget } : {}) },
     apply,
     limits,
     research,
@@ -406,4 +424,13 @@ function teamParticipants(layers: readonly EditorialSettingsLayer[], sources: Re
 /** The rounds in which the readers read (all of them unless `readerRounds` says fewer). */
 export function readerRoundsOf(config: EditorialRunConfig): number {
   return typeof config.rounds.readerRounds === "number" ? config.rounds.readerRounds : config.rounds.count;
+}
+
+/**
+ * Whether the readers read in a round: the first `readerRounds` rounds, and always the last when the run has the readers' gate (`targets.readers`) — a version nobody
+ * read cannot reach their average, so the last round, where the run ends, is read again.
+ */
+export function readersReadInRound(config: Pick<EditorialRunConfig, "rounds" | "targets">, round: number): boolean {
+  const readerRounds = typeof config.rounds.readerRounds === "number" ? config.rounds.readerRounds : config.rounds.count;
+  return round <= readerRounds || (config.targets?.readers !== undefined && round === config.rounds.count);
 }

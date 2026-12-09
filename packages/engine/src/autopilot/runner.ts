@@ -47,7 +47,7 @@ import { mergeCampaign, resumeCampaign } from "./campaign.js";
 import { outlinePlanStatus } from "./outline-check.js";
 import { chaptersWrittenByAutopilot } from "./chapter-state.js";
 import { DEFAULT_PLAN_CHAPTERS, editorialAwaitingChange, editorialUnitOfScope, type AutopilotEditorialUnit, outlinePlaceholderChanges, overviewApplied, overviewRequest, readEditorialStart } from "./editorial-runs.js";
-import { environmentSelectionPending } from "./environment-runs.js";
+import { environmentSelectionPending, liftEnvironmentHold } from "./environment-runs.js";
 import { isEditorialRunId, runStatePath } from "../editorial/run-store.js";
 import { prepareEditorialRun, readEditorialRunFromStore } from "../editorial/driver.js";
 import { SYNOPSIS_CANDIDATES_DIRECTORY, readSynopsisCandidate } from "../editorial/versions/synopsis.js";
@@ -321,10 +321,16 @@ export function applyAnswer(state: AutopilotState, answer: QuestionAnswer, now: 
   return next;
 }
 
+/**
+ * What the author can change in the options while a run goes on: the live options and the pilot's plan (`AutopilotSession.updatePilot`: a squad changed now reaches the
+ * next unit). The run writes the lineups it resolved into the plan itself, and keeps them when the author did not touch the plan.
+ */
+const AUTHOR_OPTIONS = [...LIVE_AUTOPILOT_OPTIONS, "pilot"] as const;
+
 /** The options the author can change while a run goes on, without the rest: the run does not write them, and the rest can only change when nobody runs. */
 function withoutLiveOptions(options: AutopilotState["options"]): unknown {
   const kept: Record<string, unknown> = { ...options };
-  for (const key of LIVE_AUTOPILOT_OPTIONS) delete kept[key];
+  for (const key of AUTHOR_OPTIONS) delete kept[key];
   return kept;
 }
 
@@ -354,7 +360,7 @@ export function reconcileAuthorChanges(working: AutopilotState, base: AutopilotS
   const known = new Set(working.interventions.map((entry) => entry.id));
   const added = stored.interventions.filter((entry) => !known.has(entry.id));
   const rulesChanged = stored.constraints.length !== base.constraints.length || stored.constraints.some((rule, index) => rule !== base.constraints[index]);
-  const optionsChanged = LIVE_AUTOPILOT_OPTIONS.filter((key) => JSON.stringify(stored.options[key]) !== JSON.stringify(base.options[key]));
+  const optionsChanged = AUTHOR_OPTIONS.filter((key) => JSON.stringify(stored.options[key]) !== JSON.stringify(base.options[key]));
   const reviewsChanged = JSON.stringify(base.pendingReviews ?? []) !== JSON.stringify(stored.pendingReviews ?? []);
   const campaignChanged = JSON.stringify(base.campaign ?? null) !== JSON.stringify(stored.campaign ?? null);
   const deferredChanged = JSON.stringify(base.deferredChanges ?? []) !== JSON.stringify(stored.deferredChanges ?? []);
@@ -384,8 +390,8 @@ export function reconcileAuthorChanges(working: AutopilotState, base: AutopilotS
   if (optionsChanged.length) {
     const options: Record<string, unknown> = { ...merged.options };
     for (const key of optionsChanged) {
-      if (stored.options[key] === undefined) delete options[key];
-      else options[key] = stored.options[key];
+      if (stored.options[key as keyof AutopilotState["options"]] === undefined) delete options[key];
+      else options[key] = stored.options[key as keyof AutopilotState["options"]];
     }
     merged.options = options as unknown as AutopilotState["options"];
   }
@@ -1366,6 +1372,9 @@ export class AutopilotRun {
     else if (next.editorial && !next.editorial.runs.length && !environmentSelectionPending(next.editorial.selection)) {
       next = structuredClone(next);
       delete next.editorial;
+    } else if (next.editorial?.selection?.hold) {
+      // The pilot stopped before a stage (its plan says stop here, or asks before each stage): resuming it is the confirmation, and it goes on.
+      next = { ...next, editorial: { ...next.editorial, selection: liftEnvironmentHold(next.editorial.selection) } };
     }
     // A book with no description, nothing written by the autopilot and no approved plan (§9.1, A09): the room proposes the overview of the work first (an
     // editorial run), never written over the author's files. The author chooses it in the Studio; when the author delegated the first steps, the Director

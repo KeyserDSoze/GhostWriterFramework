@@ -2,6 +2,7 @@ import type { AiRuntimeConfig } from "../ai/config.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
 import type { FrozenChapterResult, FrozenStatus } from "../autopilot/frozen.js";
 import type { AiCallField, AiCallTask, AiCallTaskHeader, AiCallTaskPage } from "../autopilot/calls/types.js";
+import type { PilotEdit, PilotEditResult } from "../autopilot/pilot-types.js";
 import type { AcknowledgePlanningGateInput, AutopilotSnapshot, ContinueQualityReviewInput, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import { linkedSignal } from "../util/abort.js";
 import {
@@ -250,6 +251,11 @@ export class NarrariumServerClient {
    */
   resolveProposals(bookId: string, input: ResolveProposalsRequest): Promise<ResolveProposalsStatus> {
     return this.request("POST", bookRoute(bookId, "/autopilot/resolve"), input);
+  }
+
+  /** Edit the pilot's plan of a stopped or running pilot: `PATCH …/autopilot/pilot` (`PilotEdit`); `400 invalid_request` with the problems, `409` when a stage that is done is touched. */
+  updatePilot(bookId: string, edit: PilotEdit): Promise<PilotEditResult & { snapshot: AutopilotSnapshot }> {
+    return this.request("PATCH", bookRoute(bookId, "/autopilot/pilot"), edit);
   }
 
   /** Where the resolution of the proposals is (`GET …/autopilot/resolve`): idle, running with its progress, done with what happened to each draft, failed or cancelled. */

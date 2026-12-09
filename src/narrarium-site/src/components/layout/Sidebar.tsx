@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   Cloud,
@@ -43,7 +44,7 @@ import { parseAppRoute } from "@/assistant/context";
 import { APP_VERSION } from "@/config/version";
 import { useNavigationHistoryStore } from "@/store/navigationHistoryStore";
 import { getDocGroups, localizedDoc, normalizeDocLang } from "@/lib/docs";
-import { bookMenuEntryOf, bookMenuGroups, type BookMenuGroup, type BookMenuGroupId } from "@/components/layout/bookMenu";
+import { bookMenuEntryOf, bookMenuGroups, type BookMenuGroup, type BookMenuGroupId, type BookMenuItem } from "@/components/layout/bookMenu";
 import { withAutopilotTranslations } from "@/i18n/autopilot";
 import { LazyPartBoundary } from "@/components/layout/LazyPartBoundary";
 import { isSagaEntry, sagaPageHref } from "@/saga/sagaCatalog";
@@ -124,6 +125,55 @@ function NavSection({ title, open, onToggle, children }: { title: string; open: 
         {children}
       </ul>
     </section>
+  );
+}
+
+/**
+ * An entry with sub-rows (the Team: its overview, then the Squads and each member): the row itself, a button that opens and closes the sub-rows, and the sub-rows indented under it. The branch is open
+ * on the entry's own page and on any of its members, and otherwise as the author left it for this book on this device.
+ */
+function NavBranch({ bookId, item, pathname, onNavigate }: { bookId: string; item: BookMenuItem; pathname: string; onNavigate?: () => void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const key = `${bookId}:${item.href}`;
+  const choice = useNavGroupsStore((state) => state.choices[key]);
+  const setOpen = useNavGroupsStore((state) => state.setOpen);
+  const [closedHere, setClosedHere] = useState<string | null>(null);
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const members = item.members ?? [];
+  const here = path === item.href || members.some((member) => member.href === path);
+  const open = here ? closedHere !== path : choice === "open";
+  const label = t(item.labelKey);
+  const toggle = () => {
+    if (here) setClosedHere(open ? path : null);
+    setOpen(key, !open);
+  };
+  return (
+    <div>
+      <div className="flex items-stretch gap-0.5">
+        <div className="min-w-0 flex-1">
+          <NavLink item={{ label, href: item.href, icon: <ItemIcon item={item} /> }} active={path === item.href ? "page" : here ? "within" : false} onNavigate={onNavigate} />
+        </div>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`${id}-members`}
+          aria-label={t(open ? "nav.collapseBranch" : "nav.expandBranch", { name: label })}
+          data-nav-branch={item.href}
+          onClick={toggle}
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+        >
+          <ChevronRight aria-hidden="true" className={cn("h-4 w-4 motion-safe:transition-transform", open && "rotate-90")} />
+        </button>
+      </div>
+      <ul id={`${id}-members`} hidden={!open} className="ml-5 mt-0.5 space-y-0.5 border-l border-layer pl-1.5">
+        {members.map((member) => (
+          <li key={member.href}>
+            <NavLink item={{ label: t(member.labelKey), href: member.href, icon: <ItemIcon item={member} /> }} active={path === member.href} onNavigate={onNavigate} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -307,7 +357,11 @@ function SidebarContent({ onNavigate, onDismiss, headerAction }: { onNavigate?: 
             </div>
             <nav aria-label={book?.name ?? t("nav.currentBook")} className="space-y-2 px-2">
               {groups.map((group) => group.items.length === 1 && group.items[0]
+                ? group.items[0].expandable && group.items[0].members?.length
                 ? (
+                  <div key={group.id}><NavBranch bookId={bookId} item={group.items[0]} pathname={location.pathname} onNavigate={onNavigate} /></div>
+                )
+                : (
                   <div key={group.id}>
                     <NavLink item={{ label: t(group.items[0].labelKey), href: group.items[0].href, icon: <ItemIcon item={group.items[0]} /> }} active={currentOf(group, group.items[0].href)} onNavigate={onNavigate} />
                   </div>

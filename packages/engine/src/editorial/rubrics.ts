@@ -239,6 +239,60 @@ export function editorialCriteriaShortfall(state: Pick<EditorialRunState, "confi
   return editorialRoundCriteria(state, round).flatMap((measure) => (measure.target !== undefined && !measure.reached ? [{ criterion: measure.criterion, score: measure.score, target: measure.target }] : []));
 }
 
+// ─── The readers' gate ────────────────────────────────────────────────────────
+
+/**
+ * The overall vote of a reader's reading: its `score`, or the mean of the criteria it scored when it voted per criterion; `null` when it gave neither (an
+ * unknown vote is never counted as a number).
+ */
+export function editorialReaderVote(judgement: Pick<EditorialReaderJudgement, "score" | "criteria">): number | null {
+  if (typeof judgement.score === "number" && Number.isFinite(judgement.score)) return judgement.score;
+  const scores = (judgement.criteria ?? []).map((entry) => entry.score).filter((score): score is number => typeof score === "number" && Number.isFinite(score));
+  return scores.length ? scores.reduce((sum, value) => sum + value, 0) / scores.length : null;
+}
+
+/** The readers' gate of a round: the average of the valid votes of the readers who read the round's version, against `targets.readers`. */
+export interface EditorialReadersMeasure {
+  /** The average of the votes, to a tenth; `null` when nobody voted. */
+  average: number | null;
+  /** The average as it is, to tell a miss by a hair from a pass (`null` when nobody voted). */
+  exact: number | null;
+  votes: number;
+  target: number;
+  minVotes: number;
+  /** The average reaches the target with enough votes (an unknown average never does). */
+  reached: boolean;
+}
+
+/** The readers' gate of a round, or `null` when the run has none. */
+export function editorialReadersMeasure(state: Pick<EditorialRunState, "config" | "rounds">, round: number): EditorialReadersMeasure | null {
+  const gate = state.config.targets?.readers;
+  if (!gate) return null;
+  const record = (state.rounds ?? []).find((entry) => entry.round === round);
+  const votes = (record?.judgements ?? []).filter((judgement) => judgement.kind === "reading").map(editorialReaderVote).filter((vote): vote is number => vote !== null);
+  const minVotes = Math.max(1, gate.minVotes ?? 1);
+  const sum = votes.reduce((total, vote) => total + vote, 0);
+  return {
+    average: average(votes),
+    exact: votes.length ? sum / votes.length : null,
+    votes: votes.length,
+    target: gate.average,
+    minVotes,
+    reached: votes.length >= minVotes && votes.length > 0 && sum >= gate.average * votes.length - 1e-9,
+  };
+}
+
+/** The readers' gate not reached, in words for the Director and the run («The readers' average is 9.1; the target is 9.5»); `null` when it is reached or the run has none. */
+export function editorialReadersShortfall(state: Pick<EditorialRunState, "config" | "rounds">, round: number): string | null {
+  const measure = editorialReadersMeasure(state, round);
+  if (!measure || measure.reached) return null;
+  if (measure.average === null) return `No reader voted; the target is a readers' average of ${measure.target} with at least ${measure.minVotes} vote${measure.minVotes === 1 ? "" : "s"}`;
+  if (measure.votes < measure.minVotes) return `Only ${measure.votes} reader${measure.votes === 1 ? "" : "s"} voted (the readers' average is ${measure.average}); the target is ${measure.target} with at least ${measure.minVotes} votes`;
+  // A miss by a hair is not shown as the target itself (8.97 is not «9»).
+  const shown = measure.average! >= measure.target ? Math.floor(measure.exact! * 100) / 100 : measure.average;
+  return `The readers' average is ${shown}; the target is ${measure.target}`;
+}
+
 /** A shortfall in words, for the stop of a run and the next version: `voice 6.5 of 7, constitution not scored (target 7)`. */
 export function criteriaShortfallText(shortfall: ReadonlyArray<{ criterion: string; score: number | null; target: number }>): string {
   return shortfall.map((entry) => (entry.score === null ? `${entry.criterion.replace(/_/g, " ")} not scored (target ${entry.target})` : `${entry.criterion.replace(/_/g, " ")} ${entry.score} of ${entry.target}`)).join(", ");
@@ -259,6 +313,7 @@ export function rubricDirectorText(state: Pick<EditorialRunState, "config" | "ro
   const measures = editorialRoundCriteria(state, round);
   const targeted = measures.filter((measure) => measure.target !== undefined);
   const scored = measures.filter((measure) => measure.readers !== null);
+  const readers = editorialReadersMeasure(state, round);
   const rule = options.final ? "the final version, which no reader read, is measured by your score of each — score every one" : "a criterion the readers scored is measured by their average, any other by your score of it — score every one";
   const named = (criterion: string) => {
     const words = rubricCriterionWords(criterion);
@@ -267,6 +322,7 @@ export function rubricDirectorText(state: Pick<EditorialRunState, "config" | "ro
   const parts = [
     rubric ? `THE RUBRIC OF THIS LEVEL (give your score of each criterion in criteria, 1-10, with the evidence): ${[...rubric.readers, ...rubric.director].map(named).join("; ")}.` : "",
     scored.length ? `THE READERS' AVERAGES ON THE RUBRIC (${options.final ? "the version before the final one" : "this round's version"}): ${scored.map((measure) => `${measure.criterion.replace(/_/g, " ")} ${measure.readers} (${measure.readerCount} reader${measure.readerCount === 1 ? "" : "s"})`).join(", ")}.` : "",
+    readers ? `THE READERS' GATE (approve only when it is reached too): the readers' average must be at least ${readers.target}, with at least ${readers.minVotes} valid vote${readers.minVotes === 1 ? "" : "s"}; ${readers.average === null ? "none voted on this round's version" : `now ${readers.average}${readers.exact !== null && readers.average !== null && readers.average >= readers.target && !readers.reached ? ` (${Math.floor(readers.exact * 100) / 100} exactly)` : ""} (${readers.votes} vote${readers.votes === 1 ? "" : "s"})`}.` : "",
     targeted.length ? `THE TARGETS OF THE CRITERIA (approve only when each is reached too; ${rule}): ${targeted.map((measure) => `${measure.criterion.replace(/_/g, " ")} ${measure.target}${measure.readers !== null && !options.final ? ` (the readers now: ${measure.readers})` : ""}`).join(", ")}.` : "",
   ];
   return parts.filter(Boolean).join("\n");

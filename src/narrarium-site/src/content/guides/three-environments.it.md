@@ -38,7 +38,7 @@ Nel menu delle azioni IA di una scheda della Sinossi, **Rigenera con un prompt�
 
 ## L'autopilot sulle unità scelte
 
-L'autopilot può lavorare solo su alcuni capitoli, solo in alcuni ambienti, e lasciare ogni altro capitolo esattamente com'è. Apri **Configurazione** → **Unità scelte** (**Lavora sulle unità scelte**), oppure seleziona dei capitoli nella Sinossi e scegli **Autopilot sulla selezione**, che la apre con quei capitoli e la Progettazione già scelti.
+L'autopilot può lavorare solo su alcuni capitoli, solo in alcuni ambienti, e lasciare ogni altro capitolo esattamente com'è. Apri **Configurazione** → **Piano del pilota**, oppure seleziona dei capitoli nella Sinossi e scegli **Autopilot sulla selezione**, che la apre con quei capitoli e la Progettazione già scelti.
 
 - **Fasi**: Progettazione, Scripting e Scrittura, oppure **Intero ciclo**. Ogni fase si pianifica quando quella prima è finita, dal consolidamento di ogni unità.
 - **Capitoli**, e in Progettazione **La descrizione del libro (Progettazione)**.

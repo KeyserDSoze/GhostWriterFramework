@@ -3,6 +3,8 @@ import { AiReplyRejectedError } from "../ai/types.js";
 import { OUTLINE_DESIGN_FIELDS } from "../book/design.js";
 import { clipText, truncate } from "../util/text.js";
 import type { EditorialPayloadKind } from "./presets.js";
+import { registerPayloadHooks } from "./hooks.js";
+import { materializeProseSegments } from "./segments.js";
 import { readScriptPayload, renderScriptPayload, scriptPayloadSchema, type ScriptPayload } from "../script/editorial.js";
 
 export type { ScriptPayload } from "../script/editorial.js";
@@ -88,7 +90,8 @@ export interface ScenePlanPayload {
 
 export interface ProsePayload {
   kind: "prose";
-  scenes: Array<{ key: string; number: number; title: string; text: string }>;
+  /** `summary`: what the scene says, in a line or two, when the version was written scene by scene (the final takes it when the version is used). */
+  scenes: Array<{ key: string; number: number; title: string; text: string; summary?: string }>;
 }
 
 export interface ProposalPayload {
@@ -518,3 +521,7 @@ export function scenePlanChanges(before: ReadonlyArray<{ id: string }>, after: R
   const keptBefore = was.filter((id) => now.includes(id));
   return { kept, added: now.filter((id) => !was.includes(id)), removed: was.filter((id) => !now.includes(id)), reordered: kept.join("\n") !== keptBefore.join("\n") };
 }
+
+// The segmented materialize of the prose registers its hook here, like the Scripts' in `script/editorial.ts`: a statement of a module whose exports are used, so that a
+// bundler honouring `"sideEffects": false` keeps it (a bare `import "./segments.js"` would be dropped).
+registerPayloadHooks("prose", { materializeSegments: materializeProseSegments });

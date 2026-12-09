@@ -136,6 +136,7 @@ describe("«Go to…»", () => {
     ["glassworks", `${ROOT}/canon/locations/old-glassworks`],
     ["tides", `${ROOT}/research/tides`],
     ["director", `${ROOT}/director`],
+    ["squads", `${ROOT}/team/squads`],
     ["decision", `${ROOT}/planning/memory`],
     ["lanterns", `${ROOT}/chapters/001-the-wall/paragraphs/001`],
   ])("finds %s and opens %s", (query, path) => {

@@ -103,7 +103,7 @@ test("the Scripting area: a chapter's Scripts proposed, compared, used, consolid
   // 3. «Generate scene scripts», every scene: a proposal to compare; the Scripts and the prose stay as they are.
   const scripts = await textsUnder(page, "scripts/");
   const actions = page.getByRole("toolbar", { name: "Actions of the chapter's Scripts" });
-  await actions.getByRole("button", { name: "Generate scene scripts", exact: true }).click();
+  await actions.getByRole("button", { name: "Quick: Ghostwriter alone", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "Generate scene scripts" });
   await dialog.getByRole("radio", { name: /^Every scene/ }).check();
   await dialog.getByLabel("What you ask (optional)").fill("Colder, and slower.");
@@ -138,8 +138,7 @@ test("the Scripting area: a chapter's Scripts proposed, compared, used, consolid
 
   // 6. «Ask the readers»: an evaluation the autopilot carries out; the readers' judgements (the criteria of a Script) stay after a reload.
   const judged = await textsUnder(page, "scripts/");
-  await actions.getByRole("button", { name: "More on the chapter's Scripts", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Ask the readers", exact: true }).click();
+  await actions.getByRole("button", { name: "Ask the readers", exact: true }).click();
   await expect(page.locator("[data-scripting-feedback='ok']")).toHaveText(/^Asked/, { timeout: 30_000 });
   const evaluation = page.locator("[data-script-evaluation]").first();
   await expect(evaluation.locator("[data-script-reader]").first()).toBeVisible({ timeout: 120_000 });

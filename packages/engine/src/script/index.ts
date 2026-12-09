@@ -16,6 +16,7 @@ export * from "./prompts.js";
 export * from "./generate.js";
 export * from "./editorial.js";
 export * from "./states.js";
+export * from "./votes.js";
 export * from "./view.js";
 export * from "./blocks.js";
 export { buildScriptLedgerDocument, isScriptLedgerSource, parseScriptLedgerData, scriptLedgerGeneratedAt, SCENE_SCRIPT_PATH, SCRIPT_LEDGER_PATH, type ScriptLedger, type ScriptLedgerSourceFile } from "narrarium/script-ledger";

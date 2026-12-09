@@ -3,6 +3,8 @@ import {
   bookSagaRef,
   consolidateWriting,
   hasDraftProseCandidates,
+  listProseCandidates,
+  readEditorialRunFromStore,
   listWritingUnits,
   loadBookSnapshot,
   migrateProseCandidates,
@@ -143,4 +145,38 @@ export function refreshWritingBook(input: { book: BookEntry; branch: string; lan
     ...(input.language ? { language: input.language } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
+}
+
+/** What the readers and the Director voted on a version of a chapter's prose, read from the squad run that made it. */
+export interface WritingVote {
+  id: string;
+  created_at: string;
+  origin: string;
+  status: string;
+  /** The run that made it; none for the Ghostwriter alone (no vote). */
+  run?: string;
+  score: { readers: { average: number | null; votes: number; target?: number; round: number } | null; director: number | null } | null;
+}
+
+/** The proposals of a chapter's prose with the vote of the run that made each (`null`: no run, or nobody voted), newest first. Reads the book; writes nothing. */
+export async function loadWritingVotes(input: { book: BookEntry; branch: string; chapter: string }): Promise<WritingVote[]> {
+  const store = createBrowserBookStore(input.book, input.branch);
+  const paths = (await store.list()).map((entry) => entry.path).filter((path) => /^editorial\/candidates\/prose\/[^/]+\/candidate\.md$/.test(path));
+  const files = store.readMany ? await store.readMany(paths) : (await Promise.all(paths.map((path) => store.read(path)))).filter((file): file is NonNullable<typeof file> => Boolean(file));
+  const { candidates } = listProseCandidates(files, input.chapter);
+  const { scriptRunScore } = await import("narrarium-engine/script");
+  const votes = await Promise.all(candidates.map(async (candidate): Promise<WritingVote> => {
+    let score: WritingVote["score"] = null;
+    if (candidate.run) {
+      try {
+        const read = await readEditorialRunFromStore(store, candidate.run);
+        const found = read ? scriptRunScore(read.state, candidate.round) : null;
+        score = found ? { readers: found.readers, director: found.director } : null;
+      } catch {
+        score = null;
+      }
+    }
+    return { id: candidate.id, created_at: candidate.created_at, origin: candidate.origin, status: candidate.status, ...(candidate.run ? { run: candidate.run } : {}), score };
+  }));
+  return votes.sort((left, right) => right.created_at.localeCompare(left.created_at));
 }

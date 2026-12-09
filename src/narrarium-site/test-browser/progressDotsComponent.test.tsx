@@ -20,7 +20,7 @@ function Where() {
 
 const slugOf = (number: number) => (number <= 3 ? `${String(number).padStart(3, "0")}-chapter-${number}` : undefined);
 
-const selection: EnvironmentSelection = { input: { phases: ["writing"], chapters: [3, 5] }, next: [], runs: [{ runId: "run-3", phase: "writing", ref: "chapter:3", chapter: 3 }, { runId: "run-5", phase: "writing", ref: "chapter:5", chapter: 5 }], plans: {} } as unknown as EnvironmentSelection;
+const selection: EnvironmentSelection = { version: 2, input: { stages: ["writing-create"], chapters: [3, 5], validate: "end", language: "en" }, next: [], units: [{ stage: "writing-create", ref: "chapter:3", chapter: 3, label: "Chapter 3", action: "create", status: "created", runIds: ["run-3"] }, { stage: "writing-create", ref: "chapter:5", chapter: 5, label: "Chapter 5", action: "create", status: "created", runIds: ["run-5"] }] } as unknown as EnvironmentSelection;
 
 function inputOf(extra: Partial<DotsInput> = {}): DotsInput {
   const chapters = [

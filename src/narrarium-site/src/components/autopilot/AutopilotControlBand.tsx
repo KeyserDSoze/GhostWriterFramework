@@ -5,7 +5,7 @@ import { chapterCycle, stepSpendOf, type ChapterCycle } from "@/autopilot/bandMo
 import { planReviewMode } from "@/autopilot/planApprovalModel";
 import { useBookAutopilotView } from "@/autopilot/hooks";
 import { pausedOnFailure } from "@/autopilot/errorModel";
-import { editorialReady } from "@/autopilot/proposalsResolution";
+import { stageEndStop, stoppedHeadline } from "@/autopilot/pilotModel";
 import { retryWaitOf, type RetryWait } from "@/autopilot/retry";
 import { useAutopilotStore } from "@/autopilot/store";
 import { isProfileProblemStop } from "@/autopilot/stopReason";
@@ -39,8 +39,10 @@ export interface BandModel {
   /** The run belongs to a device this client cannot command. */
   elsewhere: boolean;
   running: boolean;
-  /** The autopilot stopped on purpose because its editorial round is over (`editorialReady`) and no plan waits for the author first: the band says «Round finished» and what to do next. */
-  roundFinished: boolean;
+  /** The autopilot stopped on purpose at the end of a stage of the pilot and no plan waits for the author first: the band says «Stage finished». */
+  stageEnd: boolean;
+  /** The pilot's headline while the autopilot does not run: where it is and what it waits for; `null` when the engine says none. */
+  headline: string | null;
   completed: boolean;
   cycle: ChapterCycle | null;
   currency: string | undefined;
@@ -59,6 +61,7 @@ export function useBandModel(bookId: string): BandModel | null {
   const book = useSettingsStore((store) => store.settings.books.find((entry) => entry.id === bookId));
   // Followed live: a change of the currency or of a rate in the settings shows at once in what the band says of the costs.
   const money = useMoney();
+  const language = useTranslation().i18n.resolvedLanguage ?? "en";
   const liveActivity = useAutopilotStore((store) => store.live[bookId]?.activity ?? null);
   const summary = control.summary;
   const state = view.snapshot?.state ?? null;
@@ -73,7 +76,8 @@ export function useBandModel(bookId: string): BandModel | null {
   // The message is said once, and where it is the one that tells it: a step that runs says itself, the plan that waits has its notice, a question has its card,
   // the profile files and the error have theirs, the corrections of the book that wait for the author have their panel, the proposals of an editorial run that is over have their card (with the
   // Studio and the two ways to resolve them), and a book that is complete says so in its status and its result.
-  const quiet = control.running || awaitingPlan || Boolean(summary.question) || isProfileProblemStop(summary) || status === "error" || pausedOnFailure(summary) || status === "completed" || summary.campaign?.review?.bookRound?.status === "proposed" || editorialReady(state, status);
+  const headline = !control.running && !awaitingPlan && !summary.question && status !== "error" ? stoppedHeadline(summary, language) : null;
+  const quiet = control.running || awaitingPlan || Boolean(summary.question) || isProfileProblemStop(summary) || status === "error" || pausedOnFailure(summary) || status === "completed" || summary.campaign?.review?.bookRound?.status === "proposed" || headline !== null;
   return {
     bookId,
     bookName: book?.name ?? bookId,
@@ -85,7 +89,8 @@ export function useBandModel(bookId: string): BandModel | null {
     host: book?.autopilotHost === "server" ? "server" : "browser",
     elsewhere: control.running && !control.controllable,
     running: control.running,
-    roundFinished: !control.running && !awaitingPlan && editorialReady(state, status),
+    stageEnd: stageEndStop(summary, control.running, awaitingPlan),
+    headline,
     completed: status === "completed",
     cycle,
     currency: summary.stats.currency ?? money.display,
@@ -101,6 +106,8 @@ export type BandVariant = "full" | "slim" | "compact";
 export interface AutopilotControlBandProps {
   bookId: string;
   variant?: BandVariant;
+  /** Say the pilot's headline while the autopilot does not run (the live panel does); the page has the next-action card for it and leaves it out. */
+  headline?: boolean;
   /** The bar of quick commands, when the band holds it (the page keeps it in a bar at the bottom when the band is compact). */
   commands?: ReactNode;
 }
@@ -126,14 +133,15 @@ function HostLine({ model }: { model: BandModel }) {
  * It follows the store by itself, in small parts that are not drawn again for what they do not show: the text that streams is read by one line of
  * its own and the timer ticks in a leaf, so the page and the band stay still while the text arrives.
  */
-export function AutopilotControlBand({ bookId, variant = "full", commands }: AutopilotControlBandProps) {
+export function AutopilotControlBand({ bookId, variant = "full", commands, headline: showHeadline = true }: AutopilotControlBandProps) {
   const { t } = useTranslation();
   const model = useBandModel(bookId);
   const [detail] = useTextDetail();
   const wrapper = useRef<HTMLDivElement>(null);
   useReserveSpace(wrapper, "--top-reserve", Boolean(model));
   if (!model) return null;
-  const { summary, status, running, completed, roundFinished } = model;
+  const { summary, status, running, completed, stageEnd } = model;
+  const headline = showHeadline ? model.headline : null;
   const compact = variant === "compact";
   const full = variant === "full";
   const runs = runsProgress(summary);
@@ -142,7 +150,7 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
 
   const statusRow = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-      <StatusPill status={status} roundFinished={roundFinished} />
+      <StatusPill status={status} stageEnd={stageEnd} />
       <HostLine model={model} />
       <FrozenChangesChip count={summary.frozenChanges} />
       <CampaignChip campaign={summary.campaign} spent={summary.stats} />
@@ -156,13 +164,13 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
         {compact ? (
           <div className="space-y-2 p-3">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <StatusPill status={status} roundFinished={roundFinished} />
+              <StatusPill status={status} stageEnd={stageEnd} />
               {runs ? <span className="text-xs font-medium tabular-nums text-muted-foreground">{t("autopilot.whereNow.runs.short", { done: runs.done, total: runs.total })}</span> : summary.progress.chapters > 0 && <span className="text-xs font-medium tabular-nums text-muted-foreground">{t("autopilot.band.phases.chapters", { done: summary.progress.chaptersDone, total: summary.progress.chapters })}</span>}
               <FrozenChangesChip count={summary.frozenChanges} />
               <CampaignChip campaign={summary.campaign} spent={summary.stats} />
               {running && <StepElapsed bookId={bookId} className="ml-auto" />}
             </div>
-            {running ? <StepNow bookId={bookId} compact hideElapsed wait={model.wait} /> : roundFinished ? <NextStepLine compact /> : model.message ? <StatusMessage compact>{model.message}</StatusMessage> : null}
+            {running ? <StepNow bookId={bookId} compact hideElapsed wait={model.wait} /> : headline ? <NextStepLine text={headline} compact /> : model.message ? <StatusMessage compact>{model.message}</StatusMessage> : null}
             {running && !model.wait && <NowLine summary={summary} compact />}
             <ProgressBars summary={summary} scenes={false} bare />
           </div>
@@ -170,7 +178,7 @@ export function AutopilotControlBand({ bookId, variant = "full", commands }: Aut
           <div className={cn("gap-4 p-3 sm:p-4", full ? "grid grid-cols-[minmax(0,1fr)_auto]" : "space-y-3")}>
             <div className="min-w-0 space-y-3">
               {statusRow}
-              {running ? <StepNow bookId={bookId} showPreview={full} wait={model.wait} model={!full} /> : roundFinished ? <NextStepLine /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null}
+              {running ? <StepNow bookId={bookId} showPreview={full} wait={model.wait} model={!full} /> : headline ? <NextStepLine text={headline} /> : model.message ? <StatusMessage>{model.message}</StatusMessage> : null}
               {running && !model.wait && <NowLine summary={summary} />}
               <ProgressBars summary={summary} />
               {full && !runs && summary.progress.chapters > 0 && <PhaseList summary={summary} />}

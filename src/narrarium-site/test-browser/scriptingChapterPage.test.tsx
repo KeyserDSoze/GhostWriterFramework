@@ -43,6 +43,14 @@ vi.mock("@/autopilot/loader", () => ({
   }),
 }));
 
+vi.mock("@/components/squads/SquadRoundDialog", () => ({
+  default: ({ family, chapters, onStarted, onOpenChange }: { family: string; chapters: Array<{ number: number; hasContent?: boolean; upstreamApproved?: boolean }>; onStarted: (outcome: { status: "started" }) => void; onOpenChange: (open: boolean) => void }) => (
+    <div role="dialog" aria-label="squad round" data-stub-squad-dialog={family} data-chapters={JSON.stringify(chapters)}>
+      <button type="button" onClick={() => { onStarted({ status: "started" }); onOpenChange(false); }}>stub start</button>
+    </div>
+  ),
+}));
+
 import i18n from "@/i18n";
 import "@/i18n/scripting";
 import "@/i18n/environments";
@@ -349,10 +357,10 @@ describe("the Scripting page of a chapter", () => {
   it("B15: the readers and the Director are asked from the page; what they said (the Script's criteria, the verdict) is shown and kept with the run, and nothing is rewritten", async () => {
     await openChapter();
     const before = new Map([...mocks.store.files].filter(([path]) => path.startsWith("scripts/") || path.startsWith("chapters/")));
-    // The row of the chapter keeps to generating and approving its Scripts; asking is in «More».
-    expect(chapterActions().getAllByRole("button").map((button) => button.textContent)).toEqual([t("scripting.actions.generate"), t("scripting.actions.approve"), t("scripting.actions.moreLabel")]);
+    // The row of the chapter: the squad first, the quick Ghostwriter alone, asking the readers (visible), approving; the Director's opinion and a Scripting run are in «More».
+    expect(chapterActions().getAllByRole("button").map((button) => button.textContent)).toEqual([t("scripting.actions.writeWithSquad"), t("scripting.actions.generate"), t("scripting.actions.askReaders"), t("scripting.actions.approve"), t("scripting.actions.moreLabel")]);
     expect(chapterActions().getByRole("link", { name: t("scripting.page.writing") })).toBeInTheDocument();
-    chapterMore(t("scripting.actions.askReaders"));
+    fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.askReaders") }));
     const evaluation = await present(() => document.querySelector<HTMLElement>("[data-script-evaluation] [data-script-reader]")?.closest<HTMLElement>("[data-script-evaluation]") ?? null, 8000);
     expect(within(evaluation).getAllByText(t("scripting.evaluations.criteria.staging")).length).toBeGreaterThan(0);
     expect(mocks.ai.calls.some((call) => call.json?.name === "editorial_script_reading")).toBe(true);
@@ -388,5 +396,49 @@ describe("the hub of Scripting", () => {
     expect(within(result).getByRole("link")).toHaveAttribute("href", `${ROOT}/scripting/${SLUG}`);
     expect(screen.getByText(t("scripting.hub.result", { proposed: 1, failed: 0, skipped: 0 }))).toBeInTheDocument();
     expect(prose()).toEqual(proseAtStart);
+  });
+
+  it("WP6: the hub writes the Scripts of every chapter with the squad (first of its actions), offering the approved chapters, and the quick generation stays beside it", async () => {
+    renderAt(`${ROOT}/scripting`);
+    const squad = await present(() => document.querySelector<HTMLElement>("[data-scripting-hub-squad]"));
+    expect(squad).toHaveTextContent(t("scripting.hub.squad"));
+    expect(squad).toHaveAccessibleDescription(t("scripting.hub.squadHint"));
+    expect(document.querySelector("[data-scripting-generate-consolidated]")).toBeInTheDocument();
+    await act(async () => { fireEvent.click(squad); });
+    const dialog = await screen.findByRole("dialog", { name: "squad round" });
+    const offered = JSON.parse(dialog.dataset.chapters!) as Array<{ number: number; upstreamApproved: boolean; hasContent: boolean }>;
+    expect(offered.map((chapter) => [chapter.number, chapter.upstreamApproved])).toEqual([[1, true], [2, false]]);
+    expect(offered[0].hasContent).toBe(true);
+  });
+
+  it("WP6: the squad is the primary action of the chapter, the Ghostwriter alone is the quick one beside it (with its note), and a start from the squad says so and points to the Autopilot", async () => {
+    await openChapter();
+    const buttons = chapterActions().getAllByRole("button");
+    expect(buttons[0]).toHaveTextContent(t("scripting.actions.writeWithSquad"));
+    expect(buttons[0].className).toMatch(/bg-primary/);
+    expect(buttons[1].className).not.toMatch(/bg-primary/);
+    expect(chapterActions().getByRole("button", { name: t("scripting.actions.generate") })).toHaveAccessibleDescription(t("scripting.actions.generateNote"));
+    fireEvent.click(buttons[0]);
+    const dialog = await screen.findByRole("dialog", { name: "squad round" });
+    expect(JSON.parse(dialog.dataset.chapters!)).toEqual([{ number: 1, title: "Arrival", hasContent: true, upstreamApproved: true }]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "stub start" }));
+    const started = await present(() => document.querySelector<HTMLElement>("[data-scripting-squad-started]"));
+    expect(started).toHaveTextContent(t("squadRound.started"));
+    expect(within(started).getByRole("link", { name: t("squadRound.openAutopilot") })).toHaveAttribute("href", `${ROOT}/autopilot`);
+  });
+
+  it("WP6: the chapter says there is no vote on Scripts nobody voted, and the readers' vote shows under the evaluation once they were asked", async () => {
+    await openChapter();
+    expect(document.querySelector("[data-script-score='none']")).toHaveTextContent(t("scriptScore.noneHand"));
+    fireEvent.click(chapterActions().getByRole("button", { name: t("scripting.actions.askReaders") }));
+    const badge = await present(() => document.querySelector<HTMLElement>("[data-script-evaluation] [data-script-score='vote']"), 8000);
+    expect(badge.getAttribute("aria-label")).toContain(t("scriptScore.label"));
+  });
+
+  it("WP6: a proposal of the Ghostwriter alone says it has no vote", async () => {
+    await openChapter();
+    await generate("all");
+    const proposal = await present(() => document.querySelector<HTMLElement>("[data-script-proposal]"));
+    expect(within(proposal).getAllByText(t("scriptScore.noneAlone")).length).toBeGreaterThan(0);
   });
 });

@@ -27,6 +27,7 @@ import { editorialPreset } from "./presets.js";
 import type { EditorialRole, EditorialRunConfig, EditorialRunState } from "./types.js";
 import { resolveGhostwriter } from "../writing/ghostwriter.js";
 import { writingMaterial, type WritingMaterial } from "../writing/sources.js";
+import type { WritingScriptContext } from "../writing/request.js";
 import { INSTRUCTIONS_FILE, instructionTargetOfRun, instructionsBlock, instructionsFor, requireInstructions } from "./instructions/index.js";
 import { entryUid } from "./consolidation/units.js";
 import { scriptBaseOf, scriptScopeText } from "../script/editorial.js";
@@ -77,6 +78,30 @@ export interface EditorialMaterialTiers {
   hasMemory: boolean;
 }
 
+/** A scene of a chapter that is not written yet, with what it is written from: the Script (through the Scripting's safe brief), the author's working draft, and the Ghostwriter who writes it. */
+export interface EditorialWritingScene {
+  /** The name of its file (its key in a version of the prose). */
+  slot: string;
+  number: number;
+  title: string;
+  uid?: string;
+  script?: WritingScriptContext;
+  draft?: string;
+  /** The Ghostwriter of the scene in the shared order (the run's pick, the scene, the chapter, the Synopsis entry, the book); `null` when the book has none. */
+  ghostwriter: GhostwriterProfile | null;
+}
+
+/**
+ * The source of the prose of a chapter that is not written yet (§5.4 item 1): the scene skeleton of the version is the chapter's Scripts' scenes (their keys, titles
+ * and order), each written from its Script — or, where it has none, from the author's working draft. `from` says which: `script` when every Script that exists is
+ * consolidated, else `draft` when the author has drafts, else `script` (a suggestion). Never the raw Script file: only the Scripting's safe brief.
+ */
+export interface EditorialWritingSource {
+  chapter: { slug: string; number: number; title: string };
+  from: "script" | "draft";
+  scenes: EditorialWritingScene[];
+}
+
 export interface EditorialMaterial {
   snapshot: BookSnapshot;
   outline: ParsedOutline;
@@ -121,6 +146,8 @@ export interface EditorialMaterial {
    */
   team: TeamProfile[];
   readers: Map<string, ReaderPersonaProfile>;
+  /** The scenes of a chapter not written yet and what each is written from (a prose run on a chapter that exists only as Scripts or drafts); absent for a written chapter. */
+  writingSource?: EditorialWritingSource;
   /** The written chapter of the scope, when there is one. */
   chapter?: ChapterInfo;
   entry?: OutlineChapterEntry;
@@ -461,6 +488,7 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     memory: { author: memoryTiers(authorMemory), threshold: memoryTiers(thresholdMemory), reader: memoryTiers(readerMemory) },
     hasMemory,
   };
+  const writingSource = writing && !chapter && prosePreset === "prose" ? await writingSourceOf(store, snapshot, config, writing) : undefined;
   return {
     snapshot,
     outline,
@@ -487,9 +515,30 @@ export async function loadEditorialMaterial(store: BookStore, state: EditorialRu
     ghostwriter,
     team,
     readers: new Map(readers.map((profile) => [profile.slug, profile])),
+    ...(writingSource ? { writingSource } : {}),
     ...(chapter ? { chapter } : {}),
     ...(entry ? { entry } : {}),
   };
+}
+
+/** The scenes a prose run of a chapter not written yet writes, from what the Writing found (Scripts and drafts), each with its Ghostwriter; `undefined` when no scene has anything to be written from. */
+async function writingSourceOf(store: BookStore, snapshot: BookSnapshot, config: EditorialRunConfig, writing: WritingMaterial): Promise<EditorialWritingSource | undefined> {
+  if (!writing.chapter) return undefined;
+  const sourced = writing.scenes.filter((scene) => scene.draft || scene.script?.text.trim());
+  if (!sourced.length) return undefined;
+  const chapter = writing.chapter;
+  const scenes: EditorialWritingScene[] = await Promise.all(sourced.map(async (scene) => ({
+    slot: scene.slot,
+    number: scene.number,
+    title: scene.title,
+    ...(scene.uid ? { uid: scene.uid } : {}),
+    ...(scene.script ? { script: scene.script } : {}),
+    ...(scene.draft ? { draft: scene.draft } : {}),
+    ghostwriter: (await resolveGhostwriter(store, { chapter: chapter.slug, scene: scene.slot, ...(config.participants.ghostwriter ? { request: config.participants.ghostwriter } : {}) }, { available: snapshot.ghostwriterSlugs })).profile,
+  })));
+  const scripted = scenes.filter((scene) => scene.script);
+  const from = scripted.length && scripted.every((scene) => scene.script!.approved) ? "script" : scenes.some((scene) => scene.draft) ? "draft" : "script";
+  return { chapter: { slug: chapter.slug, number: chapter.number, title: chapter.title }, from, scenes };
 }
 
 /** The account's profiles of the team a run recorded when it was created (their texts in `config.profiles`), read back as the account layer. */

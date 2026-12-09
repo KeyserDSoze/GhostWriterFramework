@@ -131,7 +131,7 @@ function readCurrent(value: unknown): AutopilotEditorialCurrent | undefined {
 export function editorialUnitOf(editorial: AutopilotEditorial, runId: string): AutopilotEditorialUnit | null {
   const queued = editorial.queue?.find((unit) => unit.runId === runId);
   if (queued) return queued;
-  const selected = editorial.selection?.runs.find((run) => run.runId === runId);
+  const selected = editorial.selection?.units.find((unit) => unit.runIds?.includes(runId));
   if (selected?.chapter !== undefined) return { runId, kind: "chapter", chapter: selected.chapter };
   const ended = editorial.done.find((entry) => entry.runId === runId);
   if (ended && (ended.chapter !== undefined || ended.scene !== undefined)) return { runId, kind: ended.scene !== undefined ? "scene" : "chapter", ...(ended.chapter !== undefined ? { chapter: ended.chapter } : {}), ...(ended.scene !== undefined ? { scene: ended.scene } : {}), ...(ended.preset ? { preset: ended.preset } : {}), ...(ended.scope ? { label: ended.scope } : {}) };
@@ -308,12 +308,13 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const editorial = ctx.state.editorial;
   const runId = editorial?.runs[0];
   if (editorial && !runId && environmentSelectionPending(editorial.selection)) {
-    // The runs of a phase of the selection are over: close the phase (what the Director applied, consolidated), then plan the next one.
+    // The run of a unit of the pilot is over (or none has begun): finish the unit, or make the next one (its run is created now), or close the stage.
     editorial.cursor += 1;
-    // The Ghostwriter's proposals of the selection are made with the autopilot's own client (its route, its records, its costs, its budget).
-    const advanced = await advanceEnvironmentSelection(ctx.store, editorial.selection!, editorial.done, { now: ctx.now(), ports: { ai: (request) => ctx.ai(request), now: ctx.now, signal: ctx.signal } });
+    // What the pilot asks of the model goes through the autopilot's own client (its route, its records, its costs, its budget).
+    const advanced = await advanceEnvironmentSelection(ctx.store, editorial.selection!, editorial.done, { now: ctx.now, plan: ctx.state.options.pilot ?? null, ports: { ai: (request) => ctx.ai(request), now: ctx.now, signal: ctx.signal } });
     editorial.selection = advanced.selection;
     editorial.runs = advanced.runs;
+    if (advanced.plan) ctx.state.options = { ...ctx.state.options, pilot: advanced.plan };
     return { changes: advanced.changes, summary: advanced.summary };
   }
   if (!editorial || !runId) return { changes: [], summary: italian ? "Nessun giro editoriale da portare avanti." : "No editorial run to carry on." };

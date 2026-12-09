@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import "@/i18n/pilot";
 import { Check, ChevronRight, CheckCircle2, Circle, CircleDot, CircleHelp, Laptop, ListChecks, Loader2, Lock, Pause, Server, XCircle } from "lucide-react";
 import type { AutopilotActivity, AutopilotStateSummary, AutopilotStatus } from "narrarium-engine";
 import { useElapsed, useNow } from "@/autopilot/hooks";
@@ -23,21 +24,21 @@ const STATUS_ICON: Record<AutopilotStatus, typeof Circle> = {
   completed: CheckCircle2,
 };
 
-/** The colour of a round that is finished: the tone of a success, with a ring so that it is not mistaken for a run that goes on (which has the same green and a spinning icon). */
-export const ROUND_FINISHED_BADGE = "border-transparent bg-emerald-500/15 text-emerald-800 ring-1 ring-inset ring-emerald-600/30 dark:text-emerald-300";
+/** The colour of a stage that is finished: the tone of a success, with a ring so that it is not mistaken for a run that goes on (which has the same green and a spinning icon). */
+export const STAGE_END_BADGE = "border-transparent bg-emerald-500/15 text-emerald-800 ring-1 ring-inset ring-emerald-600/30 dark:text-emerald-300";
 
 /**
- * What the autopilot is, in words with an icon: the icon is only decoration, the colour only helps. A pause that is the end of an editorial round (`roundFinished`: the autopilot
- * stopped on purpose, the drafts wait in the Studio) is not «Paused»: it says that the round is finished, with a check, and a reader is told that the autopilot is stopped.
+ * What the autopilot is, in words with an icon: the icon is only decoration, the colour only helps. A pause that is the end of a stage of the pilot (`stageEnd`: the autopilot
+ * stopped on purpose) is not «Paused»: it says that the stage is finished, with a check, and a reader is told that the autopilot is stopped.
  */
-export function StatusPill({ status, roundFinished = false }: { status: AutopilotStatus; roundFinished?: boolean }) {
+export function StatusPill({ status, stageEnd = false }: { status: AutopilotStatus; stageEnd?: boolean }) {
   const { t } = useTranslation();
-  if (roundFinished && status === "paused") {
+  if (stageEnd && status === "paused") {
     return (
-      <span data-band-status data-round-finished className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold", ROUND_FINISHED_BADGE)}>
+      <span data-band-status data-stage-end className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold", STAGE_END_BADGE)}>
         <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-        {t("autopilot.roundDone.status")}
-        <span className="sr-only">, {t("autopilot.roundDone.statusStopped")}</span>
+        {t("pilot.band.stageEnd")}
+        <span className="sr-only">, {t("pilot.band.stageEndStopped")}</span>
       </span>
     );
   }
@@ -241,10 +242,9 @@ export function StatusMessage({ children, compact = false }: { children: ReactNo
   return <p data-band-now data-band-message className={cn("min-w-0 text-sm leading-snug", compact && "line-clamp-2 break-words")}>{children}</p>;
 }
 
-/** What the band says while the autopilot is stopped at the end of an editorial round: the real next step, in one line (it is not the engine's message, which the card says in its way). */
-export function NextStepLine({ compact = false }: { compact?: boolean }) {
-  const { t } = useTranslation();
-  return <p data-band-next className={cn("min-w-0 text-sm font-medium leading-snug", compact && "line-clamp-2 break-words")}>{t("autopilot.roundDone.next")}</p>;
+/** What the band says while the autopilot is stopped: the pilot's headline (where it is and what it waits for), in one line — it is the engine's, not the message of the run, which the card says in its way. */
+export function NextStepLine({ text, compact = false }: { text: string; compact?: boolean }) {
+  return <p data-band-next className={cn("min-w-0 text-sm font-medium leading-snug", compact && "line-clamp-2 break-words")}>{text}</p>;
 }
 
 /** A real progress bar: its name, its numbers in words for a screen reader, and the numbers in figures for the eye. `name` is the accessible name when it has to say more than the label. */

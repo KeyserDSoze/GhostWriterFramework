@@ -294,7 +294,7 @@ test("B69: a whole book — the Synopsis by hand and with a prompt, consolidated
   await expect(page.locator(`[data-scripting-scene='${SCENE}']`)).toContainText("No Script yet.");
   const actions = page.getByRole("toolbar", { name: "Actions of the chapter's Scripts" });
   asked = ai.asked.length;
-  await actions.getByRole("button", { name: "Generate scene scripts", exact: true }).click();
+  await actions.getByRole("button", { name: "Quick: Ghostwriter alone", exact: true }).click();
   const generate = page.getByRole("dialog", { name: "Generate scene scripts" });
   await generate.getByRole("radio", { name: /^Every scene/ }).check();
   await generate.getByLabel("What you ask (optional)").fill(SCRIPT_PROMPT);

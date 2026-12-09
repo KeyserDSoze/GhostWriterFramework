@@ -1,6 +1,6 @@
 # Environments: Design, Scripting, Writing
 
-The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the selective autopilot.
+The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the pilot.
 
 A book is worked on in three environments, one after the other but never locked to that order: **Design** (the description of the book and the Synopsis), **Scripting** (the Script of every scene: see [Script format](script-dsl.md)) and **Writing** (the prose: see [Writing](writing.md)). Each has its own units, its own states and its own record of what the author approved. The code is the engine's `editorial/consolidation/` and `editorial/instructions/`, `script/states.ts`, `writing/consolidation.ts` and `autopilot/environment-runs.ts`; the web app, the Copilot, the autopilot and the personal server's MCP call the same functions.
 
@@ -65,17 +65,16 @@ What every agent and tool must keep doing on a unit, every time, until the autho
 
 On a card of the Synopsis, **Regenerate with a prompt…** asks the Brainstormer once, with the author's prompt, for a new version of that entry (or of the description of the book): one call through the router's `brainstormer` task, with the description, the entries around it, the others as titles, the Constitution, the locked decisions and the instructions. The result is a **draft of the Synopsis** beside the active entry (`editorial/candidates/synopsis/`), compared in the Studio (**Compare it in the Studio**); nothing changes until the author uses it, and the draft of a consolidated entry is used only after the entry is reopened. **Also keep this as an instruction for this chapter** (or **for the whole Synopsis**) saves the prompt as a persistent instruction too. Through MCP: `synopsis_request`, then `synopsis_drafts` and `synopsis_choose`.
 
-## The selective autopilot
+## The pilot
 
-The tab **Chosen units** of the autopilot's Configuration (**Work on chosen units**) makes the autopilot work **only** on the chapters and in the phases the author chooses; every other unit stays byte for byte as it is. A selection of the Synopsis opens it with the chapters chosen (**Autopilot on the selection**: `/app/books/:bookId/autopilot/settings?units=3,4&phases=design#autopilot-selective`).
+The autopilot's **plan** (`options.pilot`, tab **Pilot plan** of its Configuration; a selection of the Synopsis opens it with `…/autopilot/settings?units=3,4&phases=design#autopilot-pilot`) has six **stages** — Design, Scripts and Writing, each to **create** and to **validate** — and works only on the chapters it names; every other unit stays byte for byte as it is.
 
-- **Phases** (`ENVIRONMENT_PHASES`): **Design (the entries of the Synopsis)**, **Scripting (the Scripts of the scenes)**, **Writing (the prose, as proposals)**, or **Whole cycle**. Each phase is planned when the one before it is over, from the book as it is then.
-- **Units.** Chapters by number, and **The description of the book (Design)**.
-- **What exists** follows the author's policies for the Synopsis, the Scripts and the prose (kept, an alternative chosen by the author or the Director, replaced). A consolidated unit is skipped unless **Also work on consolidated units** is ticked, and then what is made for it stays a proposal.
-- **When the design of a chapter is not consolidated** (`gating`): **Wait** (`require-upstream`, the default: its Scripts and prose are not worked on), **Work in a sandbox on the proposals that wait** (`allow-assumed`: the result is stale if the author rejects them) or **Work on the active version anyway** (`skip`).
-- **Final decision**: **Mine** (the proposals wait for the author, who consolidates) or **The Director's** (it applies what is valid and consolidates it at the end of each phase, `run:<id>`, so that the next phase builds on it).
-- **Your prompt** is the objective of every run of the selection, once: it never becomes a persistent instruction. **Who works**, the readers who judge, the quality target, the rounds, **Calls per run (budget)** and **Differently for a phase** reach every run, a phase's own winning.
-- **Prepare the plan** shows each unit with what will happen (made, completed, an alternative, rewritten as a proposal, reviewed, judged; or held, with the reason), and the Ghostwriter's proposals of the Writing (one call per scene). The runs are the editorial engine's, driven by the autopilot as a campaign.
+- **Squads.** Each stage has a squad (default: the book's, see [Team](team.md#squads)); a squad edited while the pilot runs reaches the next unit. Writing create runs the Ghostwriter alone unless the engine says the whole room can write (`PILOT_CAPABILITIES.writingCreateRoom`); the explainer says which.
+- **Presets**: *Step by step* (asks before each stage), *The Director designs* (stops after the Synopsis, the author validates the rest), *Design on its own*, *Design and Scripts on their own*, *The whole book on its own*. A preset never gives the consent.
+- **Create, then validate.** Create makes the units that have no version, one after the other (the Synopsis entry, the Scripts of a chapter, a chapter's prose), each filled as working text; a unit with content is kept unless the plan says otherwise (`existing`). Validate (`validate`: `end`, all the chapters and then the approval, or `each`) reviews with the validate squad and consolidates what passed (`how: pilot:<stage>`); a unit below target is not consolidated unless the squad says the Director accepts the best.
+- **Who decides.** The Director (after the plan's consent: «the Director approves in my name») or the author. **When the design is not consolidated** (`gating`): wait (`require-upstream`, the default), work on the assumed proposals (`allow-assumed`) or on the active version (`skip`).
+- **Stops.** At the end of a stage the autopilot stops (`stopAfter` picks any stage) and says what is next; the plan can be edited before resuming (a done stage is locked), and a budget stop (`budget`) is resumed after a raise.
+- **Your prompt** is the objective of every run, once: it never becomes a persistent instruction.
 
 ## The Copilot and MCP
 
@@ -89,4 +88,4 @@ The MCP tools of a book on the personal server are listed in the [server README]
 
 **I changed a consolidated entry by hand. Is it still consolidated?** It stays consolidated with the flag **Changed since it was consolidated**: consolidate it again, or go back to the baseline. For the autopilot's gate it counts for nothing until it is reconsolidated.
 
-**Must I consolidate the Synopsis before writing?** No: the environments follow one another but nothing locks the order. The selective autopilot waits for a consolidated design only when its gating says so, and the Scripting tells when the entry a Script follows is not consolidated.
+**Must I consolidate the Synopsis before writing?** No: the environments follow one another but nothing locks the order. The pilot waits for a consolidated design only when its gating says so, and the Scripting tells when the entry a Script follows is not consolidated.

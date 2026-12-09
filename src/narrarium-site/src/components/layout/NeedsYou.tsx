@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BellRing } from "lucide-react";
 import { useActiveBooks } from "@/autopilot/useActiveBooks";
+import { usePilot } from "@/autopilot/usePilot";
 import { designEntryState, waitingSynopsisDrafts } from "@/environment/designReadiness";
 import { needsYou, type NeedItem } from "@/environment/needsYou";
 import { useBookUnits } from "@/environment/useBookUnits";
@@ -13,6 +14,7 @@ import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { useSettingsStore } from "@/store/settingsStore";
 
 function label(t: ReturnType<typeof useTranslation>["t"], item: NeedItem): string {
+  if (item.kind === "pilot") return item.label;
   if (item.kind === "autopilot") return t("nav.needs.autopilot", { state: t(`autopilot.hub.state.${item.state}`) });
   return t(item.kind === "drafts" ? "nav.needs.drafts" : "nav.needs.approve", { count: item.count });
 }
@@ -22,7 +24,8 @@ function label(t: ReturnType<typeof useTranslation>["t"], item: NeedItem): strin
  * (`needsYou`), again after every move to another page and whenever another part of the app changes the book's files.
  */
 export function NeedsYou({ bookId, onNavigate }: { bookId: string; onNavigate?: (() => void) | undefined }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const pilot = usePilot(bookId);
   const location = useLocation();
   const book = useSettingsStore((state) => state.settings.books.find((entry) => entry.id === bookId));
   const { branch, ready } = useWorkingBranch(bookId);
@@ -35,7 +38,7 @@ export function NeedsYou({ bookId, onNavigate }: { bookId: string; onNavigate?: 
     const states = new Map(units.entries.map((entry) => [entry.number, designEntryState(entry, units.ledgers.design, waiting.get(entry.number))]));
     return outlineCounts(units.entries.map((entry) => entry.number), states, new Set());
   }, [units.loaded, units.entries, units.ledgers.design, units.synopsisCandidates]);
-  const items = needsYou({ bookId, counts, autopilot: active });
+  const items = needsYou({ bookId, counts, autopilot: active, pilot, language: i18n.resolvedLanguage ?? i18n.language });
   if (items.length === 0) return null;
   return (
     <section aria-labelledby="needs-you-title" data-needs-you="" className="rounded-lg border border-layer bg-amber-500/10 p-1.5">

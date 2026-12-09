@@ -74,6 +74,11 @@ const mcpBookToolsEn = {
     synopsis_drafts: "The drafts of the Synopsis waiting for a choice, each beside its entry, with its state and the locks it would contradict.",
     synopsis_request: "Makes one entry of the Synopsis (or the description) again from a prompt: one Brainstormer call, a proposal beside the entry.",
     synopsis_choose: "Relays the author's choice on a draft of the Synopsis: keep the current entry (no AI) or use it, with the app's checks.",
+    list_squads: "The book's squads, built-in and the author's, that the pilot fields in each stage, with each family's default.",
+    describe_squad: "Says in words a squad's round in a stage (who makes, votes, decides, what it must reach), with an estimate.",
+    pilot_status: "Where the pilot stands: its plan, the progress of the six stages and what is next, as the Autopilot page shows.",
+    pilot_plan: "Plans the pilot from a preset: a preview by default; with start it saves the plan and starts the autopilot on it.",
+    pilot_edit: "Edits the plan of a stopped or running pilot: stages, a squad per stage, where it stops, when to validate, budget.",
   },
 };
 

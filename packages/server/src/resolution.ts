@@ -28,9 +28,9 @@ export class ResolutionJob {
     const adoptMode = request.adoptMode ?? "review";
     const candidateIds = request.candidateIds ? [...new Set(request.candidateIds)] : undefined;
     this.controller = controller;
-    this.status = { state: "running", host: "server", jobId, by: request.by, adoptMode, ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { requested: candidateIds.length } : {}), startedAt, active: 0, queued: 0, completed: 0 };
+    this.status = { state: "running", host: "server", jobId, level: request.level ?? "design", by: request.by, adoptMode, ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { requested: candidateIds.length } : {}), startedAt, active: 0, queued: 0, completed: 0 };
     void session
-      .resolveProposals({ by: request.by, adoptMode, jobId, ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}), signal: controller.signal, onDraft: (event) => {
+      .resolveProposals({ level: request.level ?? "design", by: request.by, adoptMode, jobId, ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}), signal: controller.signal, onDraft: (event) => {
         if (this.controller === controller) this.status = this.statusFrom(event);
       } })
       .then((result) => {

@@ -5,6 +5,11 @@ import {
   EDITORIAL_FEEDBACK_QUOTE_MAX_CHARS,
   EDITORIAL_FINAL_STATUSES,
   EDITORIAL_PRESETS,
+  PILOT_STAGES,
+  SQUAD_FAMILY_PRESETS,
+  lineupToEditorialRequest,
+  resolveSquadLineup,
+  splitStage,
   editorialPreset,
   editorialRoundCriteria,
   editorialPresetWorkflow,
@@ -14,12 +19,14 @@ import {
   prepareEditorialRun,
   readEditorialRunFromStore,
   type EditorialPresetId,
+  type PilotStageId,
   type EditorialRunRequest,
   type EditorialRunState,
   type EditorialScope,
 } from "narrarium-engine";
 import { loadScriptingChapter } from "narrarium-engine/script";
 import { boolean, choice, free, integer, list, shape, string } from "./mcp-schema.js";
+import { squadRosterOf, squadsOf } from "./mcp-squads.js";
 import { asInteger, asString, json, shorten, ToolError, type McpTool, type ToolContext } from "./mcp-kit.js";
 
 /**
@@ -194,6 +201,8 @@ const editorialStart: McpTool = {
     noCallLimit: boolean("No limit on the model calls of the run; it stops only by its rounds, the Director and the other limits. Not with `maxCalls`."),
     targetScore: { type: "number", description: "The vote the Director's approval must reach, 1-10 (default 8).", minimum: 1, maximum: 10 },
     targetCriteria: free("Targets of the criteria of the level's rubric, 1-10, by criterion (`{\"voice\": 7, \"show_dont_tell\": 6}`): the readers' average of a round's version must reach each — a criterion no reader scores, the Director's score — or the Director's approval does not count. editorial_run shows the rubric of each round against them."),
+    squad: string("A squad (list_squads lists them) whose lineup for `stage` fills the run: its rounds, who takes part, the readers' gate, the Director's score and the limits. What you also send (`rounds`, `provocateurs`, `maxCalls`…) overrides it. Needs `stage`.", { maxLength: 120 }),
+    stage: choice("With `squad`: the pilot stage the lineup is taken from (design-create, design-validate, scripting-create, scripting-validate, writing-create, writing-validate); its family must match the preset.", PILOT_STAGES),
     idempotencyKey: string("A key of the client for this request, the same when it sends the request again (after an answer that was lost): the same key finds the run it created instead of creating and paying for a second one.", { minLength: 8, maxLength: 200 }),
   }, ["preset"]),
   async run(context, args) {
@@ -221,7 +230,7 @@ const editorialStart: McpTool = {
         ...(item.protect === true ? { protect: true } : {}),
       }))
       : undefined;
-    const request: EditorialRunRequest = {
+    let request: EditorialRunRequest = {
       preset,
       scope,
       ...(asString(args.objective) ? { objective: asString(args.objective) } : {}),
@@ -247,6 +256,30 @@ const editorialStart: McpTool = {
         ...(args.targetCriteria && typeof args.targetCriteria === "object" && !Array.isArray(args.targetCriteria) ? { criteria: Object.fromEntries(Object.entries(args.targetCriteria as Record<string, unknown>).map(([criterion, value]) => [criterion, typeof value === "number" ? value : Number.NaN])) } : {}),
       } } : {}),
     };
+    const squadId = asString(args.squad)?.trim();
+    const stage = asString(args.stage) as PilotStageId | undefined;
+    if (squadId || stage) {
+      if (!squadId || !stage) throw new ToolError("invalid_input", "`squad` and `stage` go together: the squad's lineup is the one of that stage.");
+      const { family, kind } = splitStage(stage);
+      if (!SQUAD_FAMILY_PRESETS[family][kind].includes(preset)) throw new ToolError("invalid_input", `The preset ${preset} is not a ${family} ${kind} run: use ${SQUAD_FAMILY_PRESETS[family][kind].join(" or ")}.`);
+      const roster = await squadRosterOf(context);
+      const squad = (await squadsOf(context, roster.language)).squads.find((entry) => entry.id === squadId);
+      if (!squad) throw new ToolError("not_found", `There is no squad "${squadId.slice(0, 60)}": list_squads lists them.`);
+      if (squad.family !== family) throw new ToolError("invalid_input", `The squad ${squad.id} is for ${squad.family}, not for ${stage}.`);
+      const base = lineupToEditorialRequest(resolveSquadLineup(squad, stage, roster), { preset, scope, language: roster.language, ...(request.mode ? { mode: request.mode } : {}), ...(request.objective ? { objective: request.objective } : {}) });
+      const given = request;
+      const sent = (record: object | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter((entry) => entry[1] !== undefined));
+      request = {
+        ...base,
+        ...given,
+        scope,
+        rounds: { ...base.rounds, ...sent(given.rounds) },
+        participants: { ...base.participants, ...sent(given.participants) },
+        targets: { ...base.targets, ...sent(given.targets) },
+        limits: { ...base.limits, ...sent(given.limits) },
+        apply: given.apply ?? base.apply,
+      };
+    }
     // A request sent again with the same idempotency key finds the run it created (D13, F-C4): nothing is created, started or paid again.
     const idempotencyKey = asString(args.idempotencyKey);
     const runId = idempotencyKey ? await editorialRunIdOf(idempotencyKey) : undefined;

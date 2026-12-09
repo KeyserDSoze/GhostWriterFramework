@@ -1,6 +1,7 @@
 import http, { Agent, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomBytes, randomUUID } from "node:crypto";
+import type { PilotEdit } from "narrarium-engine";
 import {
   AI_CALL_BUDGETS,
   AUTOPILOT_PUBLISH_MODES,
@@ -398,6 +399,9 @@ function wholeNumber(query: URLSearchParams, name: string, fallback: number | un
 
 /** The keys of a start (`POST …/autopilot/start`): what the engine's `StartOptions` takes from a request (`afterRestart` is the server's own, never a request's). */
 const START_KEYS = ["brief", "options", "limits", "force", "editorial", "acknowledgePlanningGate", "continueQualityReview"];
+
+/** The keys of an edit of the pilot's plan (`PATCH …/autopilot/pilot`, the engine's `PilotEdit`). */
+const PILOT_EDIT_KEYS = ["stages", "stopAfter", "validate", "confirmEach", "chapters", "budget", "directorMayApprove"];
 
 /** A start carries the keys of a start and nothing else: a key it would not read is refused, never dropped in silence (the run would be another one than the one asked). */
 function assertStartKeys(body: Record<string, unknown>): void {
@@ -1446,8 +1450,9 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           books.assertNotInMaintenance();
           const runtime = books.get(params[0]);
           const body = asObject(await readBody(request, SMALL_BODY));
-          const unknown = Object.keys(body).filter((key) => key !== "by" && key !== "adoptMode" && key !== "rest" && key !== "candidateIds");
-          if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).join(", ")} cannot be sent here. The body is { "by": "director" | "director-brainstormer", "adoptMode"?: "review" | "preapproved", "rest"?: true, "candidateIds"?: ["cand-…"] }.`);
+          const unknown = Object.keys(body).filter((key) => key !== "level" && key !== "by" && key !== "adoptMode" && key !== "rest" && key !== "candidateIds");
+          if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).join(", ")} cannot be sent here. The body is { "level"?: "design" | "scripting" | "writing", "by": "director" | "director-brainstormer", "adoptMode"?: "review" | "preapproved", "rest"?: true, "candidateIds"?: ["cand-…"] }.`);
+          if (body.level !== undefined && body.level !== "design" && body.level !== "scripting" && body.level !== "writing") throw new HttpError(400, "invalid_request", "`level` must be \"design\", \"scripting\" or \"writing\".");
           if (body.by !== "director" && body.by !== "director-brainstormer") throw new HttpError(400, "invalid_request", "`by` must be \"director\" or \"director-brainstormer\".");
           if (body.adoptMode !== undefined && body.adoptMode !== "review" && body.adoptMode !== "preapproved") throw new HttpError(400, "invalid_request", "`adoptMode` must be \"review\" or \"preapproved\".");
           if (body.rest !== undefined && typeof body.rest !== "boolean") throw new HttpError(400, "invalid_request", "`rest` must be true or false.");
@@ -1455,11 +1460,33 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           if (candidateIds && body.rest) throw new HttpError(400, "invalid_request", "`candidateIds` and `rest` cannot be sent together: «the next ones the same way» is a policy of the whole book.");
           if (runtime.session.running) throw new HttpError(409, "busy", "The autopilot of this book is running: pause it first, then resolve the proposals.");
           try {
-            return runtime.resolution.start(runtime.session, { by: body.by, adoptMode: body.adoptMode === "preapproved" ? "preapproved" : "review", ...(body.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}) });
+            return runtime.resolution.start(runtime.session, { level: body.level ?? "design", by: body.by, adoptMode: body.adoptMode === "preapproved" ? "preapproved" : "review", ...(body.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}) });
           } catch (error) {
             if ((error as { code?: string }).code === "busy") throw new HttpError(409, "busy", (error as Error).message);
             throw error;
           }
+        },
+      },
+      {
+        // The plan of the pilot, edited while it is stopped or running (`PilotEdit`): saved at once, a stage not started takes any change, the running one from its next unit.
+        method: "PATCH", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/pilot$/, scope: "run", handler: async ({ request, params }) => {
+          books.assertNotInMaintenance();
+          const runtime = books.get(params[0]);
+          const edit = asObject(await readBody(request, SMALL_BODY));
+          const unknown = Object.keys(edit).filter((key) => !PILOT_EDIT_KEYS.includes(key));
+          if (unknown.length) throw new HttpError(400, "invalid_request", `${unknown.slice(0, 3).map(named).join(", ")} cannot be sent here. A pilot edit is { ${PILOT_EDIT_KEYS.map((key) => `"${key}"?`).join(", ")} }.`);
+          let result: Awaited<ReturnType<typeof runtime.session.updatePilot>>;
+          try {
+            result = await runtime.session.updatePilot(edit as PilotEdit);
+          } catch (error) {
+            if (error instanceof Error && /no pilot plan/i.test(error.message)) throw new HttpError(409, "no_pilot", error.message);
+            throw error;
+          }
+          if (result.problems.length) {
+            const locked = result.problems.some((problem) => problem.code === "stage-done" || problem.code === "stage-running");
+            throw new HttpError(locked ? 409 : 400, locked ? "stage_locked" : "invalid_request", result.problems.map((problem) => problem.message).join(" "), {}, { problems: result.problems });
+          }
+          return { plan: result.plan, problems: [], effect: result.effect, snapshot: await runtime.session.snapshot() };
         },
       },
       {
@@ -1727,7 +1754,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           }
         }
         if (request.method === "OPTIONS") {
-          response.setHeader("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS");
+          response.setHeader("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
           response.setHeader("access-control-allow-headers", "authorization, content-type, accept, if-match, last-event-id");
           response.setHeader("access-control-max-age", "600");
           if (request.headers["access-control-request-private-network"] === "true") response.setHeader("access-control-allow-private-network", "true");

@@ -8,6 +8,7 @@ import { askTeamVoice } from "../team/voice.js";
 import { teamParticipantProfile } from "../team/run.js";
 import { teamProfileUnavailability } from "../team/profiles.js";
 import { callWithRepair } from "./repair.js";
+import { payloadHooks } from "./hooks.js";
 import { conciseAsk, contextOfLadder, isAdvisoryRole, outputCapOf, type LadderRole } from "./ladder.js";
 import type { PromptTier } from "../ai/tiers.js";
 import { currentRequest, untrustedData } from "../prompt/trust.js";
@@ -34,7 +35,7 @@ import {
 import { candidatePayloadPath, serializeCandidateFile } from "./run-store.js";
 import { AI_CAPABILITIES, AUDITORS_CAPABILITY, BRAINSTORMER_CAPABILITY, GHOSTWRITER_CAPABILITY, SCRIPT_CAPABILITY } from "../ai/types.js";
 import { EDITORIAL_SCRIPT_READING_TOOL, readScriptReadingReply, scriptCheckFindings, SCRIPT_DISCUSSION_RULES, SCRIPT_MATERIALIZER_RULES, SCRIPT_READER_RULES } from "../script/editorial.js";
-import { criteriaShortfallText, editorialCriteriaShortfall, editorialRubricOf, readingCriteriaLine, readRubricReadingReply, rubricDirectorText, rubricReaderRules, rubricReadingTool } from "./rubrics.js";
+import { criteriaShortfallText, editorialCriteriaShortfall, editorialReadersShortfall, editorialRubricOf, readingCriteriaLine, readRubricReadingReply, rubricDirectorText, rubricReaderRules, rubricReadingTool } from "./rubrics.js";
 import type { EditorialStepOutcome } from "./state.js";
 import { roundOf } from "./state.js";
 import { emptyUsage, editorialCallsLimit, sumUsage, type EditorialCandidate, type EditorialIdea, type EditorialResearchRequest, type EditorialRunState, type EditorialStep, type EditorialUsage } from "./types.js";
@@ -146,6 +147,7 @@ function decisionsText(state: EditorialRunState, round: number): string {
   const rejected = decision.decisions.filter((entry) => entry.verdict === "reject").map((entry) => `- [${entry.id}] REJECTED: ${ideas.get(entry.id)?.title ?? entry.id} (why: ${entry.reason})`);
   // The targets of the criteria the version did not reach (§3.1): improved where the work needs it, never by rewriting what works only to raise a number.
   const shortfall = editorialCriteriaShortfall(state, previous!.round);
+  const readersShort = editorialReadersShortfall(state, previous!.round);
   return [
     `THE DIRECTOR'S DECISION OF ROUND ${previous!.round} (integrate exactly this; never what was rejected): ${decision.summary}`,
     decision.instructions.length ? `What the new version must do:\n${decision.instructions.map((line, index) => `${index + 1}. ${line}`).join("\n")}` : "",
@@ -153,6 +155,7 @@ function decisionsText(state: EditorialRunState, round: number): string {
     accepted.length ? `Accepted or adapted ideas:\n${accepted.join("\n")}` : "",
     rejected.length ? `Rejected ideas (do not use them):\n${rejected.join("\n")}` : "",
     shortfall.length ? `THE CRITERIA BELOW THEIR TARGET AFTER ROUND ${previous!.round} (improve them where the work needs it; never rewrite what works only to raise a number): ${criteriaShortfallText(shortfall)}.` : "",
+    readersShort ? `THE READERS' GATE AFTER ROUND ${previous!.round} (improve what the readers found weak; never rewrite what works only to raise a number): ${readersShort}.` : "",
   ].filter(Boolean).join("\n\n");
 }
 
@@ -453,6 +456,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
   const preset = editorialPreset(config.preset);
   const attempts = config.limits.maxRetries + 1;
   const cacheKey = `${config.runId}/${step.role}`;
+  const hooks = payloadHooks(preset.payload);
   // A voice of the team sees the network as its profile may know the secrets (the Plot weaver as the author, the others up to the scope).
   const voiceAccess = step.role === "provocateur" || step.role === "guardian" ? teamParticipantProfile(material.team, step.role, step.participant)?.secrets : undefined;
   const extra = await providerText(ports, state, material, step.role, voiceAccess);
@@ -476,6 +480,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
         : "You are the co-author who makes the version of this round: a concrete version, never advice. Design, never prose: dialogues as intentions (who speaks, what each wants, what passes), never written out.",
       "Start from the version you are given and improve it without assuming it must be replaced. Integrate exactly what the Director decided; never what was rejected; never contradict a locked decision or the author's Constitution.",
       "When the previous version should stand as it is, say so (unchanged, with the reason): an exact round may confirm a version.",
+      hooks.materializerRules?.(config, step.round) ?? "",
       config.mode === "complete" ? "Complete only what is missing: keep every part that exists exactly as it is (the same titles, texts and fields) and add what lacks; never rewrite what the author has." : "",
       languageRule(material),
     ].filter(Boolean).join("\n\n");
@@ -496,13 +501,21 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
       : `There is no version yet: make the first one from the material and the objective. Where the author said nothing, make proposals and list them as assumptions, never as the author's will.`;
     const prompt = tiered({ kind: `materializer:${step.phase}`, role: "materializer", cap: prose || script ? "materializer-prose" : "materializer", system, stable: (tier) => [...stableMaterial(material, extra, { secrets: true, tier }), current], changing, asked });
     let reply: ReturnType<typeof readMaterializerReply> | undefined;
-    const result = await call(ports, { capability: step.role === "brainstormer" ? BRAINSTORMER_CAPABILITY : script ? SCRIPT_CAPABILITY : GHOSTWRITER_CAPABILITY, label: `editorial:${config.preset}:${step.phase}`, ...prompt, cacheKey, json: materializerTool(preset.payload) }, attempts, (response) => {
+    // A level that makes the version in several calls (the prose, scene by scene) says so through its hook; `null` or no hook: the one call, as ever.
+    const segmented = await hooks.materializeSegments?.({ state, step, material, working, system, changing, stable: (tier) => [...stableMaterial(material, extra, { secrets: true, tier }), current], final: isFinal, attempts, cacheKey, call: (request, read) => call(ports, request, attempts, read) });
+    if (segmented?.status === "failed") return { outcome: { status: "failed", reason: segmented.reason, attempts: segmented.attempts, ...(segmented.usage ? { usage: segmented.usage } : {}) }, files: [] };
+    const result = segmented ? { attempts: segmented.attempts, usage: segmented.usage, ...(segmented.ladder ? { ladder: segmented.ladder } : {}), error: undefined as string | undefined } : await call(ports, { capability: step.role === "brainstormer" ? BRAINSTORMER_CAPABILITY : script ? SCRIPT_CAPABILITY : GHOSTWRITER_CAPABILITY, label: `editorial:${config.preset}:${step.phase}`, ...prompt, cacheKey, json: materializerTool(preset.payload) }, attempts, (response) => {
       reply = readMaterializerReply(response.json, preset.payload, working.payload);
       if (prose && reply.payload) {
         const lost = lostProtectedPassages(material.protectedQuotes, working.payload ? renderPayload(working.payload, { forReaders: true }) : "", renderPayload(reply.payload, { forReaders: true }));
         if (lost.length) throw new AiReplyRejectedError(`the version loses passages the author protects; keep each exactly: ${lost.map((quote) => `«${quote.slice(0, 200)}»`).join("; ")}.`);
       }
     });
+    if (segmented) {
+      reply = segmented.reply;
+      const lost = prose && reply.payload ? lostProtectedPassages(material.protectedQuotes, working.payload ? renderPayload(working.payload, { forReaders: true }) : "", renderPayload(reply.payload, { forReaders: true })) : [];
+      if (lost.length) return { outcome: { status: "failed", reason: `the version loses passages the author protects; keep each exactly: ${lost.map((quote) => `«${quote.slice(0, 200)}»`).join("; ")}.`, attempts: segmented.attempts, usage: segmented.usage, ...contextOf(result) }, files: [] };
+    }
     if (result.error || !reply?.payload) return { outcome: { status: "failed", reason: result.error ?? "no version", attempts: result.attempts, usage: result.usage, ...contextOf(result) }, files: [] };
     const id = `cand-r${step.round}${isFinal ? "f" : ""}`;
     const body = serializeCandidateFile({ id, run: config.runId, round: step.round, origin: isFinal ? "final" : "round", ...(reply.unchanged ? { unchanged: true } : {}), rationale: reply.rationale, changes: reply.changes, integrated: reply.integrated, payload: reply.payload });
@@ -574,9 +587,11 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     const system = [readerPersonaSystemPrompt(profile, material.language, "normal"), scriptReading ? SCRIPT_READER_RULES : rubric ? rubricReaderRules(rubric) : "You are a simulated reader, reading on your own: you have not seen what anyone else thinks. Say what you felt, where you were lost, whether you want to go on."].join("\n\n");
     const prompt = tiered({ kind: `reader:${step.phase}`, role: "reader", system, stable: (tier) => [material.tiers.readerStory[tier] ? `WHAT YOU HAVE READ BEFORE:\n${material.tiers.readerStory[tier]}` : ""], changing: [`${scriptReading ? "THE SCRIPT YOU READ NOW" : "WHAT YOU READ NOW"}:\n${forReaders}`], asked: scriptReading ? "Give your reading of the Script, with every criterion." : rubric ? "Give your reading, with every criterion of the rubric." : "Give your reading." });
     let judgement: EditorialStepOutcome["judgement"];
-    const result = await call(ports, { capability: AI_CAPABILITIES.reader, label: `editorial:reader:${profile.slug}`, ...prompt, cacheKey: `${config.runId}/reader`, json: scriptReading ? EDITORIAL_SCRIPT_READING_TOOL : rubric ? rubricReadingTool(rubric) : EDITORIAL_READING_TOOL }, attempts, (response) => {
+    const readerTool = scriptReading ? EDITORIAL_SCRIPT_READING_TOOL : rubric ? rubricReadingTool(rubric) : EDITORIAL_READING_TOOL;
+    const result = await call(ports, { capability: AI_CAPABILITIES.reader, label: `editorial:reader:${profile.slug}`, ...prompt, cacheKey: `${config.runId}/reader`, json: hooks.readerTool ? hooks.readerTool(readerTool) : readerTool }, attempts, (response) => {
       const reader = { slug: profile.slug, name: profile.name };
       judgement = scriptReading ? readScriptReadingReply(response.json, reader) : rubric ? readRubricReadingReply(response.json, reader, rubric) : readReadingReply(response.json, reader);
+      if (hooks.readReader) judgement = hooks.readReader(response.json, reader, judgement);
     });
     if (result.error) return { outcome: { status: "failed", reason: result.error, attempts: result.attempts, usage: result.usage, ...contextOf(result) }, files: [] };
     return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, judgement, ...contextOf(result) }, files: [] };
@@ -638,6 +653,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     roundLine(state, step),
     `THE TARGET: approve only a version that reaches ${config.targets.score}/10 with nothing blocking.`,
     rubricDirectorText(state, step.round, { final }),
+    hooks.directorBlock?.(state, step.round),
     scored ? `THE VERSIONS OF THE RUN: base (the version the run started from), ${scored}.` : "THE VERSIONS OF THE RUN: base.",
     `THE VERSION UNDER REVIEW (${reviewed.id}):\n${version}`,
     contributions.length ? `THE CONTRIBUTIONS OF THE ROUND (decide each relevant one by id):\n${contributionsBlock(contributions)}` : "THE CONTRIBUTIONS OF THE ROUND: none.",

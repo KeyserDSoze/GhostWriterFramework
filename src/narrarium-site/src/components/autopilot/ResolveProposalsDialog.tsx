@@ -5,7 +5,7 @@ import { BookOpen, Check, Clapperboard, Equal, GitMerge, Hand, Loader2, Play } f
 import type { SynopsisResolveBy } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { RESOLVE_KEY, resolvedRow, studioHref, useProposalsResolution, type ResolvedRow } from "@/autopilot/proposalsResolution";
+import { RESOLVE_BY, RESOLVE_KEY, resolvedRow, studioHref, useProposalsResolution, type ResolvedRow } from "@/autopilot/proposalsResolution";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
 import { DirectorHostChoice } from "@/components/autopilot/DirectorHostChoice";
@@ -31,7 +31,7 @@ const TARGET = "[@media(pointer:coarse)]:h-11";
  * (`useProposalsResolution`), not in the dialog: closing it never stops the work, and opening it again shows where the job is now (for the personal server it asks the server when
  * it opens). The result stays until it is closed.
  */
-export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId: string; by: SynopsisResolveBy; onClose: () => void }) {
+export function ResolveProposalsDialog({ bookId, by: asked, level = "design", onClose }: { bookId: string; by: SynopsisResolveBy; /** What is decided: the drafts of the Synopsis (the default), the Scripts' proposals or the prose. Only the design has the second way: the Director and the Brainstormer. */ level?: "design" | "scripting" | "writing"; onClose: () => void }) {
   const { t } = useTranslation();
   const id = useId();
   const job = useProposalsResolution((store) => store.jobs[bookId]);
@@ -41,7 +41,8 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
   const [rest, setRest] = useState(false);
   const [preapproved, setPreapproved] = useState(false);
   const starting = where.starting;
-  const by = job?.by ?? asked;
+  const [chosen, setChosen] = useState<SynopsisResolveBy>(asked);
+  const by = job?.by ?? chosen;
   const key = RESOLVE_KEY[by];
   const running = job?.state === "running";
   const canResume = control.status === "paused" && !control.running;
@@ -54,7 +55,7 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
   }, [bookId]);
 
   async function start() {
-    await where.start({ by, adoptMode: preapproved ? "preapproved" : "review", ...(rest ? { rest: true } : {}) });
+    await where.start({ ...(level !== "design" ? { level } : {}), by, adoptMode: preapproved ? "preapproved" : "review", ...(rest ? { rest: true } : {}) });
   }
 
   async function resume() {
@@ -67,13 +68,24 @@ export function ResolveProposalsDialog({ bookId, by: asked, onClose }: { bookId:
       <DialogContent hideCloseButton className="max-h-[90dvh] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Clapperboard className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />{t("autopilot.resolve.live.title")}</DialogTitle>
-          <DialogDescription>{!job || job.state === "idle" ? t(`autopilot.resolve.dialog.does.${key}`) : running ? t("autopilot.resolve.dialog.following") : t("autopilot.resolve.dialog.ended")}</DialogDescription>
+          <DialogDescription>{!job || job.state === "idle" ? t(level === "design" ? `autopilot.resolve.dialog.does.${key}` : `autopilot.resolve.dialog.level.${level}.does`) : running ? t("autopilot.resolve.dialog.following") : t("autopilot.resolve.dialog.ended")}</DialogDescription>
         </DialogHeader>
 
         {!job || job.state === "idle" ? (
           <div className="space-y-4">
-            <p className="text-sm">{t("autopilot.resolve.dialog.never")}</p>
-            <p className="text-sm" data-resolve-newest>{t("autopilot.resolve.dialog.newest")}</p>
+            {level === "design" && (
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium">{t("autopilot.resolve.dialog.by")}</legend>
+                {RESOLVE_BY.map((option) => (
+                  <label key={option} className={cn("flex min-h-6 cursor-pointer items-center gap-2 text-sm", "[@media(pointer:coarse)]:min-h-11")}>
+                    <input type="radio" name={`${id}-by`} value={option} checked={chosen === option} disabled={starting} onChange={() => setChosen(option)} className="h-4 w-4 [@media(pointer:coarse)]:h-5 [@media(pointer:coarse)]:w-5" />
+                    {t(`autopilot.resolve.${option === "director" ? "byDirector" : "byDirectorBrainstormer"}`)}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <p className="text-sm">{t(level === "design" ? "autopilot.resolve.dialog.never" : "autopilot.resolve.dialog.level.never")}</p>
+            {level === "design" && <p className="text-sm" data-resolve-newest>{t("autopilot.resolve.dialog.newest")}</p>}
             <div data-resolve-where={where.choice}>
               <DirectorHostChoice bookId={bookId} where={where} />
             </div>

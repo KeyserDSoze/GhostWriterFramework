@@ -30,8 +30,8 @@ import "@/i18n/autopilotCallsSettings";
 const AiCallsCard = lazy(() => import("@/components/autopilot/config/AiCallsCard"));
 // So is the card of the review and the caps, with the estimate it shows when a value changes.
 const ReviewCard = lazy(() => import("@/components/autopilot/config/ReviewCard"));
-// «Work on chosen units» (the selective autopilot, B04/B34): its code and its texts load when its tab is drawn.
-const SelectiveRun = lazy(() => import("@/components/autopilot/config/SelectiveRun"));
+// «Pilot plan» (the six stages, their squads, where it stops): its code and its texts load when its tab is drawn.
+const PilotPlanTab = lazy(() => import("@/components/autopilot/config/PilotPlanTab"));
 
 type RunAction = ReturnType<typeof useAutopilotActions>["run"];
 
@@ -292,7 +292,6 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
               book={book}
               form={review}
               onChange={reviewChange}
-              onUsePreset={(mapping) => { reviewChange({ ...review, ...mapping.review }); patchOptions(mapping.options); }}
               locked={locked}
               readers={options.readers}
               spent={state?.stats?.cost ?? 0}
@@ -322,11 +321,11 @@ export function SetupCard({ book, state, running, busy, disabled, asking = false
       ),
     },
     {
-      key: "selective",
-      label: t("autopilot.config.tabs.selective"),
-      panel: tab === "selective" ? (
+      key: "pilot",
+      label: t("autopilot.config.tabs.pilot"),
+      panel: tab === "pilot" ? (
         <Suspense fallback={<p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t("autopilot.current.loading")}</p>}>
-          <SelectiveRun book={book} branch={branch} structure={structure} lastChapter={outline.lastChapter} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked || disabled} />
+          <PilotPlanTab bookId={book.id} existing={options.existing} />
         </Suspense>
       ) : null,
     },

@@ -3,7 +3,7 @@ import { chooseTier, TIER_WINDOW_SHARE, type AiTierWhy, type PromptTier } from "
 import { AI_CAPABILITIES, AUDITORS_CAPABILITY, BRAINSTORMER_CAPABILITY, GHOSTWRITER_CAPABILITY, RESEARCHERS_CAPABILITY, SCRIPT_CAPABILITY } from "../ai/types.js";
 import type { EstimateModel } from "../autopilot/estimate.js";
 import { TEAM_FAMILY_CAPABILITIES } from "../team/families.js";
-import { readerRoundsOf } from "./config.js";
+import { readersReadInRound } from "./config.js";
 import { editorialPreset, runMaterializer, type EditorialPayloadKind } from "./presets.js";
 import { EDITORIAL_DECISION_TOOL, EDITORIAL_GUARDIAN_TOOL } from "./roles.js";
 import { editorialCallsLimit, type EditorialLimits, type EditorialRunConfig } from "./types.js";
@@ -62,10 +62,12 @@ function roleCalls(config: EditorialRunConfig, options: EditorialEstimateOptions
     director: 1,
   };
   const rounds = config.rounds.count;
-  const readerRounds = readerRoundsOf(config);
-  const readingRounds = Math.min(rounds, readerRounds);
-  const firstRoundOnly = config.rounds.mode === "up-to" ? 1 : rounds;
-  const readingMin = Math.min(firstRoundOnly, readerRounds);
+  const reads = (upTo: number) => Array.from({ length: upTo }, (_, index) => index + 1).filter((round) => readersReadInRound(config, round)).length;
+  const readingRounds = reads(rounds);
+  // An up-to run stops at the first round that can be approved: with the readers' gate a round the readers did not read cannot be, so the fewest rounds are those up to the first read one.
+  const firstRead = Array.from({ length: rounds }, (_, index) => index + 1).find((round) => readersReadInRound(config, round)) ?? 1;
+  const firstRoundOnly = config.rounds.mode === "up-to" ? (config.targets?.readers ? firstRead : 1) : rounds;
+  const readingMin = reads(firstRoundOnly);
   const final = config.rounds.forceFinalDecision && materializer ? 1 : 0;
   const retries = 1 + config.limits.maxRetries;
   const research = config.research.enabled && participants.researcher ? config.research.maxRequests * (options.researchCallsEach ?? 3) + 1 : 0;

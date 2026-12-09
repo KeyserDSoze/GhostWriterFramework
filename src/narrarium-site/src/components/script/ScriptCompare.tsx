@@ -12,6 +12,7 @@ import { compareProposal, generateSceneScriptsHere, keepCurrentScripts, useScrip
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { versionUnitInstructions } from "@/narrarium/unitInstructions";
 import { useSettingsStore } from "@/store/settingsStore";
+import { ScriptScoreBadge, type VoteSummary } from "@/components/script/ScriptScoreBadge";
 import { cn } from "@/lib/utils";
 import "@/i18n/scripting";
 
@@ -94,9 +95,11 @@ export interface ScriptCompareProps {
   candidateId: string;
   /** Something changed in the book (a proposal used, kept, a new one made): the page reads the chapter again; `next` is a new proposal to compare. */
   onChanged(next?: string): void;
+  /** What the readers and the Director voted on this proposal (read from the run that made it); `undefined`: the page does not say. */
+  score?: VoteSummary | null;
 }
 
-export function ScriptCompare({ host, candidateId, onChanged }: ScriptCompareProps) {
+export function ScriptCompare({ host, candidateId, onChanged, score }: ScriptCompareProps) {
   const { t, i18n } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
   const [data, setData] = useState<{ candidate: ScriptCandidate; comparison: ScriptComparison; sideBlocks: Record<string, ScriptCompareBlock[]> } | null | undefined>(undefined);
@@ -162,6 +165,7 @@ export function ScriptCompare({ host, candidateId, onChanged }: ScriptComparePro
   return (
     <div className="min-w-0 space-y-3" data-script-compare={candidate.id}>
       <h3 className="flex items-center gap-2 text-base font-semibold"><ArrowRightLeft className="h-4 w-4 text-primary" aria-hidden="true" />{t("scripting.compare.title")}</h3>
+      {score !== undefined && <ScriptScoreBadge score={score} alone={!candidate.run} />}
       {candidate.prompt && <p className="break-words text-xs text-muted-foreground">{t("scripting.proposals.prompt", { prompt: candidate.prompt })}</p>}
       <VersionActionBar
         label={t("scripting.compare.label", { date: new Date(candidate.created_at).toLocaleString(i18n.language) })}

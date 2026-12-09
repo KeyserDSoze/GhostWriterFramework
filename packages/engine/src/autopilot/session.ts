@@ -13,7 +13,14 @@ import { AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE, AUTOPILOT_STATE_FILE, typ
 import { SnapshotCache, loadBookSnapshot, type BookSnapshot } from "../book/snapshot.js";
 import { isBookConflictError, type BookFileChange, type BookStore } from "../book/store.js";
 import { askDirector, type AskDirectorResult } from "../director/opinion.js";
-import { resolveSynopsisDrafts, type SynopsisResolveAdoptMode, type SynopsisResolveBy, type SynopsisResolvePorts, type SynopsisResolveResult } from "../editorial/versions/synopsis-resolve.js";
+import { resolveProposals, type ProposalLevel } from "../editorial/versions/resolve.js";
+import { resolveWritingProposals } from "./pilot-writing.js";
+import { applyPilotEdit, pilotNext, pilotProgress, resolveStages } from "./pilot.js";
+import { environmentSelectionPending, environmentStageInProgress, loadPilotView } from "./environment-runs.js";
+import type { PilotEdit, PilotEditResult, PilotInput, PilotSummary } from "./pilot-types.js";
+import { loadSquads } from "../squads/store.js";
+import { pendingPlanningGate } from "./author-review.js";
+import { type SynopsisResolveAdoptMode, type SynopsisResolveBy, type SynopsisResolvePorts, type SynopsisResolveResult } from "../editorial/versions/synopsis-resolve.js";
 import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { delegateQueuedEditorialRuns } from "./resolve.js";
 import { parseMarkdown } from "../markdown/frontmatter.js";
@@ -251,6 +258,13 @@ export class AutopilotSession {
   /** The book as `frozenStatus()` and the decisions about changes read it: a file is read again only when it changed. */
   private readonly bookCache = new SnapshotCache();
   private readonly outlineCache = new OutlineCache();
+  /** The pilot as the engine said it last (`summary.pilot`): repeated on the events of the run until it is read again (`schedulePilot`). */
+  private lastPilot: PilotSummary | null = null;
+  /** A pilot goes on in this session: its summary is read again, at most once in a while, as the run's events come. */
+  private pilotWatch = false;
+  private pilotTimer: ReturnType<typeof setTimeout> | null = null;
+  private pilotRefreshing = false;
+  private pilotEmitting = false;
 
   constructor(private readonly config: AutopilotSessionConfig) {
     this.now = config.now ?? (() => new Date());
@@ -281,6 +295,9 @@ export class AutopilotSession {
   }
 
   private emit(body: AutopilotEventBody, options: { replay?: boolean } = {}): void {
+    // The pilot's summary rides on every state event (the last one read), and is read again after a while when the pilot goes on.
+    if (body.type === "state" && !body.state.pilot && this.lastPilot) body = { ...body, state: { ...body.state, pilot: this.lastPilot } };
+    if (body.type === "state" && this.pilotWatch && !this.pilotEmitting) this.schedulePilot();
     const event = { ...body, bookId: this.config.bookId, at: this.now().toISOString(), seq: ++this.seq } as AutopilotEvent;
     if (body.type === "state") this.summary = body.state;
     // A reply saved as it completed is what the summary says as the last checkpoint: the heartbeats and a client that connects later say it too.
@@ -400,10 +417,13 @@ export class AutopilotSession {
     const activities: AutopilotActivity[] = [...stored.activities];
     const current = this.run?.activity;
     if (current && !activities.some((activity) => activity.id === current.id)) activities.push(current);
+    const pilot = state ? await this.pilotSummary(state, running).catch(() => undefined) : undefined;
+    this.lastPilot = pilot ?? null;
+    this.pilotWatch = Boolean(pilot);
     return {
       bookId: this.config.bookId,
       state,
-      summary: state ? this.summarize(state) : null,
+      summary: state ? { ...this.summarize(state), ...(pilot ? { pilot } : {}) } : null,
       activities,
       live: this.live,
       ...(this.memory.learned.length ? { learned: [...this.memory.learned] } : {}),
@@ -424,6 +444,7 @@ export class AutopilotSession {
   async start(options: StartOptions & { force?: boolean; afterRestart?: boolean } = {}): Promise<void> {
     // The claim is taken before anything is awaited: two concurrent calls can never both create a run.
     if (this.running) throw new AutopilotBusyError(this.config.hostLabel);
+    if (options.options?.pilot !== undefined || options.editorial !== undefined) this.pilotWatch = true;
     const starting = this.launch(options);
     this.starting = starting;
     try {
@@ -1036,6 +1057,113 @@ export class AutopilotSession {
   }
 
   /**
+   * The pilot as the engine says it (`summary.pilot`, §9.2): the progress of the six stages over the book as it is, what to do next (`pilotNext`) and the plan, so that the
+   * browser and the server say the same. `undefined` for a book with no plan and no selection.
+   */
+  private async pilotSummary(state: AutopilotState, running: boolean): Promise<PilotSummary | undefined> {
+    const plan = state.options.pilot ?? null;
+    const selection = state.editorial?.selection;
+    if (!plan && !selection) return undefined;
+    const view = await loadPilotView(this.config.store, plan);
+    const active = running ? environmentStageInProgress(selection) ?? null : null;
+    const progress = pilotProgress(view, plan, { running: active });
+    const hold = selection?.hold;
+    const pausedBy: PilotInput["autopilot"]["pausedBy"] = state.status !== "paused" ? null
+      : state.stoppedBy === "server-shutdown" ? "server"
+        : hold ? (hold.kind === "stage-end" ? "stage-end" : "gate")
+          : state.limitReached ? (state.limitReached.kind === "review-rounds" ? "limit" : "budget")
+            : "author";
+    const input: PilotInput = {
+      plan,
+      progress,
+      autopilot: {
+        status: state.status,
+        editorialReady: Boolean(state.editorial && !state.editorial.runs.length && !environmentSelectionPending(selection)),
+        question: Boolean(state.question),
+        error: state.status === "error",
+        planGate: pendingPlanningGate(state)?.kind ?? null,
+        running: running && state.status === "running",
+        pausedBy,
+      },
+      where: this.config.host,
+    };
+    const stopped = selection?.stoppedAt;
+    return {
+      next: pilotNext(input),
+      progress,
+      plan,
+      ...(stopped ? { stoppedAt: { stage: stopped.stage, counts: { done: progress[stopped.stage].done, total: progress[stopped.stage].total, proposals: progress[stopped.stage].proposals } } } : {}),
+      ...(selection?.insights?.length ? { insights: selection.insights } : {}),
+    };
+  }
+
+  /** Reads the pilot's summary again, at most once in a while, and says it with a state event when it changed. */
+  private schedulePilot(): void {
+    if (this.pilotTimer || this.pilotRefreshing) return;
+    const timer = setTimeout(() => {
+      this.pilotTimer = null;
+      this.pilotRefreshing = true;
+      void (async () => {
+        try {
+          const stored = await readStoredAutopilot(this.config.store);
+          const state = stored.state;
+          if (!state) return;
+          const pilot = await this.pilotSummary(state, this.running);
+          if (!pilot) {
+            this.pilotWatch = false;
+            this.lastPilot = null;
+            return;
+          }
+          const changed = JSON.stringify(pilot) !== JSON.stringify(this.lastPilot);
+          this.lastPilot = pilot;
+          if (changed && this.summary) {
+            this.pilotEmitting = true;
+            try {
+              this.emit({ type: "state", state: { ...this.summary, pilot } });
+            } finally {
+              this.pilotEmitting = false;
+            }
+          }
+        } catch {
+          // The summary is a convenience: a failed read leaves the last one.
+        } finally {
+          this.pilotRefreshing = false;
+        }
+      })();
+    }, 1500);
+    (timer as { unref?: () => void }).unref?.();
+    this.pilotTimer = timer;
+  }
+
+  /**
+   * Change the pilot's plan, also while a run goes on (§4.5, `applyPilotEdit`): a stage not started takes any change; the one running takes a new squad from its next unit and
+   * cannot be switched off; a stage that is done is locked; the consent is whatever the author's edit says. The lineups are resolved again against the squads of the book, the
+   * plan's budget is the autopilot's own (`budgetLimit`, `budgetTokens`) and the edit is saved at once with the state (a run reads it at its next step). Answers the plan, what
+   * was refused (`problems`) and from when each stage takes the change (`effect`). A refused edit writes nothing.
+   */
+  async updatePilot(edit: PilotEdit): Promise<PilotEditResult & { state: AutopilotState | null }> {
+    const stored = await readStoredAutopilot(this.config.store);
+    assertStoredStateReadable(stored);
+    const plan = stored.state?.options.pilot;
+    if (!plan) throw new Error("There is no pilot plan to edit: start the pilot (or save a plan with configure) first.");
+    const running = this.running ? environmentStageInProgress(stored.state?.editorial?.selection) ?? null : null;
+    const view = await loadPilotView(this.config.store, plan);
+    const progress = pilotProgress(view, plan, { running });
+    const squads = (await loadSquads(this.config.store, { language: plan.roster.language })).squads;
+    const result = applyPilotEdit(plan, edit, progress, running, squads);
+    if (result.problems.length) return { ...result, plan, effect: [], state: stored.state };
+    const next = { ...result.plan, resolved: resolveStages(result.plan, squads) };
+    if (JSON.stringify(next) === JSON.stringify(plan)) return { ...result, plan, state: stored.state };
+    const saved = await this.mutate("Autopilot: pilot plan", (state) => ({
+      ...state,
+      options: { ...state.options, pilot: next, budgetLimit: next.budget.maxCost ?? 0, budgetTokens: next.budget.maxTokens ?? 0 },
+    }));
+    this.pilotWatch = true;
+    this.run?.optionsChanged(saved);
+    return { ...result, plan: next, state: saved };
+  }
+
+  /**
    * Cancel an editorial run (the Studio's «Cancel»): its status in its own file, at once, with what its saved replies cost. When the run of this session is
    * carrying out that editorial run now, the step in flight is stopped too: its calls are aborted, and nothing it receives after the cancellation is saved
    * or applied (no late reply); the run then goes on to the next editorial run, or stops. Answers the editorial run's state, or `null` when the book has no
@@ -1057,11 +1185,12 @@ export class AutopilotSession {
    * decided by the Director — a policy of the whole book, so it is refused together with `candidateIds` (`Error`). Only with no run active (`AutopilotBusyError`: pause it
    * first); the calls are the host's own AI, with the usual accounting. Answers what happened to each draft, what it cost, and what `rest` changed.
    */
-  async resolveProposals(input: { by: SynopsisResolveBy; adoptMode?: SynopsisResolveAdoptMode; rest?: boolean; candidateIds?: readonly string[]; jobId?: string; signal?: AbortSignal; onDraft?: SynopsisResolvePorts["onDraft"] }): Promise<SynopsisResolveResult & { rest?: { runs: number } }> {
+  async resolveProposals(input: { level?: ProposalLevel; by: SynopsisResolveBy; adoptMode?: SynopsisResolveAdoptMode; rest?: boolean; candidateIds?: readonly string[]; jobId?: string; signal?: AbortSignal; onDraft?: SynopsisResolvePorts["onDraft"] }): Promise<SynopsisResolveResult & { rest?: { runs: number } }> {
     if (input.rest && input.candidateIds) throw new Error("«Decide the next ones the same way» is a policy of the whole book: it cannot be asked together with a selection of drafts (candidateIds).");
     if (this.running || this.starting) throw new AutopilotBusyError(this.config.hostLabel);
     const snapshot = await loadBookSnapshot(this.config.store, this.bookCache);
     const language = languageCode(snapshot.book.language) || "en";
+    const level: ProposalLevel = input.level ?? "design";
     const jobId = input.jobId ?? randomId("resolve");
     const taskStarted = this.now().toISOString();
     const recorder = this.config.calls ? new RunCalls({
@@ -1106,16 +1235,23 @@ export class AutopilotSession {
     };
     let partial: SynopsisResolveResult | undefined;
     try {
-      const result = await resolveSynopsisDrafts({ store: this.config.store, ai, now: this.now, language, jobId, ...(input.signal ? { signal: input.signal } : {}), onDraft: (event) => { partial = event.result; input.onDraft?.(event); } }, { by: input.by, adoptMode: input.adoptMode ?? "review", publish: "end", ...(input.candidateIds ? { candidateIds: input.candidateIds } : {}) });
+      const result = await resolveProposals({
+        store: this.config.store, ai, now: this.now, language, jobId, ...(input.signal ? { signal: input.signal } : {}), onDraft: (event) => { partial = event.result; input.onDraft?.(event); },
+        resolveWriting: async ({ chapters }) => {
+          const outcomes = await resolveWritingProposals({ store: this.config.store, ai: (request) => ai(request), now: this.now, language }, { ...(chapters ? { chapters } : {}) });
+          return { adoptMode: "preapproved", drafts: outcomes.map((entry) => ({ id: entry.candidate, target: `chapter ${entry.chapter}`, outcome: entry.outcome, detail: entry.reason })), superseded: [], problems: [], usage: { calls: 0 }, committed: outcomes.some((entry) => entry.outcome !== "left") };
+        },
+      }, { level, by: input.by, adoptMode: input.adoptMode ?? "review", publish: "end", ...(input.candidateIds ? { candidateIds: input.candidateIds } : {}) });
       const decided = result.committed ?? result.drafts.some((draft) => draft.outcome !== "left");
       if (!input.rest) return await this.withPublication(result, decided);
       const saved = await this.mutate("Autopilot: the Director decides the rest", (state) => {
         const existing = normalizeExistingContentPolicy({ ...(state.options.existing ?? {}), synopsis: "delegate", prose: "delegate", script: "delegate" }, state.options.existing);
-        const selection = state.editorial?.selection;
+        // The ones to come are decided the same way: the Director decides the validate stage of this environment in the plan.
+        const pilot = state.options.pilot;
+        const validate = `${level}-validate` as const;
         return {
           ...state,
-          options: { ...state.options, existing },
-          ...(selection ? { editorial: { ...state.editorial!, selection: { ...selection, input: { ...selection.input, decision: "director" as const } } } } : {}),
+          options: { ...state.options, existing, ...(pilot ? { pilot: { ...pilot, deciders: { ...(pilot.deciders ?? {}), [validate]: "director" as const } } } : {}) },
         };
       });
       const runs = await delegateQueuedEditorialRuns(this.config.store, saved, this.now());

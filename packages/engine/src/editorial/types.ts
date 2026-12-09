@@ -190,8 +190,11 @@ export interface EditorialRunConfig {
     readerRounds?: number;
   };
   participants: EditorialParticipants;
-  /** The vote the Director's approval must reach (1–10) and optional targets per criterion. */
-  targets: { score: number; criteria?: Record<string, number> };
+  /**
+   * The vote the Director's approval must reach (1–10), optional targets per criterion and optionally the readers' gate: the average of the simulated readers' votes
+   * (1–10) with at least `minVotes` valid votes (default 1). Without `readers` there is no readers' gate.
+   */
+  targets: { score: number; criteria?: Record<string, number>; readers?: { average: number; minVotes?: number } };
   apply: EditorialApplyPolicy;
   limits: EditorialLimits;
   research: EditorialResearchPolicy;
@@ -374,6 +377,8 @@ export interface EditorialReaderJudgement {
   ideaVotes?: Array<{ id: string; vote: "for" | "against" | "unsure"; why: string }>;
   /** The criteria of a rubric the reading scored (a Script's: events, staging, rhythm…), each 1–10 or null when the reader could not judge it. */
   criteria?: Array<{ criterion: string; score: number | null; note?: string }>;
+  /** The vote of each scene of the version, when the level's reading carries them (the Scripts': `script/` through the payload hooks): never invented for a scene the reader left out. */
+  scenes?: Array<{ key: string; score: number; weakness?: string; wish?: string }>;
 }
 
 export type EditorialVerdict = "accept" | "adapt" | "reject" | "defer" | "refine" | "research" | "needs_author";

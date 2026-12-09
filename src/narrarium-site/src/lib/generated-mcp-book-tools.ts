@@ -926,6 +926,64 @@ export const mcpBookTools: BookToolEntry[] = [
     ]
   },
   {
+    "name": "list_squads",
+    "permission": "read",
+    "title": "List the squads",
+    "description": "Lists the squads of the book — the lineups the pilot fields in each of its six stages (Design, Scripts and Writing, each to create and to validate): the built-in ones (Complete, Light, Minimal) and the author's (`editorial/squads/`), with the default squad of each family and the files that could not be read. A squad names who takes part (the Brainstormer or Ghostwriter, the Provocateurs, the Guardians, the readers, the auditors, the Director), how many rounds, and what the round must reach to pass. With `squad` it gives one whole. describe_squad says what a squad's round will do, in words. Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "family",
+        "required": false
+      },
+      {
+        "name": "squad",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "describe_squad",
+    "permission": "read",
+    "title": "Say what a squad's round will do",
+    "description": "Describes in words the round a squad runs in one of the six stages (design-create, design-validate, scripting-create, scripting-validate, writing-create, writing-validate), resolved against who is on the book now (a member that is missing or switched off is skipped and said): who makes the version, who discusses, how the readers vote, who decides, what the round must reach, and an estimate of the calls for `units` chapters. It is what the app's explainer shows before a start. Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": [
+      {
+        "name": "squad",
+        "required": false
+      },
+      {
+        "name": "stage",
+        "required": true
+      },
+      {
+        "name": "units",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "pilot_status",
+    "permission": "read",
+    "title": "Where the pilot stands",
+    "description": "Says where the book's pilot — the autopilot's plan of six stages — stands, as the app's Autopilot page does: the plan (which stages are on, each stage's squad, where it stops, whether the Director may approve), the progress of each stage (units done of units in scope) and what is next: the headline and the action the app offers. A book with no pilot plan says so. Nothing is written.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "parameters": []
+  },
+  {
     "name": "create_chapter",
     "permission": "write",
     "title": "Create a chapter",
@@ -1873,6 +1931,14 @@ export const mcpBookTools: BookToolEntry[] = [
         "required": false
       },
       {
+        "name": "squad",
+        "required": false
+      },
+      {
+        "name": "stage",
+        "required": false
+      },
+      {
         "name": "idempotencyKey",
         "required": false
       }
@@ -2234,6 +2300,76 @@ export const mcpBookTools: BookToolEntry[] = [
       },
       {
         "name": "keepAsInstruction",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "pilot_plan",
+    "permission": "run",
+    "title": "Plan the pilot from a preset",
+    "description": "Builds the pilot's plan from a preset (step-by-step, director-design, auto-design, auto-scripts, auto-book): the squads are the book's default ones, the validation is at the end, and the consent «the Director approves in the author's name» is never given by a preset (so a plan that has the Director decide stops at that stage until the author consents in the app). By default it only previews: the plan, the stages left, the estimate and the problems, and nothing is written. With `start` it saves the plan and starts the autopilot on it, which spends the owner's AI credits (the owner's switch, daily caps and limit of runs apply); the autopilot must not be running. `pilot_edit` changes the plan afterwards.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "preset",
+        "required": true
+      },
+      {
+        "name": "chapters",
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "required": false
+      },
+      {
+        "name": "maxCost",
+        "required": false
+      },
+      {
+        "name": "start",
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "pilot_edit",
+    "permission": "run",
+    "title": "Edit the pilot's plan",
+    "description": "Edits the plan of a stopped or running pilot, saved at once: switch a stage on or off or give it another squad (`stages`: `{ \"writing-validate\": { \"squad\": \"builtin-writing-light\" } }`), where it stops (`stopAfter`, a stage or null), `validate` (`end` or `each`), `confirmEach` (ask before each stage), the chapters (`all` or numbers) and the budget. A stage not started takes any change; the one that runs takes a new squad from its next chapter and cannot be switched off; a stage that is done is locked. A change the engine refuses (an unknown squad, a squad of another family, a done stage) is refused whole, with its reasons, and nothing is written. The consent that lets the Director approve in the author's name cannot be given here: it is the author's, in the app.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "parameters": [
+      {
+        "name": "stages",
+        "required": false
+      },
+      {
+        "name": "stopAfter",
+        "required": false
+      },
+      {
+        "name": "validate",
+        "required": false
+      },
+      {
+        "name": "confirmEach",
+        "required": false
+      },
+      {
+        "name": "chapters",
+        "required": false
+      },
+      {
+        "name": "budget",
         "required": false
       }
     ]

@@ -80,6 +80,16 @@ export async function consolidatedChapters(host: ScriptingHost): Promise<number[
   return engine.consolidatedChapterNumbers(storeOf(host));
 }
 
+/** The folders of the chapters that already have a Script (`scripts/<chapter>/…`), by the chapter's folder name: what a squad round would make a proposal beside. */
+export async function scriptedChapters(host: ScriptingHost): Promise<Set<string>> {
+  const slugs = new Set<string>();
+  for (const entry of await storeOf(host).list()) {
+    const match = /^scripts\/([^/]+)\/[^/]+\.md$/.exec(entry.path);
+    if (match) slugs.add(match[1]);
+  }
+  return slugs;
+}
+
 /** A proposal beside the chapter's Scripts: the proposal as read, and the comparison scene by scene and block by block. */
 export async function compareProposal(host: ScriptingHost, candidateId: string): Promise<{ candidate: ScriptCandidate; comparison: ScriptComparison; current: Array<{ path: string; content: string; hash: string }>; sideBlocks: Record<string, ScriptCompareBlock[]> } | null> {
   const engine = await scriptingEngine();

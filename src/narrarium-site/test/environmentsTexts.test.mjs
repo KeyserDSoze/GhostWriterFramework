@@ -8,11 +8,8 @@ import environmentsEn from "../src/i18n/locales/environments.en.ts";
 import environmentsIt from "../src/i18n/locales/environments.it.ts";
 import switcherEn from "../src/i18n/locales/environmentSwitcher.en.ts";
 import switcherIt from "../src/i18n/locales/environmentSwitcher.it.ts";
-import selectiveEn from "../src/i18n/locales/selectiveRun.en.ts";
-import selectiveIt from "../src/i18n/locales/selectiveRun.it.ts";
 import readinessEn from "../src/i18n/locales/readiness.en.ts";
 import readinessIt from "../src/i18n/locales/readiness.it.ts";
-import { ENVIRONMENT_PHASES } from "narrarium-engine";
 
 // The texts of the three environments (the hubs of Scripting and Writing, the consolidation of the Synopsis, the persistent instructions): both languages,
 // the same keys and placeholders, every key the components ask for, and they travel with the pages that show them; the menu's and the switcher's are the
@@ -93,8 +90,8 @@ test("every text the components ask for exists, with the plural forms", () => {
   assert.ok(count > 40, `the components ask for their texts (${count})`);
 });
 
-test("«Work on chosen units» and the readiness of the Dashboard speak both languages, every key their components ask for, and travel with them", () => {
-  for (const [enTree, itTree, name, files] of /** @type {Array<[Record<string, unknown>, Record<string, unknown>, string, string[]]>} */ ([[selectiveEn, selectiveIt, "selectiveRun", ["components/autopilot/config/SelectiveRun.tsx"]], [readinessEn, readinessIt, "readiness", ["pages/BookDashboardPage.tsx"]]])) {
+test("The readiness of the Dashboard speaks both languages, every key their components ask for, and travel with them", () => {
+  for (const [enTree, itTree, name, files] of /** @type {Array<[Record<string, unknown>, Record<string, unknown>, string, string[]]>} */ ([[readinessEn, readinessIt, "readiness", ["pages/BookDashboardPage.tsx"]]])) {
     const english = new Map(leaves(enTree));
     const italian = new Map(leaves(itTree));
     assert.deepEqual([...italian.keys()].sort(), [...english.keys()].sort(), name);
@@ -110,11 +107,7 @@ test("«Work on chosen units» and the readiness of the Dashboard speak both lan
       for (const [, key] of code.matchAll(new RegExp(`"(${name}\\.[A-Za-z_.]+[A-Za-z_])"`, "g"))) assert.ok(english.has(key), `${file}: ${key}`);
     }
   }
-  const english = new Map(leaves(selectiveEn));
-  for (const phase of ENVIRONMENT_PHASES) assert.ok(english.has(`selectiveRun.phase.${phase}`), phase);
-  for (const reason of ["consolidated", "decision", "frozen", "keep", "upstream-decision", "upstream-open", "unwritten", "unavailable", "unreadable", "invalid", "script-open", "script-decision"]) assert.ok(english.has(`selectiveRun.reason.${reason}`), reason);
-  for (const source of ["draft", "script"]) assert.ok(english.has(`selectiveRun.source.${source}`), source);
-  assert.match(source("components/autopilot/config/SetupCard.tsx"), /const SelectiveRun = lazy\(/, "the tab loads it lazily");
+  assert.match(source("components/autopilot/config/SetupCard.tsx"), /const PilotPlanTab = lazy\(/, "the tab of the pilot plan loads lazily");
 });
 
 // Two different things, named apart: what happened to the DRAFTS of a chapter (to decide / decided) and the ENTRY in Design (approved / not approved / changed since approved / reopened).

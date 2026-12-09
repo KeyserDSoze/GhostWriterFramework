@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PLAN_BATCH_CHAPTERS, createAutopilotState, pendingPlanningGate, type AutopilotState, type EnvironmentSelection } from "narrarium-engine";
+import { PLAN_BATCH_CHAPTERS, createAutopilotState, pendingPlanningGate, type AutopilotState, type EnvironmentSelection, type EnvironmentSelectionUnit } from "narrarium-engine";
 import { DOT_MARKS, OBJECT_STATES, PLAN_BATCH, isQuiet, markOfState, progressDots, runOutcomeMark, sceneMarks, type DotsInput, type DotsObject, type UnitRow } from "@/autopilot/progressDots";
 import { approvedPlanningOf, chapter, longPlan, planOf, scene, waitingPlanningOf } from "./helpers/autopilotFixtures";
 import { cpuMs } from "./helpers/cpuTime";
@@ -7,9 +7,15 @@ import { cpuMs } from "./helpers/cpuTime";
 const T0 = "2026-11-22T09:00:00.000Z";
 const base = (patch: Partial<AutopilotState> = {}): AutopilotState => ({ ...createAutopilotState(new Date(T0)), status: "paused", phase: "write", ...patch });
 
-function selectionOf(chapters: number[], phases: Array<"design" | "scripting" | "writing">, patch: Partial<EnvironmentSelection> = {}): EnvironmentSelection {
-  return { input: { phases, chapters }, next: [], runs: [], plans: {}, ...patch } as EnvironmentSelection;
+type Family = "design" | "scripting" | "writing";
+
+/** A selection of the pilot (version 2): the stages that are on, the chapters, and the units it keeps (a run of each, or a unit held back). */
+function selectionOf(chapters: number[], families: Family[], patch: Partial<EnvironmentSelection> = {}): EnvironmentSelection {
+  return { version: 2, input: { stages: families.map((family) => `${family}-create`), chapters, validate: "end", language: "en" }, next: [], units: [], ...patch } as EnvironmentSelection;
 }
+
+/** The unit of a chapter's run in a stage of a family (`create`), as the autopilot keeps it. */
+const unitOf = (family: Family, chapter: number, runId?: string, status: EnvironmentSelectionUnit["status"] = "created"): EnvironmentSelectionUnit => ({ stage: `${family}-create`, ref: `chapter:${chapter}`, chapter, label: `Chapter ${chapter}`, action: "create", status, ...(runId ? { runIds: [runId] } : {}) });
 
 function editorialOf(selection: EnvironmentSelection, patch: Partial<NonNullable<AutopilotState["editorial"]>> = {}): NonNullable<AutopilotState["editorial"]> {
   return { runs: [], done: [], purpose: "run", startedAt: T0, cursor: 0, selection, ...patch };
@@ -99,7 +105,7 @@ describe("the plan", () => {
   });
 
   it("shows a failed run of the Design as an error on its chapter, and a proposal that waits as a wait for the author", () => {
-    const selection = selectionOf([1, 2, 3], ["design"], { runs: [{ runId: "run-a", phase: "design", ref: "chapter:1", chapter: 1 }, { runId: "run-b", phase: "design", ref: "chapter:2", chapter: 2 }, { runId: "run-c", phase: "design", ref: "chapter:3", chapter: 3 }] });
+    const selection = selectionOf([1, 2, 3], ["design"], { units: [unitOf("design", 1, "run-a"), unitOf("design", 2, "run-b"), unitOf("design", 3, "run-c")] });
     const state = base({ editorial: editorialOf(selection, { done: [{ runId: "run-a", status: "failed", at: T0 }, { runId: "run-b", status: "completed_proposed", at: T0 }, { runId: "run-c", status: "approved", at: T0 }] }) });
     const items = progressDots({ state }).objects.plan.items;
     expect(items.map((item) => item.state)).toEqual(["error", "waiting-author", "done"]);
@@ -132,14 +138,14 @@ describe("the selection of chapters", () => {
   });
 
   it("does not ask for a chapter that the planner held back", () => {
-    const held = selectionOf([1, 2, 3], ["writing"], { plans: { writing: [{ phase: "writing", ref: "chapter:2", chapter: 2, label: "Chapter 2", action: "hold" }] } });
+    const held = selectionOf([1, 2, 3], ["writing"], { units: [unitOf("writing", 2, undefined, "held")] });
     expect(requestedNumbers({ state: base({ editorial: editorialOf(held) }) }, "writing")).toEqual([1, 3]);
   });
 
   it("works out where the queue is: the run in progress is working, the ones behind it wait, the ones that ended have their outcome", () => {
-    const runs = [3, 7, 12, 40].map((number) => ({ runId: `run-${number}`, phase: "writing" as const, ref: `chapter:${number}`, chapter: number }));
+    const runs = [3, 7, 12, 40].map((number) => unitOf("writing", number, `run-${number}`));
     const state = base({ status: "running", phase: "write", plan: planOf(longPlan(50, 50)), editorial: editorialOf(selection, { runs: ["run-12", "run-40"], done: [{ runId: "run-3", status: "approved", at: T0 }, { runId: "run-7", status: "failed", at: T0 }] }) });
-    const dots = progressDots({ state: { ...state, editorial: { ...state.editorial!, selection: { ...selection, runs } } }, status: "running", live: { task: "editorial", chapterNumber: 12 } });
+    const dots = progressDots({ state: { ...state, editorial: { ...state.editorial!, selection: { ...selection, units: runs } } }, status: "running", live: { task: "editorial", chapterNumber: 12 } });
     const writing = dots.objects.writing;
     expect(writing.items.find((item) => item.number === 12)).toMatchObject({ state: "working", current: true, requested: true });
     expect(writing.items.find((item) => item.number === 7)).toMatchObject({ state: "error" });
@@ -184,14 +190,14 @@ describe("the selection of chapters", () => {
   });
 
   it("works on the phase of the selection that is in progress, and says which object the autopilot is on", () => {
-    const sel = selectionOf([1, 2], ["design", "scripting"], { phase: "scripting", next: [] });
-    const runs = [{ runId: "run-1", phase: "scripting" as const, ref: "chapter:1", chapter: 1 }];
-    const state = base({ status: "running", editorial: editorialOf({ ...sel, runs }, { runs: ["run-1"] }) });
+    const sel = selectionOf([1, 2], ["design", "scripting"], { stage: "scripting-create", next: [] });
+    const units = [unitOf("scripting", 1, "run-1")];
+    const state = base({ status: "running", editorial: editorialOf({ ...sel, units }, { runs: ["run-1"] }) });
     const dots = progressDots({ state, live: { task: "editorial" } });
     expect(dots.active).toBe("scripting");
     expect(dots.objects.scripting.items[0]).toMatchObject({ state: "working", current: true });
     expect(dots.objects.scripting.items[1]).toMatchObject({ state: "no-script", requested: true, current: false });
-    expect(progressDots({ state: base({ editorial: editorialOf(selectionOf([1], ["design", "writing"], { next: ["design", "writing"] })) }) }).active).toBe("plan");
+    expect(progressDots({ state: base({ editorial: editorialOf(selectionOf([1], ["design", "writing"], { next: ["design-create", "writing-create"] })) }) }).active).toBe("plan");
   });
 
   it("asks nothing when there is nothing to do, so that nothing is quiet", () => {
@@ -236,7 +242,7 @@ describe("the scripting", () => {
   });
 
   it("marks the scene that is being scripted now", () => {
-    const sel = selectionOf([2], ["scripting"], { phase: "scripting", runs: [{ runId: "run-s", phase: "scripting", ref: "chapter:2", chapter: 2 }] });
+    const sel = selectionOf([2], ["scripting"], { stage: "scripting-create", units: [unitOf("scripting", 2, "run-s")] });
     const state = base({ status: "running", editorial: editorialOf(sel, { runs: ["run-s"] }) });
     const item = mark({ state, units: { scripting: rows }, live: { task: "editorial", chapterNumber: 2, sceneNumber: 2 } }, "scripting", 2);
     expect(item.state).toBe("working");
@@ -341,7 +347,7 @@ describe("a large book", () => {
   it("works out 200 chapters of 12 scenes, with a queue of 37, in a few milliseconds", () => {
     const chapters = Array.from({ length: 200 }, (_, index) => chapter(index + 1, index < 120 ? "done" : "planned", { scenes: Array.from({ length: 12 }, (_, offset) => scene(offset + 1, index < 120 ? "reviewed" : "planned")) }));
     const queued = Array.from({ length: 37 }, (_, index) => 100 + index * 2);
-    const sel = selectionOf(queued, ["scripting", "writing"], { runs: queued.map((number) => ({ runId: `run-${number}`, phase: "writing" as const, ref: `chapter:${number}`, chapter: number })) });
+    const sel = selectionOf(queued, ["scripting", "writing"], { units: queued.map((number) => unitOf("writing", number, `run-${number}`)) });
     const rows = (level: number): UnitRow[] => chapters.flatMap((entry) => [{ chapter: entry.number, phase: "consolidated" as const }, ...Array.from({ length: 12 }, (_, offset) => ({ chapter: entry.number, scene: offset + 1, phase: (level + offset) % 3 === 0 ? ("todo" as const) : ("working" as const) }))]);
     const input: DotsInput = { state: base({ status: "running", plan: planOf(chapters), editorial: editorialOf(sel, { runs: queued.map((number) => `run-${number}`) }) }), units: { design: rows(0), scripting: rows(1), writing: rows(2) }, live: { task: "editorial", chapterNumber: 100 } };
     let dots = progressDots(input);

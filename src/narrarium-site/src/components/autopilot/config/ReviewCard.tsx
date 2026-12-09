@@ -3,8 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Target } from "lucide-react";
 import { DIRECTOR_FILE, PLATEAU_BREAKS_MAX, REVIEW_MAX_CAMPAIGN_ROUNDS, REVIEW_MAX_ROUNDS, WILDCARD_MAX_VOICES, defaultDirector, directorProfilePath, parseDirector, type AutopilotOptions, type AutopilotState } from "narrarium-engine";
 import { Card } from "@/components/autopilot/Card";
-import { TemplateChooser } from "@/components/autopilot/config/TemplateChooser";
-import type { AutopilotTemplateMapping } from "@/editorial/templateAutopilot";
 import { FormRunEstimate, OptionalNumberField, useProblemText } from "@/components/autopilot/review/ReviewFields";
 import { READER_TARGET_RANGE, ReaderTargetsFields } from "@/components/autopilot/review/ReaderTargetsFields";
 import { BookRoundField } from "@/components/autopilot/review/BookRoundField";
@@ -43,8 +41,6 @@ export interface ReviewCardProps {
   spentCurrency?: string;
   /** The values of the form differ from the saved ones: the estimate of the run with them is shown. */
   changed: boolean;
-  /** A run preset was chosen for the reviews: the fields of the review and the options it sets (the configuration saves them as it saves the rest). */
-  onUsePreset?: (mapping: AutopilotTemplateMapping) => void;
   /** What the estimate of the run reads, with the options as the form makes them. */
   estimate: { branch?: string; structure?: BookStructure; state: AutopilotState | null; options: AutopilotOptions; brief: AutopilotState["brief"] };
 }
@@ -56,7 +52,7 @@ export interface ReviewCardProps {
  * with one line that says what it does. What the book spent is next to the money cap, which never resets: it is raised. Once a value changed, the estimate of the run
  * with the new values is under the fields.
  */
-const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, readers, spent, spentCurrency, changed, estimate, onUsePreset }, ref) {
+const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard({ book, form, onChange, locked, readers, spent, spentCurrency, changed, estimate }, ref) {
   const { t } = useTranslation();
   const money = useMoney();
   const settings = useSettingsStore((state) => state.settings);
@@ -133,7 +129,6 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
   return (
     <Card id={ID} title={t("autopilot.review.title")} icon={<Target className="h-4 w-4 text-primary" aria-hidden="true" />}>
       <p className="text-sm text-muted-foreground">{t("autopilot.review.intro")}</p>
-      {onUsePreset && <TemplateChooser locked={locked} onApply={onUsePreset} />}
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
         <OptionalNumberField
           {...field("target")}

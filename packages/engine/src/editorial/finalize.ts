@@ -385,7 +385,7 @@ export async function finalizeEditorialRun(ports: EditorialFinalizePorts, input:
     const written = await writeProseCandidate({
       read,
       chapter: { slug: chapter.slug, ...(chapter.uid ? { uid: chapter.uid } : {}), number: chapter.number, title: chapter.title },
-      scenes: scenes.map((scene) => ({ ...(chapter.slots.includes(scene.key) ? { slug: scene.key } : {}), number: scene.number, title: scene.title, body: scene.text })),
+      scenes: scenes.map((scene) => ({ ...(chapter.slots.includes(scene.key) ? { slug: scene.key } : {}), number: scene.number, title: scene.title, body: scene.text, ...(scene.summary ? { summary: scene.summary } : {}) })),
       run: state.config.runId,
       ...(round ? { round } : {}),
       origin: "editorial",

@@ -4,7 +4,7 @@ import i18n from "@/i18n";
 import { planningHref } from "@/autopilot/pageRoute";
 
 /**
- * «Resolve the proposals»: after an editorial run the autopilot pauses (`editorialReady`) and the drafts of the Synopsis wait in the Studio; the author can ask the Director, or the Director
+ * «Resolve the proposals»: after a stage of the pilot the autopilot stops and the drafts of the Synopsis (or the Scripts' and the chapters' proposals) wait for a choice; the author can ask the Director, or the Director
  * and the Brainstormer, to decide them (`AutopilotSession.resolveProposals` in the browser, `POST …/autopilot/resolve` on the personal server). What the page knows of that work is one
  * job for each book, in the shape the server keeps it (`ResolveProposalsStatus`): the runtime writes it, the card and its dialog read it.
  */
@@ -38,9 +38,6 @@ export function resolutionStatusFromEvent(previous: ResolveProposalsStatus, even
   };
   return { ...previous, host, progress: { index: event.index, total: event.total }, active, queued: counts.queued, completed, counts, rows, current: event.status === "done" ? undefined : { id: event.id, target: event.target, step: event.step }, usage: event.usage, result: event.result };
 }
-
-// Whether the autopilot is paused because its editorial runs are over lives in `editorialRound`, which the launcher and the cards read without this store.
-export { editorialReady } from "@/autopilot/editorialRound";
 
 /** How far a job is, as its summary says it: the drafts decided of those it judges (one for each entry), the one it is on, and where. */
 export interface ResolutionJobProgress {

@@ -396,16 +396,16 @@ export const docEntries: DocEntry[] = [
     "group": "reference",
     "groupLabel": "Reference",
     "sourcePath": "docs/environments.md",
-    "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the selective autopilot.",
+    "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the pilot.",
     "translations": {
       "en": {
         "title": "Environments: Design, Scripting, Writing",
-        "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the selective autopilot.",
+        "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the pilot.",
         "sourcePath": "docs/environments.md"
       },
       "it": {
         "title": "Environments: Design, Scripting, Writing",
-        "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the selective autopilot.",
+        "summary": "The three environments of a book, how a unit is consolidated and reopened, the persistent instructions, and the pilot.",
         "sourcePath": "docs/environments.md"
       }
     }

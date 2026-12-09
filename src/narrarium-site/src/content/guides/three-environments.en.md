@@ -38,7 +38,7 @@ In the menu of the AI actions of a card of the Synopsis, **Regenerate with a pro
 
 ## The autopilot on chosen units
 
-The autopilot can work on some chapters only, in some environments only, and leave every other chapter exactly as it is. Open **Configuration** → **Chosen units** (**Work on chosen units**), or select chapters in the Synopsis and choose **Autopilot on the selection**, which opens it with those chapters and Design already chosen.
+The autopilot can work on some chapters only, in some environments only, and leave every other chapter exactly as it is. Open **Configuration** → **Pilot plan**, or select chapters in the Synopsis and choose **Autopilot on the selection**, which opens it with those chapters and Design already chosen.
 
 - **Phases**: Design, Scripting and Writing, or **Whole cycle**. Each phase is planned when the one before it is over, from the consolidation of every unit.
 - **Chapters**, and in Design **The description of the book (Design)**.

@@ -55,10 +55,16 @@ export const E2E_SECONDS = {
   "e2e/environments.spec.ts": 4,
   // Estimated before its first run: eleven short walks over a book of eight entries, on a computer and on a phone, no AI call.
   "e2e/navigation.spec.ts": 60,
+  // Estimated before its first run: the Team group walked row by row, a squad made and set as the default, two walks on a phone, no AI call.
+  "e2e/scripting-squad.spec.ts": 90,
+  "e2e/squads.spec.ts": 40,
   "e2e/synopsis-by-hand.spec.ts": 5,
   "e2e/synopsis-rows.spec.ts": 8,
   "e2e/consolidation.spec.ts": 4,
-  "e2e/selective-autopilot.spec.ts": 8,
+  "e2e/pilot.spec.ts": 8,
+  "e2e/pilot-run.spec.ts": 240,
+  "e2e/pilot-full-book.spec.ts": 90,
+  "e2e/pilot-server.spec.ts": 40,
   // Estimated before their first run (B69, B70): one book from its Synopsis to a review (two editorial runs on the stub, a merge, the Ghostwriter and ten
   // pages); a saga's written volume reopened, researched and changed by one proposal (no run).
   "e2e/full-book.spec.ts": 60,

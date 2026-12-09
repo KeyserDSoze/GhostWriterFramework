@@ -1,4 +1,4 @@
-import type { AutopilotState, AutopilotStatus, AutopilotTaskKind, EditorialRunStatus } from "narrarium-engine";
+import type { AutopilotState, AutopilotStatus, AutopilotTaskKind, EditorialRunStatus, PilotStageId } from "narrarium-engine";
 
 /**
  * The progress dots: what the autopilot is doing, for three objects that have each their own real states: the PLAN (one dot per chapter), the SCRIPTING (a chapter
@@ -176,7 +176,8 @@ export function runOutcomeMark(status: EditorialRunStatus): DotMark | null {
   }
 }
 
-const OBJECT_OF_PHASE = { design: "plan", scripting: "scripting", writing: "writing" } as const;
+/** The object of a stage of the pilot: the design is the plan's dots, the Scripts and the prose have their own. */
+const OBJECT_OF_STAGE: Record<PilotStageId, DotsObject> = { "design-create": "plan", "design-validate": "plan", "scripting-create": "scripting", "scripting-validate": "scripting", "writing-create": "writing", "writing-validate": "writing" };
 const LEDGER_OF_PHASE = { design: "design", scripting: "scripting", writing: "writing" } as const;
 /** The chapters of a batch of the plan, as the engine's `PLAN_BATCH_CHAPTERS` (a test holds the two equal). */
 export const PLAN_BATCH = 20;
@@ -217,6 +218,11 @@ function selectionOf(state: DotsState | null) {
   return state?.editorial?.selection;
 }
 
+/** The unit of the pilot a run belongs to (the run of its create or its validation, or the direct proposal of a Ghostwriter-alone chapter). */
+function unitOfRun(selection: ReturnType<typeof selectionOf>, runId: string) {
+  return selection?.units.find((unit) => unit.runIds?.includes(runId) || unit.direct?.runId === runId);
+}
+
 /** The object a kind of editorial run works on, from its preset: the Scripts, the prose (the resolutions of findings are prose too), else the plan. */
 export function objectOfPreset(preset: string | undefined | null): DotsObject {
   if (preset && /script/.test(preset)) return "scripting";
@@ -250,19 +256,19 @@ export function queueUnits(editorial: AutopilotState["editorial"] | null | undef
   if (!editorial) return [];
   const units: QueueUnit[] = [];
   for (const entry of editorial.done) {
-    const selected = editorial.selection?.runs.find((run) => run.runId === entry.runId);
+    const selected = unitOfRun(editorial.selection, entry.runId);
     const chapter = entry.chapter ?? selected?.chapter;
     if (chapter === undefined) continue;
     const scene = sceneNumberOf(entry.scene);
-    units.push({ runId: entry.runId, object: selected ? OBJECT_OF_PHASE[selected.phase] : objectOfPreset(entry.preset), chapter, ...(scene !== undefined ? { scene } : {}), ended: entry.status, current: false });
+    units.push({ runId: entry.runId, object: selected ? OBJECT_OF_STAGE[selected.stage] : objectOfPreset(entry.preset), chapter, ...(scene !== undefined ? { scene } : {}), ended: entry.status, current: false });
   }
   editorial.runs.forEach((runId, index) => {
     const queued = editorial.queue?.find((unit) => unit.runId === runId);
-    const selected = editorial.selection?.runs.find((run) => run.runId === runId);
+    const selected = unitOfRun(editorial.selection, runId);
     const chapter = queued?.chapter ?? selected?.chapter;
     if (chapter === undefined) return;
     const scene = sceneNumberOf(queued?.scene);
-    units.push({ runId, object: selected ? OBJECT_OF_PHASE[selected.phase] : objectOfPreset(queued?.preset), chapter, ...(scene !== undefined ? { scene } : {}), current: index === 0 });
+    units.push({ runId, object: selected ? OBJECT_OF_STAGE[selected.stage] : objectOfPreset(queued?.preset), chapter, ...(scene !== undefined ? { scene } : {}), current: index === 0 });
   });
   return units;
 }
@@ -280,8 +286,8 @@ function chapterInProgress(state: DotsState | null, gate: boolean): number | und
 
 function objectOfPhase(state: DotsState | null): DotsObject {
   const selection = selectionOf(state);
-  if (selection?.phase) return OBJECT_OF_PHASE[selection.phase];
-  if (selection && selection.next.length) return OBJECT_OF_PHASE[selection.next[0]];
+  if (selection?.stage) return OBJECT_OF_STAGE[selection.stage];
+  if (selection && selection.next.length) return OBJECT_OF_STAGE[selection.next[0]];
   const run = currentRunOf(state);
   if (run) return run.object;
   if (!state || state.editorial?.purpose === "overview") return "plan";
@@ -294,7 +300,7 @@ function focusOf(input: DotsInput, status: AutopilotStatus | undefined, gate: bo
   const live = input.live;
   if (live?.task) {
     if (live.task === "editorial") {
-      const object = selectionOf(state)?.phase ? OBJECT_OF_PHASE[selectionOf(state)!.phase!] : current?.object ?? objectOfPhase(state);
+      const object = selectionOf(state)?.stage ? OBJECT_OF_STAGE[selectionOf(state)!.stage!] : current?.object ?? objectOfPhase(state);
       return { object, chapter: current?.chapter ?? live.chapterNumber, ...(current?.scene !== undefined ? { scene: current.scene } : {}), running };
     }
     if (PLAN_TASKS.has(live.task)) return { object: "plan", chapter: live.chapterNumber, running };
@@ -317,9 +323,9 @@ function requestedChapters(ctx: Pick<Context, "state" | "status" | "gate" | "pla
   };
   const selection = selectionOf(state);
   if (selection) {
-    for (const phase of selection.input.phases) {
-      const held = new Set((selection.plans[phase] ?? []).filter((item) => item.action === "hold" && item.chapter !== undefined).map((item) => item.chapter as number));
-      add(OBJECT_OF_PHASE[phase], selection.input.chapters.filter((number) => !held.has(number)));
+    for (const stage of selection.input.stages) {
+      const held = new Set(selection.units.filter((unit) => unit.stage === stage && unit.status === "held" && unit.chapter !== undefined).map((unit) => unit.chapter as number));
+      add(OBJECT_OF_STAGE[stage], selection.input.chapters.filter((number) => !held.has(number)));
     }
   }
   for (const unit of queueUnits(state.editorial)) add(unit.object, [unit.chapter]);
@@ -357,7 +363,7 @@ function buildContext(input: DotsInput): Context {
   const sceneOutcomes: Context["sceneOutcomes"] = { plan: new Map(), scripting: new Map(), writing: new Map() };
   const selection = selectionOf(state);
   const editorial = state?.editorial;
-  const selected = new Set((selection?.runs ?? []).map((run) => run.runId));
+  const selected = new Set((selection?.units ?? []).flatMap((unit) => [...(unit.runIds ?? []), ...(unit.direct ? [unit.direct.runId] : [])]));
   const queued: Context["queued"] = { plan: new Set(), scripting: new Set(), writing: new Set() };
   for (const unit of queueUnits(editorial)) {
     if (!unit.ended) queued[unit.object].add(unit.chapter);

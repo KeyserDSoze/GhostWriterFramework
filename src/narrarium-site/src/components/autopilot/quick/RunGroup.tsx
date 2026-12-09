@@ -1,18 +1,17 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { BookOpen, ChevronDown, CircleHelp, Loader2, Pause, Play, Plus, SkipForward, Square, Trophy } from "lucide-react";
+import type { PilotSummary } from "narrarium-engine";
+import { ChevronDown, CircleHelp, Loader2, Pause, Play, Plus, SkipForward, Square, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { studioResultHref } from "@/autopilot/editorialRound";
+import { PilotButton } from "@/components/autopilot/pilot/PilotButton";
 import { scalettaHref } from "@/autopilot/pageRoute";
+import { CARD_LEAVES_TO_BAND, pilotText } from "@/autopilot/pilotModel";
 import type { RetryWait } from "@/autopilot/retry";
 import type { QuickModel } from "@/components/autopilot/quick/model";
 import { MENU_CONTENT, MENU_ITEM, MenuText, Reason } from "@/components/autopilot/quick/parts";
-
-/** The target of a finger: 44 px where the pointer is coarse. */
-const TARGET = "[@media(pointer:coarse)]:h-11";
 
 /**
  * The first group of the bar: what runs. A run that goes on has a pause (after the step, which is what a click does, or at the end of the
@@ -20,13 +19,13 @@ const TARGET = "[@media(pointer:coarse)]:h-11";
  * a menu to run one step, one chapter, or until the author stops it.
  * The one main action is the one with the colour of the main action, and it changes with the state: Pause, Approve the plan and continue,
  * Resume, Answer the question, Retry; for a book that is complete, Add chapters (the configuration is where more chapters are asked for), or
- * Write the new chapters once the settings ask for more than the plan has. When the autopilot stopped on purpose because its editorial round is over, the main action is
- * to see the result in the Studio (the drafts wait there), and «Resume the autopilot» is the second one, with the words that say what it does and does not do.
+ * Write the new chapters once the settings ask for more than the plan has. When the engine says what the pilot does next (`summary.pilot`), the main action is that one, with its label («Start the Scripts»,
+ * «Let the Director decide the design»…): the page's card carries it already (`primary: "hide"`), the live panel, the hub and the bar of a phone carry it here.
  * `runExtra` is whatever the page puts next to it (Read chapter 4);
  * `trailing` ends the row (the button that opens the other groups of a bar that is condensed).
  */
-export function RunGroup({ model, profileHintId, runExtra, trailing }: { model: QuickModel; profileHintId?: string; runExtra?: ReactNode; trailing?: ReactNode }) {
-  return model.control.running ? <Running model={model} trailing={trailing} /> : <Stopped model={model} profileHintId={profileHintId} runExtra={runExtra} trailing={trailing} />;
+export function RunGroup({ model, profileHintId, runExtra, trailing, primary = "show", pilot }: { model: QuickModel; profileHintId?: string; runExtra?: ReactNode; trailing?: ReactNode; /** The pilot whose primary action the bar carries. */ pilot?: PilotSummary | null; /** `hide`: the main action is in a card of the page, so the band keeps only «Run only…». */ primary?: "show" | "hide" }) {
+  return model.control.running ? <Running model={model} trailing={trailing} /> : <Stopped model={model} profileHintId={profileHintId} runExtra={runExtra} trailing={trailing} primary={primary} pilot={pilot ?? model.pilot} />;
 }
 
 /**
@@ -130,8 +129,9 @@ function Running({ model, trailing }: { model: QuickModel; trailing?: ReactNode 
   );
 }
 
-function Stopped({ model, profileHintId, runExtra, trailing }: { model: QuickModel; profileHintId?: string; runExtra?: ReactNode; trailing?: ReactNode }) {
-  const { t } = useTranslation();
+function Stopped({ model, profileHintId, runExtra, trailing, primary, pilot }: { model: QuickModel; profileHintId?: string; runExtra?: ReactNode; trailing?: ReactNode; primary: "show" | "hide"; pilot: PilotSummary | null }) {
+  const { t, i18n } = useTranslation();
+  const language = i18n.resolvedLanguage ?? i18n.language;
   const { commands, busy, acting, noAi, awaitingPlan, completed, summary, named, ids, variant } = model;
   if (summary.question) {
     return (
@@ -177,32 +177,27 @@ function Stopped({ model, profileHintId, runExtra, trailing }: { model: QuickMod
     );
   }
   const blocked = acting || noAi;
-  const round = model.roundFinished;
-  const touch = round ? TARGET : undefined;
   // A run that never started is started, not resumed: the card of the page of every book says it (the page of the book has its own invitation).
   const starting = variant === "hub" && summary.status === "idle";
   const main = extending ? t("autopilot.actions.writeNewChapters") : awaitingPlan ? t("autopilot.actions.approvePlan") : summary.status === "error" ? t("autopilot.actions.retry") : starting ? t("autopilot.actions.start") : t("autopilot.actions.resume");
-  const described = [round ? ids.roundHint : undefined, model.profileStop ? profileHintId : undefined, noAi ? ids.noAi : undefined].filter(Boolean).join(" ") || undefined;
-  const resumeLabel = round ? t("autopilot.roundDone.resume") : main;
+  const described = [model.profileStop ? profileHintId : undefined, noAi ? ids.noAi : undefined].filter(Boolean).join(" ") || undefined;
+  const pilotAction = pilot ? pilot.next.primary : null;
   return (
-    <div className={cn("flex flex-wrap items-center gap-2", variant === "dock" && !round && "max-sm:grid max-sm:grid-cols-2 max-sm:items-stretch max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-9 max-sm:[&>button]:w-full max-sm:[&>button]:justify-center max-sm:[&>button]:whitespace-normal max-sm:[&>p]:col-span-2")}>
-      {round && (
-        <Button asChild size="sm" className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-left [@media(pointer:coarse)]:min-h-11">
-          <Link to={studioResultHref(model.bookId)} aria-label={named(t("autopilot.roundDone.studio"))}>
-            <BookOpen className="h-4 w-4" aria-hidden />{t("autopilot.roundDone.studio")}
-          </Link>
+    <div className={cn("flex flex-wrap items-center gap-2", variant === "dock" && "max-sm:grid max-sm:grid-cols-2 max-sm:items-stretch max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-9 max-sm:[&>button]:w-full max-sm:[&>button]:justify-center max-sm:[&>button]:whitespace-normal max-sm:[&>p]:col-span-2")}>
+      {(primary === "show" || !pilotAction || CARD_LEAVES_TO_BAND.has(pilotAction.id)) && (pilotAction ? (
+        <PilotButton bookId={model.bookId} action={pilotAction} size="sm" disabled={blocked} describedBy={described} name={named(pilotText(pilotAction.label, language))} className={variant === "page" ? "min-w-0 max-w-full flex-1 justify-start text-left" : "h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-left"} truncate={variant === "page"} />
+      ) : (
+        <Button size="sm" aria-label={named(main)} aria-describedby={described} disabled={blocked} onClick={() => void commands.resume()}>
+          {busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+          {main}
         </Button>
-      )}
-      <Button size="sm" variant={round ? "outline" : "default"} className={touch} aria-label={named(resumeLabel)} aria-describedby={described} disabled={blocked} onClick={() => void commands.resume()}>
-        {busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
-        {resumeLabel}
-      </Button>
+      ))}
       {runExtra}
       {!completed && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className={touch} aria-label={named(t("autopilot.quick.run.menu"))} aria-describedby={noAi ? ids.noAi : undefined} disabled={blocked}>
-              <SkipForward className="h-4 w-4" aria-hidden />{t("autopilot.quick.run.menu")}<ChevronDown className="h-4 w-4" aria-hidden />
+            <Button size="sm" variant="outline" aria-label={named(t("autopilot.quick.run.menu"))} aria-describedby={noAi ? ids.noAi : undefined} disabled={blocked}>
+              <SkipForward className="h-4 w-4" aria-hidden /><span className={variant === "page" ? "max-sm:sr-only" : undefined}>{t("autopilot.quick.run.menu")}</span><ChevronDown className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className={MENU_CONTENT}>
@@ -219,7 +214,6 @@ function Stopped({ model, profileHintId, runExtra, trailing }: { model: QuickMod
         </DropdownMenu>
       )}
       {trailing}
-      {round && <p id={ids.roundHint} className="basis-full text-xs text-muted-foreground">{t("autopilot.roundDone.resumeHint")}</p>}
       {noAi && (
         <Reason id={ids.noAi} className="max-w-none">
           {t("autopilot.quick.needsAi")} <Link className="underline" to="/app/settings/ai-integrations">{t("settingsSection.aiIntegrationsTitle")}</Link>

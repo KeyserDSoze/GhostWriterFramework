@@ -46,7 +46,10 @@ const scriptingIt = {
     },
     actions: {
       label: "Azioni sugli Script del capitolo",
-      generate: "Genera gli Script delle scene",
+      generate: "Veloce: solo il Ghostwriter",
+      generateNote: "Niente discussione, niente lettori: una proposta da confrontare.",
+      writeWithSquad: "Scrivi gli Script con la squadra",
+      noVote: "Il Ghostwriter da solo non dà voto: chiedi ai lettori per averne uno.",
       approve: "Approva gli Script del capitolo",
       approveAgain: "Approva di nuovo gli Script del capitolo",
       reopen: "Riapri gli Script del capitolo",
@@ -88,6 +91,8 @@ const scriptingIt = {
     },
     hub: {
       generateConsolidated: "Genera gli Script delle scene per ogni capitolo consolidato",
+      squad: "Scrivi gli Script di ogni capitolo con la squadra",
+      squadHint: "La squadra discute, scrive, vota e decide, un capitolo dopo l'altro. Poi scegli i capitoli e la squadra.",
       generateHint_one: "Per {{count}} capitolo su {{total}}, quello con la voce della Sinossi consolidata: una proposta, per le sue scene senza Script. Nessuna prosa viene scritta.",
       generateHint_other: "Per {{count}} capitoli su {{total}}, quelli con la voce della Sinossi consolidata: una proposta ciascuno, per le loro scene senza Script. Nessuna prosa viene scritta.",
       none: "Nessuna voce della Sinossi è ancora consolidata: approvane almeno una (qui sopra, o in Progettazione › Sinossi), poi genera i suoi Script.",

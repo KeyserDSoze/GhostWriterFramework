@@ -17,7 +17,7 @@ import "@/i18n/researchRuns";
 import "@/i18n/script";
 import "@/i18n/scriptEditor";
 import "@/i18n/scripting";
-import "@/i18n/selectiveRun";
+import "@/i18n/pilot";
 import "@/i18n/team";
 import "@/i18n/versionActions";
 import "@/i18n/webAccess";
@@ -51,8 +51,6 @@ const LABELS: Record<string, Label[]> = {
     ...["title", "bookTitle", "add", "scopeLabel", "save", "edit", "disable", "enable", "conflictConfirm"].map((key) => `environments.instructions.${key}`),
     ...["action", "generate", "compare", "keep", "keepBook"].map((key) => `environments.regenerate.${key}`),
     "outline.book.regenerate",
-    ...["tab", "title", "phases", "wholeCycle", "units", "book", "prompt", "room", "readers", "rounds", "budget", "finalDecision", "perPhase", "decision", "gating", "includeConsolidated", "prepare", "again"].map((key) => `selectiveRun.${key}`),
-    ["selectiveRun.start", { count: "N" }],
   ],
   "scene-scripts": [
     "nav.groupScripting",
@@ -87,7 +85,7 @@ const LABELS: Record<string, Label[]> = {
     "versionActions.readers.title", "versionActions.regenerate.label", "versionActions.regenerate.submit",
     ...["withLabel", "mode", "instructed", "promptLabel", "creative", "wishLabel", "brainstormer", "submit"].map((key) => `versionActions.merge.${key}`),
     "versionActions.provenance.title", "versionActions.provenance.valid", "versionActions.provenance.invalid", "versionActions.confirm.button", "versionActions.pending.title", "versionActions.pending.continue",
-    "editorialRuns.run.details", "selectiveRun.tab", "routing.task.merge", "settingsSection.aiRouterTitle",
+    "editorialRuns.run.details", "autopilot.config.tabs.pilot", "routing.task.merge", "settingsSection.aiRouterTitle",
   ],
   "provocateurs-guardians": [
     "routing.task.provocateurs", "routing.task.guardians", "nav.team", "wildcardsMenu.ideas", "wildcardsMenu.selection", "routing.task.wildcards", "nav.autopilotSettings", "settingsSection.aiRouterTitle",
@@ -127,11 +125,11 @@ const LABELS: Record<string, Label[]> = {
   ],
   outline: [
     "nav.groupDesign", "environments.consolidation.approve", "environments.consolidation.approveAgain", "environments.consolidation.selectShown", "environments.consolidation.approveSelected", "environments.consolidation.reopenSelected",
-    "outline.facet.toApprove", "environments.consolidation.autopilotSelected", "environments.approval.title", ["environments.approval.approve_other", { count: "N" }], "environments.regenerate.action", "outline.book.regenerate", "selectiveRun.tab",
+    "outline.facet.toApprove", "environments.consolidation.autopilotSelected", "environments.approval.title", ["environments.approval.approve_other", { count: "N" }], "environments.regenerate.action", "outline.book.regenerate", "autopilot.config.tabs.pilot",
     "versionActions.actions.readers", "versionActions.actions.regenerate", "versionActions.actions.merge",
   ],
   autopilot: [
-    "autopilot.config.tabs.selective", "autopilot.review.wildcards.title", "autopilot.review.wildcards.plateau.label", "autopilot.checkpoint.title", "autopilot.failure.kind.persistence.title", "routing.policy.title", "routing.groups.team",
+    "autopilot.config.tabs.pilot", "autopilot.review.wildcards.title", "autopilot.review.wildcards.plateau.label", "autopilot.checkpoint.title", "autopilot.failure.kind.persistence.title", "routing.policy.title", "routing.groups.team",
   ],
   "ai-router": [
     "routing.groups.team", "routing.task.brainstormer", "routing.task.ghostwriter", "routing.task.autopilot", "routing.task.provocateurs", "routing.task.guardians", "routing.task.wildcards", "routing.task.review",

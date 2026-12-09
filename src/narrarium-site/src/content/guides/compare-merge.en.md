@@ -35,7 +35,7 @@ Adopting an alternative makes its proposals accepted ideas of the book's memory 
 
 ## What is never done without you
 
-Nothing is applied by itself: a proposal waits for your choice, unless you let the Director decide in advance (in an editorial run, or in **Chosen units**), and then only a valid, complete version that is not stale and respects your locks. A locked decision, a frozen chapter and your working draft are never overridden. **Keep current** never calls the AI behind your back.
+Nothing is applied by itself: a proposal waits for your choice, unless you let the Director decide in advance (in an editorial run, or in **Pilot plan**), and then only a valid, complete version that is not stale and respects your locks. A locked decision, a frozen chapter and your working draft are never overridden. **Keep current** never calls the AI behind your back.
 
 ## When something goes wrong
 

@@ -3,7 +3,10 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { CircleCheck, CircleDashed, TriangleAlert, UserCog } from "lucide-react";
 import { brainstormerProfilePath, directorProfilePath, evaluationStylePath, parseBrainstormer, parseDirector, parseEvaluationStyle, parseGhostwriter, parseReaderPersona, type AutopilotStateSummary, type BookFileContent } from "narrarium-engine";
+import "@/i18n/pilot";
 import { Card } from "@/components/autopilot/Card";
+import { PILOT_STAGE_ORDER } from "@/autopilot/pilotModel";
+import { usePilot } from "@/autopilot/usePilot";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { isProblemLine, isProfileProblemStop, problemLines } from "@/autopilot/stopReason";
 import type { BookStructure } from "@/types/book";
@@ -113,8 +116,26 @@ export function ProfilesUsed({ book, branch, structure, summary }: { book: BookE
     return present[key] ? "present" : "default";
   };
 
+  const pilot = usePilot(book.id);
+  const fielded = pilot?.plan ?? null;
+
   return (
     <Card id="autopilot-profiles" title={t("autopilot.config.sections.profiles")} icon={<UserCog className="h-4 w-4 text-primary" aria-hidden="true" />}>
+      <section aria-labelledby="autopilot-fielded-title" data-fielded-now="" className="space-y-2 rounded-lg border p-3">
+        <h3 id="autopilot-fielded-title" className="text-sm font-semibold">{t("pilot.fielded.title")}</h3>
+        <p className="text-xs text-muted-foreground">{fielded ? t("pilot.fielded.hint") : t("pilot.fielded.none")}</p>
+        {fielded && (
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {PILOT_STAGE_ORDER.map((stage) => (
+              <li key={stage} data-fielded-stage={stage} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+                <span className="font-medium">{t(`pilot.stage.${stage}`)}</span>
+                <span className="min-w-0 break-words text-muted-foreground">{fielded.stages[stage].on ? (fielded.resolved[stage]?.squadName ?? fielded.stages[stage].squad) : t("pilot.state.off")}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link to={`/app/books/${encodeURIComponent(book.id)}/team/squads`} className="inline-flex min-h-6 items-center text-sm font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("pilot.fielded.link")}</Link>
+      </section>
       <p className="text-sm text-muted-foreground">{t("autopilot.config.profiles.description")}</p>
       <ul className="divide-y rounded-lg border">
         {PROFILES.map(({ key, titleKey, path, files }) => {

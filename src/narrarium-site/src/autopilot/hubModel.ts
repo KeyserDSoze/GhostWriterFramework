@@ -1,5 +1,4 @@
 import type { AutopilotActivity, AutopilotState, AutopilotStateSummary, AuthorReviewKind } from "narrarium-engine";
-import { editorialReady } from "@/autopilot/editorialRound";
 import { matchKey } from "@/lib/matchText";
 
 /**
@@ -10,12 +9,12 @@ import { matchKey } from "@/lib/matchText";
 
 /**
  * The state of a book's autopilot, as its card says it in words: it never started, it runs (or waits to try a failed step again), it is paused
- * (or its plan waits for the author's approval), its editorial round is finished (it stopped on purpose, and the drafts wait in the Studio), it
+ * (or its plan waits for the author's approval), a stage of its pilot is finished (it stopped on purpose, and the pilot says what comes next), it
  * waits for an answer (or for profile files to be corrected), it stopped on an error, or the book is finished.
  */
-export type HubState = "new" | "running" | "retrying" | "paused" | "roundDone" | "plan" | "review" | "question" | "profiles" | "error" | "completed";
+export type HubState = "new" | "running" | "retrying" | "paused" | "stageDone" | "plan" | "review" | "question" | "profiles" | "error" | "completed";
 
-export const HUB_STATES: readonly HubState[] = ["new", "running", "retrying", "paused", "roundDone", "plan", "review", "question", "profiles", "error", "completed"];
+export const HUB_STATES: readonly HubState[] = ["new", "running", "retrying", "paused", "stageDone", "plan", "review", "question", "profiles", "error", "completed"];
 
 /** The order of the cards: what asks the author something comes first, then what runs, then the rest. */
 export type HubRank = 0 | 1 | 2;
@@ -25,12 +24,12 @@ interface StateFacts {
   question: AutopilotStateSummary["question"];
   retry?: AutopilotStateSummary["retry"];
   awaitingPlan: boolean;
-  /** The pause is the one of an editorial round that is over (`editorialReady`). */
-  roundOver?: boolean;
+  /** The pause is the one at the end of a stage of the pilot (`summary.pilot.stoppedAt`). */
+  stageEnd?: boolean;
   reviewKind?: AuthorReviewKind;
 }
 
-function classify({ status, question, retry, awaitingPlan, roundOver, reviewKind }: StateFacts): HubState {
+function classify({ status, question, retry, awaitingPlan, stageEnd, reviewKind }: StateFacts): HubState {
   switch (status) {
     case "running":
       return retry ? "retrying" : "running";
@@ -41,7 +40,7 @@ function classify({ status, question, retry, awaitingPlan, roundOver, reviewKind
       if (reviewKind === "synopsis-consolidated" || reviewKind === "plan-approved") return "plan";
       return "profiles";
     case "paused":
-      return awaitingPlan ? "plan" : roundOver ? "roundDone" : "paused";
+      return awaitingPlan ? "plan" : stageEnd ? "stageDone" : "paused";
     case "error":
       return "error";
     case "completed":
@@ -53,9 +52,10 @@ function classify({ status, question, retry, awaitingPlan, roundOver, reviewKind
 }
 
 /** The state of a book whose summary was worked out (the card has it: `useAutopilotControl`). */
-export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "reviewRequest"> | null, state: Pick<AutopilotState, "plan" | "planning" | "editorial"> | null): HubState {
+/** With a pilot plan, the planning gates of the old pipeline are not the book's to approve: the pilot's own stops (its stage ends, its consent) are. */
+export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "reviewRequest" | "pilot"> | null, state: Pick<AutopilotState, "plan" | "planning" | "editorial"> | null): HubState {
   if (!summary) return "new";
-  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: planningWaits(state), roundOver: editorialReady(state, summary.status), reviewKind: summary.reviewRequest?.kind });
+  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: !summary.pilot?.plan && planningWaits(state), stageEnd: Boolean(summary.pilot?.stoppedAt), reviewKind: summary.reviewRequest?.kind });
 }
 
 function planningWaits(state: Pick<AutopilotState, "plan" | "planning"> | null): boolean {
@@ -76,7 +76,7 @@ export function hubStateOf(state: AutopilotState | null, live: AutopilotStateSum
     question: fresh ? fresh.question : state.question,
     retry: fresh?.retry,
     awaitingPlan: planningWaits(state),
-    roundOver: editorialReady(state, status),
+    stageEnd: Boolean(fresh?.pilot?.stoppedAt),
     reviewKind: fresh?.reviewRequest?.kind ?? state.reviewRequests?.find((request) => request.id === state.review?.qualityReviewId || request.id === state.bookQualityReviewId)?.kind,
   });
 }

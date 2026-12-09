@@ -69,10 +69,67 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
     expect(menuOfBook.getByRole("link", { name: t("nav.team") })).toHaveAttribute("href", `${ROOT}/team`);
   });
 
-  it("lists the nine members of the team nowhere in the menu: they open from the Team page", () => {
+  const MEMBERS = ["team/squads", "director", "brainstormer", "ghostwriters", "researchers", "provocateurs", "guardians", "auditors", "evaluation-style", "simulated-readers"].map((member) => `${ROOT}/${member}`);
+
+  it("keeps the Squads and the nine members under the Team row, closed until the author opens them", () => {
     open(menu, ROOT);
-    const all = allHrefs();
-    for (const member of ["director", "brainstormer", "ghostwriters", "researchers", "provocateurs", "guardians", "auditors", "evaluation-style", "simulated-readers", "planning/presets"]) expect(all).not.toContain(`${ROOT}/${member}`);
+    for (const href of MEMBERS) expect(allHrefs()).not.toContain(href);
+    const toggle = screen.getByRole("button", { name: /Team/, expanded: false });
+    expect(toggle).toHaveAttribute("data-nav-branch", `${ROOT}/team`);
+    expect(toggle.className).toMatch(/\[@media\(pointer:coarse\)\]:h-11/);
+    fireEvent.click(toggle);
+    const list = document.getElementById(toggle.getAttribute("aria-controls") ?? "") as HTMLElement;
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // The Squads come first, then the members as the Team page lists them; the row of the Team itself stays a link to the overview.
+    expect(hrefs(list)).toEqual(MEMBERS);
+    expect(within(list).getByRole("link", { name: t("nav.squads") })).toHaveAttribute("href", `${ROOT}/team/squads`);
+    expect(screen.getByRole("link", { name: t("nav.team") })).toHaveAttribute("href", `${ROOT}/team`);
+    fireEvent.click(screen.getByRole("button", { name: /Team/, expanded: true }));
+    for (const href of MEMBERS) expect(allHrefs()).not.toContain(href);
+  });
+
+  it("remembers the Team branch for this book, and not for another", () => {
+    const view = open(menu, ROOT);
+    fireEvent.click(screen.getByRole("button", { name: /Team/, expanded: false }));
+    expect(useNavGroupsStore.getState().choices[`${ROOT.split("/").pop()}:${ROOT}/team`]).toBe("open");
+    view.unmount();
+    open(menu, ROOT);
+    expect(screen.getByRole("button", { name: /Team/ })).toHaveAttribute("aria-expanded", "true");
+    expect(allHrefs()).toContain(`${ROOT}/team/squads`);
+    cleanup();
+    act(() => useNavGroupsStore.setState({ choices: { "book-2:/app/books/book-2/team": "open" } }));
+    open(menu, ROOT);
+    expect(screen.getByRole("button", { name: /Team/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it.each([
+    [`${ROOT}/director`, `${ROOT}/director`],
+    [`${ROOT}/team/squads`, `${ROOT}/team/squads`],
+    [`${ROOT}/simulated-readers`, `${ROOT}/simulated-readers`],
+  ])("opens the Team branch on a member (%s): the member is the page, the Team row the softer entry above it", (path, member) => {
+    open(menu, path);
+    const toggle = screen.getByRole("button", { name: /Team/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const menuOfBook = within(screen.getByRole("navigation", { name: BOOK.name }));
+    const current = menuOfBook.getAllByRole("link").filter((link) => link.hasAttribute("aria-current"));
+    expect(current.map((link) => [link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([[`${ROOT}/team`, "true"], [member, "page"]]);
+    expect(current[1].classList.contains("bg-primary")).toBe(true);
+    expect(current[0].classList.contains("bg-primary")).toBe(false);
+  });
+
+  it("opens the Team branch on the overview, and a branch closed by hand on its own page stays closed on that page", () => {
+    open(menu, `${ROOT}/team`);
+    const toggle = screen.getByRole("button", { name: /Team/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(allHrefs()).toContain(`${ROOT}/team/squads`);
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: /Team/ })).toHaveAttribute("aria-expanded", "false");
+    expect(allHrefs()).not.toContain(`${ROOT}/team/squads`);
+  });
+
+  it("names the branch button after its entry, in the language of the app", () => {
+    open(menu, ROOT, "it");
+    expect(screen.getByRole("button", { name: i18n.t("nav.expandBranch", { name: i18n.t("nav.team") }) })).toBeInTheDocument();
   });
 
   it("keeps the canon after the groups, with the book's settings inside the Book group", () => {
@@ -132,9 +189,6 @@ describe.each<Menu>(["desktop", "mobile"])("the menu of a book (%s)", (menu) => 
   });
 
   it.each([
-    [`${ROOT}/director`, "nav.team"],
-    [`${ROOT}/simulated-readers`, "nav.team"],
-    [`${ROOT}/planning/presets`, "nav.studio"],
     [`${ROOT}/scripting/003-the-wreck`, "nav.groupScripting"],
     [`${ROOT}/chapters/003-the-wreck`, "nav.groupWriting"],
     [`${ROOT}/chapters/003-the-wreck/paragraphs/2/workspace/draft`, "nav.groupWriting"],

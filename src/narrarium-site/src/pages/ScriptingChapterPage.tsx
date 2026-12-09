@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, ChevronDown, ChevronRight, Clapperboard, ExternalLink, FileText, Hourglass, ListTree, Loader2, MoreHorizontal, PenLine, Play, RotateCcw, Save, Users, Wand2, X } from "lucide-react";
@@ -16,6 +16,7 @@ import { GenerateScriptsDialog, type GenerateScriptsAsk } from "@/components/scr
 import { ScriptCompare } from "@/components/script/ScriptCompare";
 import { ScriptEditor } from "@/components/script/ScriptEditor";
 import { ScriptEvaluations, evaluationRunning } from "@/components/script/ScriptEvaluations";
+import { SceneVoteChip, ScriptScoreBadge } from "@/components/script/ScriptScoreBadge";
 import { useScriptBlockActions } from "@/components/script/useScriptBlockActions";
 import { useScriptDocument } from "@/components/script/useScriptDocument";
 import { studioChapterHref } from "@/autopilot/editorialRound";
@@ -31,6 +32,10 @@ import type { BookStructure } from "@/types/book";
 import { cn } from "@/lib/utils";
 import "@/i18n/environments";
 import "@/i18n/scripting";
+import "@/i18n/squadRound";
+
+/** The squad round (the explainer, the squads and the estimate): loaded when the author opens it. */
+const SquadRoundDialog = lazy(() => import("@/components/squads/SquadRoundDialog"));
 
 /**
  * The Scripting area of one chapter (mandate 2 §6.1, B08): the whole chapter on one page — its entry of the Synopsis (consolidated or not), its goal and
@@ -110,7 +115,7 @@ function SceneEditor({ host, view, scene, structure, bookId, onSaved, onClose, o
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={() => void save()} disabled={saving} data-scene-save={scene.slot}>{saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{saving ? t("scripting.scene.saving") : t("scripting.scene.save")}</Button>
         <Button size="sm" variant="outline" onClick={onClose} disabled={saving}><X className="h-4 w-4" aria-hidden="true" />{t("scripting.scene.close")}</Button>
-        {feedback && <p role={feedback.tone === "error" ? "alert" : "status"} className={cn("text-sm", feedback.tone === "error" ? "text-destructive" : "text-emerald-800 dark:text-emerald-300")}>{feedback.text}</p>}
+      {feedback && <p role={feedback.tone === "error" ? "alert" : "status"} className={cn("text-sm", feedback.tone === "error" ? "text-destructive" : "text-emerald-800 dark:text-emerald-300")}>{feedback.text}</p>}
       </div>
     </div>
   );
@@ -151,6 +156,7 @@ function SceneCard({ host, view, scene, open, editing, structure, bookId, busy, 
       <ul aria-label={t("scripting.scene.stateLabel", { number: scene.number })} className="flex flex-wrap gap-1.5">
         <UnitPhaseChip level="scripting" phase={scene.state.phase} />
         <UnitFlagChips flags={scene.state.flags} />
+        <SceneVoteChip vote={scene.score} {...(view.score?.readers?.target !== undefined ? { target: view.score.readers.target } : {})} />
         {!scene.script && scene.planned && <li className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs">{scene.planned.goal ? t("scripting.scene.plannedGoal", { goal: scene.planned.goal }) : t("scripting.scene.planned")}</li>}
         {problems > 0 && <li data-scene-problems={problems} className="inline-flex items-center rounded-full border border-amber-500/50 px-2.5 py-0.5 text-xs text-amber-900 dark:text-amber-200">{t("scripting.scene.problems", { count: problems })}</li>}
         <li data-scene-prose={scene.prose} className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs", scene.prose === "stale" && "border-orange-500/50 text-orange-900 dark:text-orange-200")}><PenLine className="h-3.5 w-3.5" aria-hidden="true" />{t(`scripting.scene.prose.${scene.prose}`)}</li>
@@ -219,6 +225,8 @@ export function ScriptingChapterPage() {
   const [comparing, setComparing] = useState<string | null>(null);
   const [synopsisOpen, setSynopsisOpen] = useState(false);
   const [generate, setGenerate] = useState<{ scene?: { slot: string; title: string } } | null>(null);
+  const [squadOpen, setSquadOpen] = useState(false);
+  const [squadStarted, setSquadStarted] = useState<"started" | "added" | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   // What approving the chapter's Synopsis entry did (in Design), said in the entry's section and focused there.
@@ -356,12 +364,15 @@ export function ScriptingChapterPage() {
           <UnitPhaseChip level="scripting" phase={view.state.phase} prefix={t("environments.level.scripting")} />
           <UnitFlagChips flags={view.state.flags} />
         </ul>
+        {hasScripts && <ScriptScoreBadge score={view.score} />}
         {view.state.flags.stale.length > 0 && <p className="text-sm text-amber-900 dark:text-amber-200" data-scripting-stale="">{t("scripting.state.stale")}</p>}
         {view.madeFromChanged.length > 0 && <p className="text-sm text-amber-900 dark:text-amber-200" data-scripting-made-from="changed">{t("scripting.state.madeFromChanged")}</p>}
       </header>
 
       <div role="toolbar" aria-label={t("scripting.actions.label")} aria-orientation="horizontal" onKeyDown={moveToolbarFocus} className="flex flex-wrap gap-2" data-scripting-actions="">
-        <Button size="sm" className={COARSE} disabled={busy} onClick={() => setGenerate({})} data-scripting-generate=""><Wand2 className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.generate")}</Button>
+        <Button size="sm" className={COARSE} disabled={busy} onClick={() => setSquadOpen(true)} data-scripting-squad=""><Users className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.writeWithSquad")}</Button>
+        <Button size="sm" variant="outline" className={COARSE} disabled={busy} aria-describedby="scripting-quick-note" onClick={() => setGenerate({})} data-scripting-generate=""><Wand2 className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.generate")}</Button>
+        {hasScripts && <Button size="sm" variant="outline" className={COARSE} disabled={busy} onClick={() => void ask("readers")} data-scripting-ask-readers=""><Users className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.askReaders")}</Button>}
         {hasScripts && (chapterConsolidated
           ? <Button size="sm" variant="outline" className={COARSE} disabled={busy} onClick={() => void consolidate([view.ref, ...view.scenes.filter((scene) => scene.state.phase === "consolidated").map((scene) => scene.ref)], true)} data-scripting-reopen=""><RotateCcw className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.reopen")}</Button>
           : <Button size="sm" variant="outline" className={COARSE} disabled={busy} onClick={() => void consolidate([view.ref, ...view.scenes.filter((scene) => scene.script).map((scene) => scene.ref)], false)} data-scripting-consolidate=""><CheckCircle2 className="h-4 w-4" aria-hidden="true" />{view.state.phase === "reopened" ? t("scripting.actions.approveAgain") : t("scripting.actions.approve")}</Button>)}
@@ -372,7 +383,6 @@ export function ScriptingChapterPage() {
             <Button size="sm" variant="outline" className={COARSE} disabled={busy} aria-label={t("scripting.actions.more")} data-scripting-more=""><MoreHorizontal className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.moreLabel")}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {hasScripts && <DropdownMenuItem className={cn("gap-2", COARSE)} onSelect={() => void ask("readers")} data-scripting-ask-readers=""><Users className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.askReaders")}</DropdownMenuItem>}
             {hasScripts && <DropdownMenuItem className={cn("gap-2", COARSE)} onSelect={() => void ask("director")} data-scripting-ask-director=""><Clapperboard className="h-4 w-4" aria-hidden="true" />{t("scripting.actions.askDirector")}</DropdownMenuItem>}
             <DropdownMenuItem className={cn("gap-2", COARSE)} onSelect={() => void run(async () => {
               const started = await startScriptingRun(host, { chapter: view.chapter.number, title: chapterTitle });
@@ -385,6 +395,13 @@ export function ScriptingChapterPage() {
         </DropdownMenu>
         {busy && <span role="status" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("scripting.actions.working")}</span>}
       </div>
+        <p id="scripting-quick-note" className="max-w-3xl text-xs text-muted-foreground" data-scripting-quick-note="">{t("scripting.actions.generateNote")}</p>
+      {squadStarted && (
+        <p role="status" data-scripting-squad-started={squadStarted} className="flex flex-wrap items-center gap-x-3 text-sm text-emerald-800 dark:text-emerald-300">
+          {t(squadStarted === "added" ? "squadRound.added" : "squadRound.started")}
+          <Link to={`/app/books/${encodeURIComponent(bookId)}/autopilot`} className="inline-flex min-h-6 items-center underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("squadRound.openAutopilot")}</Link>
+        </p>
+      )}
       {feedback && <p role={feedback.tone === "error" ? "alert" : "status"} data-scripting-feedback={feedback.tone} className={cn("text-sm", feedback.tone === "error" ? "text-destructive" : "text-emerald-800 dark:text-emerald-300")}>{feedback.text}</p>}
 
       <section aria-labelledby="scripting-synopsis-title" className="space-y-2 rounded-2xl border border-layer bg-card p-4 shadow-sm" data-scripting-synopsis="">
@@ -474,7 +491,7 @@ export function ScriptingChapterPage() {
         {runWithout && <p className="text-sm text-muted-foreground" data-scripting-run-without={runWithout}>{t("scripting.proposals.noneOfRun", { run: runWithout })}</p>}
         {view.candidates.length === 0 ? <p className="text-sm text-muted-foreground">{t("scripting.proposals.none")}</p> : (
           <ul className="space-y-2">
-            {view.candidates.map(({ candidate, state }) => (
+            {view.candidates.map(({ candidate, state, score }) => (
               <li key={candidate.id} id={`script-proposal-${candidate.id}`} data-script-proposal={candidate.id} data-proposal-state={state} className="scroll-mt-20 space-y-2 rounded-xl border p-3">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{t(`scripting.proposals.origin.${candidate.origin}`)}</span>
@@ -483,8 +500,9 @@ export function ScriptingChapterPage() {
                   <span className={cn("rounded-full border px-2 py-0.5 text-xs", state === "stale" && "border-amber-500/50 text-amber-900 dark:text-amber-200")}>{t(`scripting.proposals.state.${state}`)}</span>
                   <Button size="sm" variant={comparing === candidate.id ? "default" : "outline"} className="ml-auto" aria-expanded={comparing === candidate.id} onClick={() => setComparing(comparing === candidate.id ? null : candidate.id)} data-proposal-compare={candidate.id}>{comparing === candidate.id ? t("scripting.proposals.hideCompare") : t("scripting.proposals.compare")}</Button>
                 </div>
+                <ScriptScoreBadge score={score} alone={!candidate.run} />
                 {candidate.prompt && <p className="break-words text-xs text-muted-foreground">{t("scripting.proposals.prompt", { prompt: candidate.prompt })}</p>}
-                {comparing === candidate.id && <ScriptCompare host={host} candidateId={candidate.id} onChanged={(next) => { if (next) setComparing(next); refresh(); }} />}
+                {comparing === candidate.id && <ScriptCompare host={host} candidateId={candidate.id} score={score} onChanged={(next) => { if (next) setComparing(next); refresh(); }} />}
               </li>
             ))}
           </ul>
@@ -495,6 +513,19 @@ export function ScriptingChapterPage() {
         <h2 id="scripting-evaluations-title" className="text-base font-semibold">{t("scripting.evaluations.title")}</h2>
         <ScriptEvaluations bookId={bookId} evaluations={view.evaluations} />
       </section>
+
+      {squadOpen && (
+        <Suspense fallback={null}>
+          <SquadRoundDialog
+            open
+            onOpenChange={(next) => { if (!next) setSquadOpen(false); }}
+            bookId={bookId}
+            family="scripting"
+            chapters={[{ number: view.chapter.number, title: chapterTitle, hasContent: hasScripts, upstreamApproved: !notConsolidated }]}
+            onStarted={(result) => { setSquadStarted(result.status); refresh(); }}
+          />
+        </Suspense>
+      )}
 
       <GenerateScriptsDialog
         open={generate !== null}

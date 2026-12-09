@@ -99,19 +99,21 @@ for (const mode of ["director", "director-brainstormer"] as const) {
     expect((await candidates(page)).map((draft) => draft.status), "three proposals wait").toEqual(["proposed", "proposed", "proposed"]);
 
     await page.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });
-    const card = page.locator("[data-editorial-ready]");
+    const card = page.locator("[data-next-action]");
     await expect(card).toBeVisible({ timeout: 30_000 });
-    // The round is finished, and the autopilot says so: the main action leads to the drafts in the Studio, and the Director is the alternative.
-    await expect(page.locator("[data-autopilot-band] [data-band-status]")).toContainText("Round finished");
-    await expect(card.getByRole("link", { name: "See the result in the Studio" })).toHaveAttribute("href", new RegExp(`/app/books/${BOOK.id}/planning/studio#synopsis-drafts$`));
+    // The pilot says what comes next: the Director decides the drafts (the one primary button), or the author reviews them in the Studio (a secondary link).
+    await expect(card.locator("[data-pilot-action='decide-design-director'], [data-pilot-action='decide-design-director-missing']")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("Resume the autopilot");
+    await expect(card.getByRole("link", { name: "Review it myself in the Studio" })).toHaveAttribute("href", new RegExp(`/app/books/${BOOK.id}/planning/studio#synopsis-drafts$`));
     // The same link is in the «More» menu of the quick bar.
     await page.getByRole("group", { name: /^Quick commands/ }).getByRole("button", { name: /^More/ }).click();
     await expect(page.getByRole("menuitem", { name: /Open the Studio/ }).or(page.getByRole("link", { name: /Open the Studio/ })).first()).toBeVisible();
     await page.keyboard.press("Escape");
 
-    await card.getByRole("button", { name: mode === "director" ? "Resolve with the Director" : "Resolve with Director and Brainstormer" }).click();
+    await card.locator("[data-pilot-action^='decide-design-director']").click();
     const dialog = page.getByRole("dialog", { name: "Resolve drafts" });
     await expect(dialog).toBeVisible();
+    await dialog.getByRole("radio", { name: mode === "director" ? "Resolve with the Director" : "Resolve with Director and Brainstormer" }).check();
     await expect(dialog).toContainText("It never bypasses what is yours");
     // Before it starts the dialog says where it will run (this book is kept in this browser, which must stay open) and that of a chapter's drafts only the newest is judged.
     await expect(dialog.locator("[data-resolve-where='browser']")).toContainText("This browser");
@@ -135,7 +137,7 @@ for (const mode of ["director", "director-brainstormer"] as const) {
     await expect(job.locator("[data-resolution-host='browser']")).toContainText("This browser");
     await expect(job.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
     ai.delayMs = 0;
-    await card.getByRole("link", { name: "See the result in the Studio" }).click();
+    await card.getByRole("link", { name: "Review it myself in the Studio" }).click();
     await expect(page).toHaveURL(new RegExp(`/app/books/${BOOK.id}/planning/studio#synopsis-drafts$`));
     // The Studio says the job once, at its top (what it is, where it runs, how far, Stop while it goes on), and beside the drafts the three drafts it goes through.
     const studioJob = page.locator("[data-studio-overview] [data-resolution-summary]");

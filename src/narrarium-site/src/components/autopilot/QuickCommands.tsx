@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import type { PilotSummary } from "narrarium-engine";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Loader2, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,10 @@ export interface QuickCommandsProps {
   framed?: boolean;
   /** What the page puts next to the main action of a run that is stopped (a button to read the chapter that was just closed). */
   runExtra?: ReactNode;
+  /** `hide`: the main action of the pilot is in a card of the page, so the bar keeps only what the card does not have (the page, when it is wide enough to show the card beside it). */
+  primary?: "show" | "hide";
+  /** The pilot the page read (with the local fallback for a book the engine has no summary of): the bar's main action is its primary one. Absent: the engine's `summary.pilot`. */
+  pilot?: PilotSummary | null;
   /** The bar for a place that is short of room (the band of a narrow page, the bar at the bottom of a phone): where the book is published and where it runs are behind a “More” button. */
   condensed?: boolean;
 }
@@ -39,7 +44,7 @@ const OWN_ACTIONS = new Set(["pause", "stop", "cancel-pause", "start", "options"
  * why in words next to it, and the control points at the words; every control has a name that says which book it commands and from which bar
  * (the page or the panel), so two bars on the same screen never repeat a name.
  */
-export function QuickCommands({ bookId, variant, profileHintId, heading, framed, runExtra, condensed = false }: QuickCommandsProps) {
+export function QuickCommands({ bookId, variant, profileHintId, heading, framed, runExtra, condensed = false, primary = "show", pilot }: QuickCommandsProps) {
   const { t } = useTranslation();
   const model = useQuickModel(bookId, variant);
   const [more, setMore] = useState(false);
@@ -63,9 +68,11 @@ export function QuickCommands({ bookId, variant, profileHintId, heading, framed,
         model={model}
         profileHintId={profileHintId}
         runExtra={runExtra}
+        primary={primary}
+        pilot={pilot ?? model.pilot}
         trailing={condensed && placed ? (
           <Button size="sm" variant="ghost" aria-expanded={more} aria-controls={more ? model.ids.more : undefined} aria-label={model.named(t("autopilot.quick.more"))} onClick={() => setMore((open) => !open)}>
-            <MoreHorizontal className="h-4 w-4" aria-hidden />{t("autopilot.quick.more")}<ChevronDown className={cn("h-4 w-4 transition-transform", more && "rotate-180")} aria-hidden />
+            <MoreHorizontal className="h-4 w-4" aria-hidden /><span className="max-sm:sr-only">{t("autopilot.quick.more")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", more && "rotate-180")} aria-hidden />
           </Button>
         ) : undefined}
       />

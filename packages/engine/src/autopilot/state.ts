@@ -6,6 +6,7 @@ import { clipText, countWords } from "../util/text.js";
 import { normalizeAutopilotEditorial } from "./editorial-runs.js";
 import { currentUnitOf, unitProgressOf } from "./current-unit.js";
 import { normalizeExistingContentPolicy } from "./existing-content.js";
+import { normalizePilotPlan } from "./pilot.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
 import { authorReviewRequest, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
@@ -254,7 +255,10 @@ export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAUL
   const existing = source.existing === null ? undefined : source.existing !== undefined ? normalizeExistingContentPolicy(source.existing, base.existing) : base.existing;
   // The account's profiles of the team the host recorded (B36): `null` takes them back; what is not a list of {id, slug, text} keeps what it was.
   const teamAccount = source.teamAccount === null ? undefined : readTeamAccount(source.teamAccount) ?? base.teamAccount;
+  // The pilot's plan (§4): `null` takes it back; what is not a plan (another version, no stages) keeps what was there.
+  const pilot = source.pilot === null ? undefined : source.pilot !== undefined ? normalizePilotPlan(source.pilot) ?? base.pilot : base.pilot;
   return {
+    ...(pilot ? { pilot } : {}),
     ...(existing ? { existing } : {}),
     ...(teamAccount?.length ? { teamAccount } : {}),
     readers: asBoolean(source.readers, base.readers),

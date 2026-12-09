@@ -7,11 +7,13 @@ import type { BookSnapshot } from "../book/snapshot.js";
 import type { BookFileChange, BookStore } from "../book/store.js";
 import { parseMarkdown } from "../markdown/frontmatter.js";
 import { clipText, isItalian, truncate } from "../util/text.js";
+import { registerPayloadHooks } from "../editorial/hooks.js";
 import { designUnitRef } from "../editorial/consolidation/units.js";
 import type { EditorialIdea, EditorialReaderJudgement, EditorialRunConfig, EditorialRunState } from "../editorial/types.js";
 import { loadScriptCandidate, promoteScriptCandidate, keepCurrentScriptChanges, writeScriptCandidate, type ScriptCandidateSource } from "./candidates.js";
 import { loadScriptingChapter, type ScriptingChapter } from "./chapter.js";
 import { isScriptLedgerValidationError } from "./mutation.js";
+import { SCRIPT_SCENE_VOTES_PROPERTY, scriptPayloadHooks } from "./votes.js";
 import { readScriptScenes, scriptCheckLines, scriptVersionSchema, SCRIPT_GHOSTWRITER_RULES, scriptSyntaxReference, type ScriptReplyScene } from "./prompts.js";
 
 /**
@@ -52,6 +54,7 @@ export const SCRIPT_READER_RULES = [
   "You are reading a SCRIPT, not a finished text: the planned direction of the scenes (their events in order, the staging, the dialogues as intentions). The prose will be written from it later.",
   `Judge what the direction promises: ${SCRIPT_READING_CRITERIA.map((criterion) => CRITERION_WORDS[criterion]).join("; ")} — each from 1 to 10, with a short reason.`,
   "Never penalise the missing polish of prose (style, sentences, descriptions): the Script has none yet, on purpose. You are reading on your own: you have not seen what anyone else thinks.",
+  "Also vote EVERY scene on its own in `scenes`, each by the key in its heading (SCENE n [key]), from 1 to 10: where a scene is under 8 say in a short sentence what is weak in it and what you wish for it. Never skip a scene and never invent a key.",
 ].join("\n");
 
 /** The tool a reader of a Script answers with. */
@@ -70,6 +73,7 @@ export const EDITORIAL_SCRIPT_READING_TOOL: AiJsonSchema = {
       },
       confusion: { type: "array", items: { type: "string" }, description: "Where you were lost." },
       continue: { type: "boolean", description: "Would you want to read the scenes written?" },
+      scenes: SCRIPT_SCENE_VOTES_PROPERTY,
     },
     required: ["score", "reaction", "criteria"],
   },
@@ -106,6 +110,8 @@ export function scriptCriteriaLine(judgement: Pick<EditorialReaderJudgement, "cr
   return (judgement.criteria ?? []).map((entry) => `${entry.criterion.replace(/_/g, " ")} ${entry.score ?? "?"}`).join(", ");
 }
 
+registerPayloadHooks("script", scriptPayloadHooks);
+
 // ─── The version ──────────────────────────────────────────────────────────────
 
 /** The JSON schema of a version of Scripts, as the materializer returns it. */
@@ -127,7 +133,7 @@ export function readScriptPayload(version: unknown, previous: ScriptPayload | un
 
 /** A version of Scripts as the agents read it: every scene with its key; a reader reads only what a reader may (`scriptForReaders`: no truth, no guard, no note). */
 export function renderScriptPayload(payload: ScriptPayload, options: { forReaders?: boolean } = {}): string {
-  return payload.scenes.map((scene) => (options.forReaders ? `${scene.title}\n\n${scriptForReaders(scene.body)}` : `=== SCENE ${scene.number} [${scene.key}]: ${scene.title}\n${scene.body.trim() || "(no Script yet)"}`)).join("\n\n");
+  return payload.scenes.map((scene) => (options.forReaders ? `=== SCENE ${scene.number} [${scene.key}]: ${scene.title}\n\n${scriptForReaders(scene.body)}` : `=== SCENE ${scene.number} [${scene.key}]: ${scene.title}\n${scene.body.trim() || "(no Script yet)"}`)).join("\n\n");
 }
 
 /** The deterministic checks of a version (its syntax and what it says), as findings of the round anchored to their scene, line and block: no AI call. */

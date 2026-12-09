@@ -35,7 +35,7 @@ Adottare un'alternativa fa delle sue proposte idee accettate della memoria del l
 
 ## Che cosa non si fa mai senza di te
 
-Niente viene applicato da solo: una proposta aspetta la tua scelta, a meno che tu non abbia lasciato decidere il Direttore in anticipo (in un giro editoriale, o in **Unità scelte**), e allora solo una versione valida, completa, non superata e rispettosa dei tuoi blocchi. Una decisione bloccata, un capitolo congelato e la tua bozza di lavoro non vengono mai scavalcati. **Mantieni l'attuale** non chiama mai l'IA alle tue spalle.
+Niente viene applicato da solo: una proposta aspetta la tua scelta, a meno che tu non abbia lasciato decidere il Direttore in anticipo (in un giro editoriale, o in **Piano del pilota**), e allora solo una versione valida, completa, non superata e rispettosa dei tuoi blocchi. Una decisione bloccata, un capitolo congelato e la tua bozza di lavoro non vengono mai scavalcati. **Mantieni l'attuale** non chiama mai l'IA alle tue spalle.
 
 ## Quando qualcosa va storto
 

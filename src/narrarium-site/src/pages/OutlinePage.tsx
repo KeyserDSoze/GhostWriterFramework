@@ -664,7 +664,7 @@ export function OutlinePage() {
                       onClear={() => setSelected(new Set())}
                       onApprove={() => setBatch({ action: "approve", numbers: selectedList })}
                       onReopen={() => setBatch({ action: "reopen", numbers: selectedList })}
-                      autopilotHref={`${autopilotSettingsHref(bookId)}?units=${selectedList.join(",")}&phases=design#autopilot-selective`}
+                      autopilotHref={`${autopilotSettingsHref(bookId)}?units=${selectedList.join(",")}&phases=design#autopilot-pilot`}
                     />
                   )}
                   {units.unreadableLedgers.design && <Alert variant="destructive"><AlertDescription>{t("environments.consolidation.unreadable", { level: "design", problem: units.unreadableLedgers.design })}</AlertDescription></Alert>}

@@ -532,7 +532,9 @@ export async function useDraftChanges(candidate: SynopsisCandidate, active: Syno
   const at = options.now.toISOString();
   const warnings: string[] = [];
   const asAuthor = options.by === "author" || options.authorDelegated === true;
-  if (!asAuthor && active && active.intact === false && candidate.op !== "create") {
+  // An entry with nothing in it is nobody's: the pilot's fill (the first version of an empty entry) is the Director's to make.
+  const nothingWritten = Boolean(active && !active.title.trim() && !active.body.trim() && !active.ghostwriter && (active.frontmatter.design === undefined || isEmptyRecord(active.frontmatter.design as Record<string, unknown>)));
+  if (!asAuthor && active && active.intact === false && candidate.op !== "create" && !nothingWritten) {
     throw new EditorialVersionError("author_entry", it ? "La voce attiva è dell'autore: il Director non la sostituisce da solo." : "The active entry is the author's: the Director never replaces it on its own.");
   }
   const origin: OutlineOrigin = asAuthor ? "author" : "autopilot";

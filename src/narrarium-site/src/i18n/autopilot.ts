@@ -15,10 +15,14 @@ function addBundles(en: object, it: object): void {
  * Importing `@/i18n` here would initialize it as a side effect of importing these views.
  */
 export function loadAutopilotTranslations(): Promise<void> {
-  pending ??= Promise.all([import("@/i18n/locales/autopilot.en"), import("@/i18n/locales/autopilot.it")])
-    .then(([en, it]) => {
-      if (i18next.isInitialized || i18next.isInitializing) addBundles(en.default, it.default);
-      else i18next.on("initialized", () => addBundles(en.default, it.default));
+  pending ??= Promise.all([import("@/i18n/locales/autopilot.en"), import("@/i18n/locales/autopilot.it"), import("@/i18n/locales/pilot.en"), import("@/i18n/locales/pilot.it")])
+    .then(([en, it, pilotEn, pilotIt]) => {
+      const add = () => {
+        addBundles(en.default, it.default);
+        addBundles(pilotEn.default, pilotIt.default);
+      };
+      if (i18next.isInitialized || i18next.isInitializing) add();
+      else i18next.on("initialized", add);
     })
     .catch((error: unknown) => {
       pending = null;

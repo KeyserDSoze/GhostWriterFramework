@@ -31,6 +31,8 @@ export interface TestPersonalServer {
   aiConfigured(): Promise<boolean>;
   /** The books it hosts, as it lists them. `githubAuth`: how a GitHub book signs in to GitHub (`token`: a copy of a token the browser sent; `connection`: the server's own GitHub connection). */
   books(): Promise<Array<{ bookId: string; hasGithubToken?: boolean; githubAuth?: "token" | "connection" }>>;
+  /** The autopilot of a book as the server tells it (`GET /api/v1/books/:id/autopilot`): the state with the pilot's plan in `options.pilot` and `summary.pilot` (what the engine says is next), to read back what a plan edit (`PATCH …/autopilot/pilot`) did. */
+  autopilot(bookId: string): Promise<{ running: boolean; state: { options: { pilot?: any } } | null; summary: { pilot?: any } | null }>;
   /** The status of the server's own GitHub connection, as the server tells it (`GET /api/v1/github/connection`). */
   githubConnection(): Promise<{ state: string; login?: string; problem?: { code: string } }>;
   /** Start the server's own GitHub connection the way the page does (`POST /api/v1/github/connection`), for a spec that is about what comes after it. */
@@ -60,6 +62,7 @@ export async function startPersonalServer(options: PersonalServerOptions = {}): 
     pairing: { url: server.url, token, serverId: server.data.config.serverId, fingerprint: server.data.fingerprint, clientLabel: "e2e browser" },
     aiConfigured: async () => (await call("/ai")).configured === true,
     books: async () => ((await call("/books")).books ?? []) as Array<{ bookId: string; hasGithubToken?: boolean; githubAuth?: "token" | "connection" }>,
+    autopilot: async (bookId) => call(`/books/${encodeURIComponent(bookId)}/autopilot`),
     githubConnection: async () => call("/github/connection"),
     startGitHubConnection: async (site) => (await fetch(`${server.url}/api/v1/github/connection`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(site) })).json() as Promise<{ state: string }>,
     close: async () => {

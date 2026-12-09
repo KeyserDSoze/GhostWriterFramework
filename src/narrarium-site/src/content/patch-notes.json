@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.170.0",
+    "date": "2026-12-09",
+    "en": {
+      "title": "The Autopilot is a pilot with six stages, and the team is fielded in squads",
+      "summary": "Design, Scripts and writing are each created and then validated, with a squad of your choice for every stage, a single clear next action on the Autopilot page, and a Squads page in the Team group.",
+      "changes": [
+        "The Autopilot page now shows six stages (design, Scripts and writing, each created and then validated) with their counters, and one primary button that says exactly what it will do: «Let the Director decide the project and the missing chapters», «Continue with the Scripts», «Continue with the writing»… «Resume the autopilot» is gone. A plan dialog picks the stages, where to stop, validate at the end or after each unit, the budget, where it runs and, for every stage, the squad that works on it, each explained in plain words.",
+        "Squads are the lineups of the team for one kind of work (Director, Brainstormer, Ghostwriter, Provocateurs, Guardians, auditors, readers). They live in the book, come ready as Complete, Light and Minimal (every pass mark is 9), and you can create, duplicate and choose your own per family. The Team group in the menu expands to every member and to Squads, and the Team page says who is active on the book. The old Run presets are replaced by squads.",
+        "Scripts are written by the squad from the Scripting page («Write the Scripts with the squad», two clicks) with a vote from the readers on every scene and on the whole Script; later rounds rewrite only the weak scenes. «Quick: Ghostwriter alone» stays for small things. Chapters are written scene by scene from the approved Scripts with the full squad, and the Director can approve in your name only after you consent once in the plan.",
+        "The readers' average is now a real gate: a round passes only when the readers' average reaches the target. The personal server needs the new version (0.2.0) to run the pilot."
+      ]
+    },
+    "it": {
+      "title": "L'Autopilota è un pilota a sei fasi e la squadra si schiera in squadre",
+      "summary": "Progetto, Script e scrittura si creano e poi si convalidano, con una squadra a scelta per ogni fase, una sola azione successiva chiara nella pagina Autopilota e una pagina Squadre nel gruppo Squadra.",
+      "changes": [
+        "La pagina Autopilota mostra sei fasi (progetto, Script e scrittura, ciascuna creata e poi convalidata) con i contatori e un solo pulsante principale che dice cosa farà: «Lascia decidere al Direttore il progetto e i capitoli mancanti», «Vai avanti con gli Script», «Vai avanti con la scrittura»… «Riprendi l'autopilot» non c'è più. Una finestra del piano sceglie le fasi, dove fermarsi, se convalidare alla fine o dopo ogni unità, il budget, dove gira e, per ogni fase, la squadra che ci lavora, con il giro spiegato a parole.",
+        "Le squadre sono le formazioni del team per un tipo di lavoro (Direttore, Brainstormer, Ghostwriter, Provocatori, Guardiani, auditor, lettori). Stanno nel libro, arrivano pronte come Completa, Leggera e Minima (ogni soglia è 9) e puoi crearne, duplicarne e sceglierne di tue per ogni famiglia. Il gruppo Squadra nel menu si espande a tutti i membri e a Squadre, e la pagina Squadra dice chi è attivo sul libro. I vecchi Giri preimpostati sono sostituiti dalle squadre.",
+        "Gli Script li scrive la squadra dalla pagina Script («Scrivi gli Script con la squadra», due clic) con il voto dei lettori su ogni scena e sull'intero Script; i giri successivi riscrivono solo le scene deboli. «Veloce: solo il Ghostwriter» resta per le piccole cose. I capitoli si scrivono scena per scena dagli Script approvati con la squadra completa, e il Direttore può approvare a tuo nome solo dopo un tuo consenso, dato una volta nel piano.",
+        "La media dei lettori è ora un vero cancello: un giro passa solo quando la media dei lettori raggiunge l'obiettivo. Il server personale richiede la nuova versione (0.2.0) per far girare il pilota."
+      ]
+    }
+  },
+  {
     "version": "0.169.21",
     "date": "2026-12-08",
     "en": {

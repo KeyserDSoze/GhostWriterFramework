@@ -4,7 +4,7 @@ import type { ProsePayload } from "../editorial/payloads.js";
 import { parseMarkdown } from "../markdown/frontmatter.js";
 import { truncate } from "../util/text.js";
 import { writingScriptSource } from "./script.js";
-import type { WritingScriptPort } from "./request.js";
+import type { WritingScriptContext, WritingScriptPort } from "./request.js";
 import { listWritingUnits, type WritingChapter } from "./units.js";
 
 /**
@@ -28,6 +28,8 @@ export interface WritingMaterial {
   draftBase?: ProsePayload;
   /** The files read, with their hashes. */
   sources: Array<{ kind: "draft" | "script"; path: string; hash: string }>;
+  /** The scenes of the chapter that have a working draft or a Script, in order, with the draft's text and the Script's safe context: what a scene-by-scene write works from (`editorial/segments.ts`). */
+  scenes: Array<{ slot: string; number: number; title: string; uid?: string; draft?: string; script?: WritingScriptContext }>;
 }
 
 async function bodyOf(store: Pick<BookStore, "read">, path: string): Promise<string> {
@@ -44,12 +46,21 @@ async function bodyOf(store: Pick<BookStore, "read">, path: string): Promise<str
 export async function writingMaterial(store: BookStore, snapshot: BookSnapshot, input: { chapter: number; scene?: string; units?: readonly WritingChapter[]; script?: WritingScriptPort }): Promise<WritingMaterial> {
   const units = input.units ?? (await listWritingUnits(store, { snapshot }));
   const unit = units.find((entry) => entry.number === input.chapter);
-  if (!unit) return { text: "", sources: [] };
+  if (!unit) return { text: "", sources: [], scenes: [] };
   const chapter = { slug: unit.slug, number: unit.number, title: unit.title, ...(unit.uid ? { uid: unit.uid } : {}), draftOnly: unit.draftOnly };
   const scenes = unit.scenes.filter((scene) => !input.scene || scene.slot === input.scene);
   const sources: WritingMaterial["sources"] = [];
   const draftParts: string[] = [];
   const draftScenes: ProsePayload["scenes"] = [];
+  const sceneSources = new Map<string, WritingMaterial["scenes"][number]>();
+  const sceneOf = (scene: (typeof scenes)[number]) => {
+    let entry = sceneSources.get(scene.slot);
+    if (!entry) {
+      entry = { slot: scene.slot, number: scene.number, title: scene.title, ...(scene.uid ? { uid: scene.uid } : {}) };
+      sceneSources.set(scene.slot, entry);
+    }
+    return entry;
+  };
   if (!input.scene && unit.draft) {
     const notes = await bodyOf(store, unit.draft.path);
     if (notes) {
@@ -63,6 +74,7 @@ export async function writingMaterial(store: BookStore, snapshot: BookSnapshot, 
     if (!body) continue;
     draftParts.push(`### Scene ${scene.number} «${scene.title}» (${scene.slot})\n${truncate(body, DRAFT_MAX)}`);
     draftScenes.push({ key: scene.slot, number: scene.number, title: scene.title, text: body });
+    sceneOf(scene).draft = body;
     sources.push({ kind: "draft", path: scene.draft.path, hash: scene.draft.hash });
   }
   const scriptParts: string[] = [];
@@ -73,6 +85,7 @@ export async function writingMaterial(store: BookStore, snapshot: BookSnapshot, 
     if (!context?.text.trim()) continue;
     scriptParts.push(`### Scene ${scene.number} «${scene.title}» — ${context.approved ? "CONSOLIDATED: follow its events in their order and its obligations" : "not consolidated yet: a suggestion (where it differs, the plan, the decisions and the author's draft win)"}\n${truncate(context.text, SCRIPT_MAX)}`);
     sources.push({ kind: "script", path: context.path, hash: context.hash });
+    sceneOf(scene).script = context;
   }
   const text = [
     draftParts.length ? `THE AUTHOR'S WORKING DRAFT OF ${input.scene ? "THIS SCENE" : "THIS CHAPTER"} (her material, not the consolidated text: the events, facts and lines it settles are her direction; never contradict them without a decision):\n${draftParts.join("\n\n")}` : "",
@@ -83,5 +96,6 @@ export async function writingMaterial(store: BookStore, snapshot: BookSnapshot, 
     text: truncate(text, TOTAL_MAX),
     ...(draftScenes.length ? { draftBase: { kind: "prose", scenes: draftScenes } } : {}),
     sources,
+    scenes: [...sceneSources.values()].sort((left, right) => left.number - right.number || left.slot.localeCompare(right.slot)),
   };
 }

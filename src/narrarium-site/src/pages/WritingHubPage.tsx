@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, BookOpen, CheckCircle2, FileText, ListTree, Loader2, PenLine, RotateCcw, Snowflake, Sparkles, Wand2 } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, FileText, ListTree, Loader2, PenLine, RotateCcw, Snowflake, Sparkles, Users, Wand2 } from "lucide-react";
 import { parseMarkdown, writingScriptContext, writingSceneRef, type ConsolidationOutcome, type OutlineChapterEntry, type WritingChapter, type WritingScene, type WritingUnitState } from "narrarium-engine";
 import "@/i18n/writing";
+import "@/i18n/squadRound";
 import "@/i18n/environments";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,8 @@ import { useBookUnits } from "@/environment/useBookUnits";
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { useWorkingBranch } from "@/github/useWorkingBranch";
 import { browserOutlineSource } from "@/outline/outlineSource";
-import { consolidateWritingUnits, reopenWritingUnits, type WritingBook } from "@/narrarium/writingProposals";
+import { ScriptScoreBadge } from "@/components/script/ScriptScoreBadge";
+import { consolidateWritingUnits, loadWritingVotes, reopenWritingUnits, type WritingBook, type WritingVote } from "@/narrarium/writingProposals";
 import { useWritingBook } from "@/writing/useWritingBook";
 import { cn } from "@/lib/utils";
 import type { BookEntry } from "@/types/settings";
@@ -26,6 +28,8 @@ import { refreshStructureAfterWrite } from "@/writing/refreshStructure";
 
 /** The Ghostwriter's request and the comparison of proposals (they carry the AI client and the diff): loaded when the author opens them. */
 const GhostwriterProposalDialog = lazy(() => import("@/components/writing/GhostwriterProposalDialog").then((module) => ({ default: module.GhostwriterProposalDialog })));
+/** The squad round (the explainer, the squads and the estimate): loaded when the author opens it. */
+const SquadRoundDialog = lazy(() => import("@/components/squads/SquadRoundDialog"));
 const ProseDraftsCompare = lazy(() => import("@/components/compare/ProseDraftsCompare"));
 
 const bookRoot = (bookId: string) => `/app/books/${encodeURIComponent(bookId)}`;
@@ -87,6 +91,8 @@ export function WritingHubPage() {
   const { bookId = "" } = useParams<{ bookId: string }>();
   const { t } = useTranslation();
   const { book, structure, error, reload, loading, branch, units, writing } = useBookData(bookId);
+  const [squadOpen, setSquadOpen] = useState(false);
+  const [squadStarted, setSquadStarted] = useState<"started" | "added" | null>(null);
   const location = useLocation();
   const requested = Number(new URLSearchParams(location.search).get("chapter")) || undefined;
   const rows = useMemo(() => {
@@ -123,6 +129,23 @@ export function WritingHubPage() {
         <p className="max-w-3xl text-sm text-muted-foreground">{t("writing.hub.intro")}</p>
         {rows.length > 0 && <p className="text-xs text-muted-foreground">{t("writing.hub.summary", { count: rows.length, consolidated, waiting })}</p>}
       </header>
+      {rows.length > 0 && (
+        <section aria-label={t("writing.actions.hubSquad")} className="space-y-2 rounded-2xl border border-layer bg-card p-4 shadow-sm" data-writing-hub-actions="">
+          <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal text-left [@media(pointer:coarse)]:min-h-11" aria-describedby="writing-hub-squad-hint" onClick={() => setSquadOpen(true)} data-writing-hub-squad=""><Users className="h-4 w-4" aria-hidden="true" />{t("writing.actions.hubSquad")}</Button>
+          <p id="writing-hub-squad-hint" className="max-w-3xl text-xs text-muted-foreground">{t("writing.actions.hubSquadHint")}</p>
+          {squadStarted && (
+            <p role="status" data-writing-squad-started={squadStarted} className="flex flex-wrap items-center gap-x-3 text-sm text-emerald-800 dark:text-emerald-300">
+              {t(squadStarted === "added" ? "squadRound.added" : "squadRound.started")}
+              <Link to={`${bookRoot(bookId)}/autopilot`} className="inline-flex min-h-6 items-center underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("squadRound.openAutopilot")}</Link>
+            </p>
+          )}
+        </section>
+      )}
+      {squadOpen && (
+        <Suspense fallback={null}>
+          <SquadRoundDialog open onOpenChange={(next) => { if (!next) setSquadOpen(false); }} bookId={bookId} family="writing" chapters={rows.map((row) => ({ number: row.number, title: row.title, hasContent: Boolean(row.chapter && !row.chapter.draftOnly) }))} {...(rows.some((row) => !row.chapter || row.chapter.draftOnly) ? { initial: rows.filter((row) => !row.chapter || row.chapter.draftOnly).map((row) => row.number) } : {})} onStarted={(result) => { setSquadStarted(result.status); void writing.reload(); }} />
+        </Suspense>
+      )}
       {writing.data && (writing.data.maintenance.length > 0 || writing.data.maintenanceUnreadable) && (
         <WritingMaintenancePanel book={book} branch={branch} {...(structure?.language ? { language: structure.language } : {})} items={writing.data.maintenance} unreadable={writing.data.maintenanceUnreadable} onChanged={() => void writing.reload()} />
       )}
@@ -240,6 +263,9 @@ export function WritingChapterPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [comparing, setComparing] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const [squadOpen, setSquadOpen] = useState(false);
+  const [squadStarted, setSquadStarted] = useState<"started" | "added" | null>(null);
+  const [votes, setVotes] = useState<WritingVote[] | null>(null);
   // The chapter's comparison stays on the page once it was shown: what the author did there (a proposal used, the last one) stays said where she did it.
   const [proposalsShown, setProposalsShown] = useState(false);
   const proposalCount = chapter?.proposals.length ?? 0;
@@ -269,6 +295,16 @@ export function WritingChapterPage() {
       active = false;
     };
   }, [book, branch, chapter]);
+
+  // The vote of the squad run behind each proposal of the chapter (nothing for a proposal of the Ghostwriter alone).
+  useEffect(() => {
+    if (!book || !chapter) return;
+    let active = true;
+    void loadWritingVotes({ book, branch, chapter: chapter.slug }).then((found) => { if (active) setVotes(found); }).catch(() => { if (active) setVotes([]); });
+    return () => {
+      active = false;
+    };
+  }, [book, branch, chapter, version]);
 
   if (error && !structure) return <BookStructureErrorAlert error={error} reload={reload} />;
   if (!book) return loading ? <Loading label={t("writing.chapter.loading")} /> : <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
@@ -327,6 +363,7 @@ export function WritingChapterPage() {
       </header>
 
       <div role="group" aria-label={t("writing.chapter.chapterActions")} data-writing-chapter-actions="" className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal [@media(pointer:coarse)]:min-h-11" data-writing-action="squad" onClick={() => setSquadOpen(true)}><Users className="h-4 w-4" aria-hidden="true" />{t("writing.actions.writeWithSquad")}</Button>
         {drafted.length > 0 && <Button type="button" size="sm" className="h-auto min-h-9 whitespace-normal" data-writing-action="from-draft" onClick={() => setRequest({ source: "draft", target: "final" })}><Wand2 className="h-4 w-4" aria-hidden="true" />{t("writing.chapter.fromDraft")}</Button>}
         {scripted.length > 0 && <Button type="button" size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" data-writing-action="draft-from-script" onClick={() => setRequest({ source: "script", target: "draft" })}><Sparkles className="h-4 w-4" aria-hidden="true" />{t("writing.chapter.draftFromScript")}</Button>}
         {scripted.length > 0 && <Button type="button" size="sm" variant="outline" className="h-auto min-h-9 whitespace-normal" data-writing-action="from-script" onClick={() => setRequest({ source: "script", target: "final" })}><Sparkles className="h-4 w-4" aria-hidden="true" />{t("writing.chapter.fromScript")}</Button>}
@@ -336,6 +373,27 @@ export function WritingChapterPage() {
         {written && <Button asChild size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal"><Link to={`${bookRoot(bookId)}/chapters/${encodeURIComponent(chapter.slug)}`}><BookOpen className="h-4 w-4" aria-hidden="true" />{t("writing.chapter.openPage")}</Link></Button>}
         <Button asChild size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal"><Link to={scriptingHref(bookId, { slug: chapter.slug, number: chapter.number })}><FileText className="h-4 w-4" aria-hidden="true" />{t("writing.hub.scripting")}</Link></Button>
       </div>
+      <p className="max-w-3xl text-xs text-muted-foreground" data-writing-quick-note="">{t("writing.actions.quickNote")}</p>
+      {squadStarted && (
+        <p role="status" data-writing-squad-started={squadStarted} className="flex flex-wrap items-center gap-x-3 text-sm text-emerald-800 dark:text-emerald-300">
+          {t(squadStarted === "added" ? "squadRound.added" : "squadRound.started")}
+          <Link to={`${bookRoot(bookId)}/autopilot`} className="inline-flex min-h-6 items-center underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("squadRound.openAutopilot")}</Link>
+        </p>
+      )}
+      {votes && votes.length > 0 && (
+        <section aria-labelledby="writing-votes-title" className="space-y-2 rounded-2xl border border-layer bg-card p-4 shadow-sm" data-writing-votes="">
+          <h2 id="writing-votes-title" className="text-base font-semibold">{t("writing.score.title")}</h2>
+          <p className="text-xs text-muted-foreground">{t("writing.score.intro")}</p>
+          <ul className="space-y-2">
+            {votes.map((vote) => (
+              <li key={vote.id} data-writing-vote={vote.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-medium">{t("writing.score.proposal", { date: new Date(vote.created_at).toLocaleString() })}</span>
+                <ScriptScoreBadge score={vote.score} alone={!vote.run} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {outcome && <p role="status" data-writing-outcome={outcome.tone} className={cn("break-words text-sm", outcome.tone === "error" && "text-destructive")}>{outcome.text}</p>}
 
       {writing.data.maintenance.length > 0 && (
@@ -382,6 +440,12 @@ export function WritingChapterPage() {
             <ProseDraftsCompare refreshKey={version} book={book} branch={branch} chapter={{ slug: chapter.slug, number: chapter.number, title: chapter.title }} {...(structure?.language ? { language: structure.language } : {})} onChanged={refresh} />
           </Suspense>
         </section>
+      )}
+
+      {squadOpen && (
+        <Suspense fallback={null}>
+          <SquadRoundDialog open onOpenChange={(next) => { if (!next) setSquadOpen(false); }} bookId={bookId} family="writing" chapters={[{ number: chapter.number, title: chapter.title, hasContent: !chapter.draftOnly }]} onStarted={(result) => { setSquadStarted(result.status); refresh(); }} />
+        </Suspense>
       )}
 
       {request && (

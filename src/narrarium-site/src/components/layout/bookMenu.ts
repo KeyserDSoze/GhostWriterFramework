@@ -14,8 +14,10 @@ export interface BookMenuPage {
 }
 
 export interface BookMenuItem extends BookMenuPage {
-  /** The pages that live under this entry and are not rows of the menu (the members of the team, the presets of the Studio): the entry is current on them and its group opens. */
+  /** The pages that live under this entry (the members of the team): the entry is current on them and its group opens. They are rows of the menu only when `expandable`, else they open from the entry's own page. */
   members?: BookMenuMember[];
+  /** The members are drawn as sub-rows under the entry, which opens and closes them (the Team and its Squads, Director, Ghostwriters…). */
+  expandable?: boolean;
   /** The pages under this address belong to the entry too (one research is a page of Research): its group opens on them. */
   ownsSubpages?: boolean;
   /** Other addresses whose pages belong to the entry (every page of a chapter is Writing). */
@@ -43,6 +45,7 @@ export interface BookMenuGroup {
 export function bookMenuGroups(bookId: string, { sagaHref }: { sagaHref?: string } = {}): BookMenuGroup[] {
   const root = `/app/books/${bookId}`;
   const team: BookMenuMember[] = [
+    { id: "squads", labelKey: "nav.squads", href: `${root}/team/squads`, icon: ListChecks },
     { id: "director", labelKey: "director.title", href: `${root}/director`, icon: Clapperboard },
     { id: "brainstormer", labelKey: "nav.brainstormer", href: `${root}/brainstormer`, icon: Sparkles },
     { id: "ghostwriters", labelKey: "ghostwriters.title", href: `${root}/ghostwriters`, icon: Feather },
@@ -72,8 +75,7 @@ export function bookMenuGroups(bookId: string, { sagaHref }: { sagaHref?: string
       items: [
         { labelKey: "nav.outline", href: `${root}/planning`, icon: ListTree },
         { labelKey: "nav.bible", href: `${root}/planning/bible`, icon: BookOpenText },
-        // The run presets are the recipes the Studio starts its runs from: a page under it, opened from the launcher of a run.
-        { labelKey: "nav.studio", href: `${root}/planning/studio`, icon: Sparkles, members: [{ id: "presets", labelKey: "nav.runPresets", href: `${root}/planning/presets`, icon: ListChecks }] },
+        { labelKey: "nav.studio", href: `${root}/planning/studio`, icon: Sparkles },
         { labelKey: "nav.network", href: `${root}/planning/network`, icon: Network },
         { labelKey: "nav.memory", href: `${root}/planning/memory`, icon: BrainCircuit },
       ],
@@ -88,7 +90,7 @@ export function bookMenuGroups(bookId: string, { sagaHref }: { sagaHref?: string
         { labelKey: "nav.autopilotSettings", href: `${root}/autopilot/settings`, icon: SlidersHorizontal },
       ],
     },
-    { id: "team", titleKey: "nav.team", items: [{ labelKey: "nav.team", href: `${root}/team`, icon: UsersRound, members: team }] },
+    { id: "team", titleKey: "nav.team", items: [{ labelKey: "nav.team", href: `${root}/team`, icon: UsersRound, members: team, expandable: true }] },
     {
       id: "check",
       titleKey: "nav.groupCheck",

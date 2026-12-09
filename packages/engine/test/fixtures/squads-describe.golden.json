@@ -1,0 +1,1994 @@
+{
+  "en/builtin-design-complete/design-create": {
+    "title": "Design · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Sasha (Brainstormer) designs the chapter design."
+      },
+      {
+        "role": "discusses",
+        "text": "2 Provocateurs (Devil's advocate and Cliché hunter) and 2 Guardians (Author's advocate and Plot weaver) review and challenge each version."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco and Luca each vote from 1 to 10 on the design."
+      },
+      {
+        "role": "checks",
+        "text": "2 auditors (Continuity and Style) check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "target",
+        "text": "The rounds aim at a readers' average of 9 (at least 3 votes) and a Director's score of 9; the best version is proposed whatever the score."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [
+      "The squad asks for 4 auditors but only 2 are switched on in this book."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 33,
+        "max": 132
+      },
+      "cost": null,
+      "minutes": {
+        "min": 11,
+        "max": 44
+      },
+      "units": 3
+    },
+    "text": "Design · create. Sasha (Brainstormer) designs the chapter design. 2 Provocateurs (Devil's advocate and Cliché hunter) and 2 Guardians (Author's advocate and Plot weaver) review and challenge each version. Anna, Marco and Luca each vote from 1 to 10 on the design. 2 auditors (Continuity and Style) check it. Nora (Director) judges each round. The rounds aim at a readers' average of 9 (at least 3 votes) and a Director's score of 9; the best version is proposed whatever the score. Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 33–132 calls, about 11–44 minutes for 3 chapters."
+  },
+  "en/builtin-design-complete/design-validate": {
+    "title": "Design · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Sasha (Brainstormer) only fixes what the round asks for."
+      },
+      {
+        "role": "discusses",
+        "text": "2 Guardians (Author's advocate and Plot weaver) review and challenge each version."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco and Luca each vote from 1 to 10 on the design."
+      },
+      {
+        "role": "checks",
+        "text": "2 auditors (Continuity and Style) check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "target",
+        "text": "It passes at a readers' average of 9 (at least 3 votes) and a Director's score of 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "The squad asks for 4 auditors but only 2 are switched on in this book."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 9,
+        "max": 36
+      },
+      "cost": null,
+      "minutes": {
+        "min": 3,
+        "max": 12
+      },
+      "units": 3
+    },
+    "text": "Design · validate. Sasha (Brainstormer) only fixes what the round asks for. 2 Guardians (Author's advocate and Plot weaver) review and challenge each version. Anna, Marco and Luca each vote from 1 to 10 on the design. 2 auditors (Continuity and Style) check it. Nora (Director) judges each round and approves what passes, in your name. It passes at a readers' average of 9 (at least 3 votes) and a Director's score of 9. Up to 2 rounds. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 9–36 calls, about 3–12 minutes for the whole Synopsis."
+  },
+  "en/builtin-design-light/design-create": {
+    "title": "Design · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "The Brainstormer (Brainstormer) designs the chapter design."
+      },
+      {
+        "role": "votes",
+        "text": "Anna and Marco each vote from 1 to 10 on the design."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "target",
+        "text": "The rounds aim at a readers' average of 9 (at least 2 votes) and a Director's score of 9; the best version is proposed whatever the score."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 12,
+        "max": 48
+      },
+      "cost": null,
+      "minutes": {
+        "min": 4,
+        "max": 16
+      },
+      "units": 3
+    },
+    "text": "Design · create. The Brainstormer (Brainstormer) designs the chapter design. Anna and Marco each vote from 1 to 10 on the design. No auditors check it. Nora (Director) judges each round. The rounds aim at a readers' average of 9 (at least 2 votes) and a Director's score of 9; the best version is proposed whatever the score. Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 12–48 calls, about 4–16 minutes for 3 chapters."
+  },
+  "en/builtin-design-light/design-validate": {
+    "title": "Design · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "The Brainstormer (Brainstormer) only fixes what the round asks for."
+      },
+      {
+        "role": "votes",
+        "text": "Anna and Marco each vote from 1 to 10 on the design."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "target",
+        "text": "It passes at a readers' average of 9 (at least 2 votes) and a Director's score of 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Exactly 1 round."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "No auditors check the work in this validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 4,
+        "max": 8
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 3
+      },
+      "units": 3
+    },
+    "text": "Design · validate. The Brainstormer (Brainstormer) only fixes what the round asks for. Anna and Marco each vote from 1 to 10 on the design. No auditors check it. Nora (Director) judges each round and approves what passes, in your name. It passes at a readers' average of 9 (at least 2 votes) and a Director's score of 9. Exactly 1 round. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 4–8 calls, about 2–3 minutes for the whole Synopsis."
+  },
+  "en/builtin-design-minimal/design-create": {
+    "title": "Design · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "The Brainstormer (Brainstormer) designs the chapter design."
+      },
+      {
+        "role": "votes",
+        "text": "No readers vote: the rounds aim at the Director's score of 9."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "rounds",
+        "text": "One round."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 6,
+        "max": 12
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 4
+      },
+      "units": 3
+    },
+    "text": "Design · create. The Brainstormer (Brainstormer) designs the chapter design. No readers vote: the rounds aim at the Director's score of 9. No auditors check it. Nora (Director) judges each round. One round. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 6–12 calls, about 2–4 minutes for 3 chapters."
+  },
+  "en/builtin-design-minimal/design-validate": {
+    "title": "Design · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "The Brainstormer (Brainstormer) only fixes what the round asks for."
+      },
+      {
+        "role": "votes",
+        "text": "No readers vote: only the Director's score of 9 decides."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "rounds",
+        "text": "Exactly 1 round."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "No readers vote in this validation: the Director's score alone approves.",
+      "No auditors check the work in this validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 2,
+        "max": 4
+      },
+      "cost": null,
+      "minutes": {
+        "min": 1,
+        "max": 2
+      },
+      "units": 3
+    },
+    "text": "Design · validate. The Brainstormer (Brainstormer) only fixes what the round asks for. No readers vote: only the Director's score of 9 decides. No auditors check it. Nora (Director) judges each round and approves what passes, in your name. Exactly 1 round. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 2–4 calls, about 1–2 minutes for the whole Synopsis."
+  },
+  "en/builtin-scripting-complete/scripting-create": {
+    "title": "Scripts · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes the Scripts of the chapter."
+      },
+      {
+        "role": "discusses",
+        "text": "Before the version is written, Sasha (Brainstormer), 2 Provocateurs (Devil's advocate and Cliché hunter) and 2 Guardians (Author's advocate and Plot weaver) discuss the scenes."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco and Luca each vote from 1 to 10 on every scene."
+      },
+      {
+        "role": "checks",
+        "text": "2 auditors (Continuity and Style) check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "target",
+        "text": "The rounds aim at a readers' average of 9 (at least 3 votes) and a Director's score of 9; the best version is proposed whatever the score."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target; in each round the scenes under target are written again."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [
+      "The squad asks for 4 auditors but only 2 are switched on in this book."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 36,
+        "max": 144
+      },
+      "cost": null,
+      "minutes": {
+        "min": 12,
+        "max": 48
+      },
+      "units": 3
+    },
+    "text": "Scripts · create. Dante (Ghostwriter) writes the Scripts of the chapter. Before the version is written, Sasha (Brainstormer), 2 Provocateurs (Devil's advocate and Cliché hunter) and 2 Guardians (Author's advocate and Plot weaver) discuss the scenes. Anna, Marco and Luca each vote from 1 to 10 on every scene. 2 auditors (Continuity and Style) check it. Nora (Director) judges each round. The rounds aim at a readers' average of 9 (at least 3 votes) and a Director's score of 9; the best version is proposed whatever the score. Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target; in each round the scenes under target are written again. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 36–144 calls, about 12–48 minutes for 3 chapters."
+  },
+  "en/builtin-scripting-complete/scripting-validate": {
+    "title": "Scripts · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) only fixes what the round asks for."
+      },
+      {
+        "role": "discusses",
+        "text": "Before the version is written, 2 Guardians (Author's advocate and Plot weaver) discuss the scenes."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco and Luca each vote from 1 to 10 on every scene."
+      },
+      {
+        "role": "checks",
+        "text": "2 auditors (Continuity and Style) check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "target",
+        "text": "It passes at a readers' average of 9 (at least 3 votes) and a Director's score of 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds; in each round the scenes under target are written again."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "The squad asks for 4 auditors but only 2 are switched on in this book."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 27,
+        "max": 108
+      },
+      "cost": null,
+      "minutes": {
+        "min": 9,
+        "max": 36
+      },
+      "units": 3
+    },
+    "text": "Scripts · validate. Dante (Ghostwriter) only fixes what the round asks for. Before the version is written, 2 Guardians (Author's advocate and Plot weaver) discuss the scenes. Anna, Marco and Luca each vote from 1 to 10 on every scene. 2 auditors (Continuity and Style) check it. Nora (Director) judges each round and approves what passes, in your name. It passes at a readers' average of 9 (at least 3 votes) and a Director's score of 9. Up to 2 rounds; in each round the scenes under target are written again. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 27–108 calls, about 9–36 minutes for 3 chapters."
+  },
+  "en/builtin-scripting-light/scripting-create": {
+    "title": "Scripts · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes the Scripts of the chapter."
+      },
+      {
+        "role": "votes",
+        "text": "Anna and Marco each vote from 1 to 10 on every scene."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "target",
+        "text": "The rounds aim at a readers' average of 9 (at least 2 votes) and a Director's score of 9; the best version is proposed whatever the score."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target; in each round the scenes under target are written again."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 12,
+        "max": 48
+      },
+      "cost": null,
+      "minutes": {
+        "min": 4,
+        "max": 16
+      },
+      "units": 3
+    },
+    "text": "Scripts · create. Dante (Ghostwriter) writes the Scripts of the chapter. Anna and Marco each vote from 1 to 10 on every scene. No auditors check it. Nora (Director) judges each round. The rounds aim at a readers' average of 9 (at least 2 votes) and a Director's score of 9; the best version is proposed whatever the score. Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target; in each round the scenes under target are written again. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 12–48 calls, about 4–16 minutes for 3 chapters."
+  },
+  "en/builtin-scripting-light/scripting-validate": {
+    "title": "Scripts · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) only fixes what the round asks for."
+      },
+      {
+        "role": "votes",
+        "text": "Anna and Marco each vote from 1 to 10 on every scene."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "target",
+        "text": "It passes at a readers' average of 9 (at least 2 votes) and a Director's score of 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Exactly 1 round."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "No auditors check the work in this validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 12,
+        "max": 24
+      },
+      "cost": null,
+      "minutes": {
+        "min": 4,
+        "max": 8
+      },
+      "units": 3
+    },
+    "text": "Scripts · validate. Dante (Ghostwriter) only fixes what the round asks for. Anna and Marco each vote from 1 to 10 on every scene. No auditors check it. Nora (Director) judges each round and approves what passes, in your name. It passes at a readers' average of 9 (at least 2 votes) and a Director's score of 9. Exactly 1 round. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 12–24 calls, about 4–8 minutes for 3 chapters."
+  },
+  "en/builtin-scripting-minimal/scripting-create": {
+    "title": "Scripts · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes the Scripts of the chapter."
+      },
+      {
+        "role": "votes",
+        "text": "No readers vote: the rounds aim at the Director's score of 9."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "rounds",
+        "text": "One round."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 6,
+        "max": 12
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 4
+      },
+      "units": 3
+    },
+    "text": "Scripts · create. Dante (Ghostwriter) writes the Scripts of the chapter. No readers vote: the rounds aim at the Director's score of 9. No auditors check it. Nora (Director) judges each round. One round. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 6–12 calls, about 2–4 minutes for 3 chapters."
+  },
+  "en/builtin-scripting-minimal/scripting-validate": {
+    "title": "Scripts · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) only fixes what the round asks for."
+      },
+      {
+        "role": "votes",
+        "text": "No readers vote: only the Director's score of 9 decides."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "rounds",
+        "text": "Exactly 1 round."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "No readers vote in this validation: the Director's score alone approves.",
+      "No auditors check the work in this validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 6,
+        "max": 12
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 4
+      },
+      "units": 3
+    },
+    "text": "Scripts · validate. Dante (Ghostwriter) only fixes what the round asks for. No readers vote: only the Director's score of 9 decides. No auditors check it. Nora (Director) judges each round and approves what passes, in your name. Exactly 1 round. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 6–12 calls, about 2–4 minutes for 3 chapters."
+  },
+  "en/builtin-writing-complete/writing-create": {
+    "title": "Writing · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes each chapter alone, scene by scene, from the Scripts."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [
+      "In this version the chapters are first written by the Ghostwriter alone; the room reviews them in the validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 18,
+        "max": 36
+      },
+      "cost": null,
+      "minutes": {
+        "min": 6,
+        "max": 12
+      },
+      "units": 3
+    },
+    "text": "Writing · create. Dante (Ghostwriter) writes each chapter alone, scene by scene, from the Scripts. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 18–36 calls, about 6–12 minutes for 3 chapters."
+  },
+  "en/builtin-writing-complete/writing-validate": {
+    "title": "Writing · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) only fixes what the round asks for."
+      },
+      {
+        "role": "discusses",
+        "text": "2 Guardians (Author's advocate and Plot weaver) review and challenge each version."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco and Luca each vote from 1 to 10 on the chapter."
+      },
+      {
+        "role": "checks",
+        "text": "2 auditors (Continuity and Style) check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "target",
+        "text": "It passes at a readers' average of 9 (at least 3 votes) and a Director's score of 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "The squad asks for 4 auditors but only 2 are switched on in this book."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 27,
+        "max": 108
+      },
+      "cost": null,
+      "minutes": {
+        "min": 9,
+        "max": 36
+      },
+      "units": 3
+    },
+    "text": "Writing · validate. Dante (Ghostwriter) only fixes what the round asks for. 2 Guardians (Author's advocate and Plot weaver) review and challenge each version. Anna, Marco and Luca each vote from 1 to 10 on the chapter. 2 auditors (Continuity and Style) check it. Nora (Director) judges each round and approves what passes, in your name. It passes at a readers' average of 9 (at least 3 votes) and a Director's score of 9. Up to 2 rounds. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 27–108 calls, about 9–36 minutes for 3 chapters."
+  },
+  "en/builtin-writing-light/writing-create": {
+    "title": "Writing · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes each chapter alone, scene by scene, from the Scripts."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [
+      "In this version the chapters are first written by the Ghostwriter alone; the room reviews them in the validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 18,
+        "max": 36
+      },
+      "cost": null,
+      "minutes": {
+        "min": 6,
+        "max": 12
+      },
+      "units": 3
+    },
+    "text": "Writing · create. Dante (Ghostwriter) writes each chapter alone, scene by scene, from the Scripts. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 18–36 calls, about 6–12 minutes for 3 chapters."
+  },
+  "en/builtin-writing-light/writing-validate": {
+    "title": "Writing · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) only fixes what the round asks for."
+      },
+      {
+        "role": "votes",
+        "text": "Anna and Marco each vote from 1 to 10 on the chapter."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "target",
+        "text": "It passes at a readers' average of 9 (at least 2 votes) and a Director's score of 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Exactly 1 round."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "No auditors check the work in this validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 12,
+        "max": 24
+      },
+      "cost": null,
+      "minutes": {
+        "min": 4,
+        "max": 8
+      },
+      "units": 3
+    },
+    "text": "Writing · validate. Dante (Ghostwriter) only fixes what the round asks for. Anna and Marco each vote from 1 to 10 on the chapter. No auditors check it. Nora (Director) judges each round and approves what passes, in your name. It passes at a readers' average of 9 (at least 2 votes) and a Director's score of 9. Exactly 1 round. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 12–24 calls, about 4–8 minutes for 3 chapters."
+  },
+  "en/builtin-writing-minimal/writing-create": {
+    "title": "Writing · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes each chapter alone, scene by scene, from the Scripts."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [
+      "In this version the chapters are first written by the Ghostwriter alone; the room reviews them in the validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 18,
+        "max": 36
+      },
+      "cost": null,
+      "minutes": {
+        "min": 6,
+        "max": 12
+      },
+      "units": 3
+    },
+    "text": "Writing · create. Dante (Ghostwriter) writes each chapter alone, scene by scene, from the Scripts. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 18–36 calls, about 6–12 minutes for 3 chapters."
+  },
+  "en/builtin-writing-minimal/writing-validate": {
+    "title": "Writing · validate",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) only fixes what the round asks for."
+      },
+      {
+        "role": "votes",
+        "text": "No readers vote: only the Director's score of 9 decides."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round and approves what passes, in your name."
+      },
+      {
+        "role": "rounds",
+        "text": "Exactly 1 round."
+      },
+      {
+        "role": "shortfall",
+        "text": "If the target is not reached the best version stays a proposal and the pilot stops, telling you why."
+      },
+      {
+        "role": "then",
+        "text": "What passes is approved and consolidated."
+      }
+    ],
+    "warnings": [
+      "No readers vote in this validation: the Director's score alone approves.",
+      "No auditors check the work in this validation."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 6,
+        "max": 12
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 4
+      },
+      "units": 3
+    },
+    "text": "Writing · validate. Dante (Ghostwriter) only fixes what the round asks for. No readers vote: only the Director's score of 9 decides. No auditors check it. Nora (Director) judges each round and approves what passes, in your name. Exactly 1 round. If the target is not reached the best version stays a proposal and the pilot stops, telling you why. What passes is approved and consolidated. About 6–12 calls, about 2–4 minutes for 3 chapters."
+  },
+  "it/builtin-design-complete/design-create": {
+    "title": "Progetto · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Sasha (Brainstormer) progetta il progetto del capitolo."
+      },
+      {
+        "role": "discusses",
+        "text": "2 Provocatori (Devil's advocate e Cliché hunter) e 2 Guardiani (Author's advocate e Plot weaver) rivedono e mettono alla prova ogni versione."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco e Luca votano ciascuno da 1 a 10 sul progetto."
+      },
+      {
+        "role": "checks",
+        "text": "2 revisori (Continuity e Style) controllano il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "target",
+        "text": "I giri puntano a una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [
+      "La squadra chiede 4 revisori ma nel libro sono accesi solo 2."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 33,
+        "max": 132
+      },
+      "cost": null,
+      "minutes": {
+        "min": 11,
+        "max": 44
+      },
+      "units": 3
+    },
+    "text": "Progetto · crea. Sasha (Brainstormer) progetta il progetto del capitolo. 2 Provocatori (Devil's advocate e Cliché hunter) e 2 Guardiani (Author's advocate e Plot weaver) rivedono e mettono alla prova ogni versione. Anna, Marco e Luca votano ciascuno da 1 a 10 sul progetto. 2 revisori (Continuity e Style) controllano il lavoro. Nora (Direttore) giudica ogni giro. I giri puntano a una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta. Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 33–132 chiamate, circa 11–44 minuti per 3 capitoli."
+  },
+  "it/builtin-design-complete/design-validate": {
+    "title": "Progetto · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Sasha (Brainstormer) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "discusses",
+        "text": "2 Guardiani (Author's advocate e Plot weaver) rivedono e mettono alla prova ogni versione."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco e Luca votano ciascuno da 1 a 10 sul progetto."
+      },
+      {
+        "role": "checks",
+        "text": "2 revisori (Continuity e Style) controllano il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "target",
+        "text": "Passa con una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "La squadra chiede 4 revisori ma nel libro sono accesi solo 2."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 9,
+        "max": 36
+      },
+      "cost": null,
+      "minutes": {
+        "min": 3,
+        "max": 12
+      },
+      "units": 3
+    },
+    "text": "Progetto · valida. Sasha (Brainstormer) corregge soltanto quello che il giro chiede. 2 Guardiani (Author's advocate e Plot weaver) rivedono e mettono alla prova ogni versione. Anna, Marco e Luca votano ciascuno da 1 a 10 sul progetto. 2 revisori (Continuity e Style) controllano il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Passa con una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9. Fino a 2 giri. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 9–36 chiamate, circa 3–12 minuti per tutta la Sinossi."
+  },
+  "it/builtin-design-light/design-create": {
+    "title": "Progetto · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Il Brainstormer (Brainstormer) progetta il progetto del capitolo."
+      },
+      {
+        "role": "votes",
+        "text": "Anna e Marco votano ciascuno da 1 a 10 sul progetto."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "target",
+        "text": "I giri puntano a una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 12,
+        "max": 48
+      },
+      "cost": null,
+      "minutes": {
+        "min": 4,
+        "max": 16
+      },
+      "units": 3
+    },
+    "text": "Progetto · crea. Il Brainstormer (Brainstormer) progetta il progetto del capitolo. Anna e Marco votano ciascuno da 1 a 10 sul progetto. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro. I giri puntano a una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta. Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 12–48 chiamate, circa 4–16 minuti per 3 capitoli."
+  },
+  "it/builtin-design-light/design-validate": {
+    "title": "Progetto · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Il Brainstormer (Brainstormer) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "votes",
+        "text": "Anna e Marco votano ciascuno da 1 a 10 sul progetto."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "target",
+        "text": "Passa con una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Esattamente 1 giro."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "Nessun revisore controlla il lavoro in questa validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 4,
+        "max": 8
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 3
+      },
+      "units": 3
+    },
+    "text": "Progetto · valida. Il Brainstormer (Brainstormer) corregge soltanto quello che il giro chiede. Anna e Marco votano ciascuno da 1 a 10 sul progetto. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Passa con una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9. Esattamente 1 giro. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 4–8 chiamate, circa 2–3 minuti per tutta la Sinossi."
+  },
+  "it/builtin-design-minimal/design-create": {
+    "title": "Progetto · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Il Brainstormer (Brainstormer) progetta il progetto del capitolo."
+      },
+      {
+        "role": "votes",
+        "text": "Nessun lettore vota: i giri puntano al voto del Direttore, 9."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "rounds",
+        "text": "Un giro."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 6,
+        "max": 12
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 4
+      },
+      "units": 3
+    },
+    "text": "Progetto · crea. Il Brainstormer (Brainstormer) progetta il progetto del capitolo. Nessun lettore vota: i giri puntano al voto del Direttore, 9. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro. Un giro. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 6–12 chiamate, circa 2–4 minuti per 3 capitoli."
+  },
+  "it/builtin-design-minimal/design-validate": {
+    "title": "Progetto · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Il Brainstormer (Brainstormer) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "votes",
+        "text": "Nessun lettore vota: decide solo il voto del Direttore, 9."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "rounds",
+        "text": "Esattamente 1 giro."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "Nessun lettore vota in questa validazione: approva il solo voto del Direttore.",
+      "Nessun revisore controlla il lavoro in questa validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 2,
+        "max": 4
+      },
+      "cost": null,
+      "minutes": {
+        "min": 1,
+        "max": 2
+      },
+      "units": 3
+    },
+    "text": "Progetto · valida. Il Brainstormer (Brainstormer) corregge soltanto quello che il giro chiede. Nessun lettore vota: decide solo il voto del Direttore, 9. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Esattamente 1 giro. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 2–4 chiamate, circa 1–2 minuti per tutta la Sinossi."
+  },
+  "it/builtin-scripting-complete/scripting-create": {
+    "title": "Script · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive gli Script del capitolo."
+      },
+      {
+        "role": "discusses",
+        "text": "Prima che la versione sia scritta, Sasha (Brainstormer), 2 Provocatori (Devil's advocate e Cliché hunter) e 2 Guardiani (Author's advocate e Plot weaver) discutono le scene."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco e Luca votano ciascuno da 1 a 10 su ogni scena."
+      },
+      {
+        "role": "checks",
+        "text": "2 revisori (Continuity e Style) controllano il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "target",
+        "text": "I giri puntano a una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo; a ogni giro le scene sotto l'obiettivo vengono riscritte."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [
+      "La squadra chiede 4 revisori ma nel libro sono accesi solo 2."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 36,
+        "max": 144
+      },
+      "cost": null,
+      "minutes": {
+        "min": 12,
+        "max": 48
+      },
+      "units": 3
+    },
+    "text": "Script · crea. Dante (Ghostwriter) scrive gli Script del capitolo. Prima che la versione sia scritta, Sasha (Brainstormer), 2 Provocatori (Devil's advocate e Cliché hunter) e 2 Guardiani (Author's advocate e Plot weaver) discutono le scene. Anna, Marco e Luca votano ciascuno da 1 a 10 su ogni scena. 2 revisori (Continuity e Style) controllano il lavoro. Nora (Direttore) giudica ogni giro. I giri puntano a una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta. Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo; a ogni giro le scene sotto l'obiettivo vengono riscritte. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 36–144 chiamate, circa 12–48 minuti per 3 capitoli."
+  },
+  "it/builtin-scripting-complete/scripting-validate": {
+    "title": "Script · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "discusses",
+        "text": "Prima che la versione sia scritta, 2 Guardiani (Author's advocate e Plot weaver) discutono le scene."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco e Luca votano ciascuno da 1 a 10 su ogni scena."
+      },
+      {
+        "role": "checks",
+        "text": "2 revisori (Continuity e Style) controllano il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "target",
+        "text": "Passa con una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri; a ogni giro le scene sotto l'obiettivo vengono riscritte."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "La squadra chiede 4 revisori ma nel libro sono accesi solo 2."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 27,
+        "max": 108
+      },
+      "cost": null,
+      "minutes": {
+        "min": 9,
+        "max": 36
+      },
+      "units": 3
+    },
+    "text": "Script · valida. Dante (Ghostwriter) corregge soltanto quello che il giro chiede. Prima che la versione sia scritta, 2 Guardiani (Author's advocate e Plot weaver) discutono le scene. Anna, Marco e Luca votano ciascuno da 1 a 10 su ogni scena. 2 revisori (Continuity e Style) controllano il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Passa con una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9. Fino a 2 giri; a ogni giro le scene sotto l'obiettivo vengono riscritte. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 27–108 chiamate, circa 9–36 minuti per 3 capitoli."
+  },
+  "it/builtin-scripting-light/scripting-create": {
+    "title": "Script · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive gli Script del capitolo."
+      },
+      {
+        "role": "votes",
+        "text": "Anna e Marco votano ciascuno da 1 a 10 su ogni scena."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "target",
+        "text": "I giri puntano a una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo; a ogni giro le scene sotto l'obiettivo vengono riscritte."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 12,
+        "max": 48
+      },
+      "cost": null,
+      "minutes": {
+        "min": 4,
+        "max": 16
+      },
+      "units": 3
+    },
+    "text": "Script · crea. Dante (Ghostwriter) scrive gli Script del capitolo. Anna e Marco votano ciascuno da 1 a 10 su ogni scena. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro. I giri puntano a una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta. Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo; a ogni giro le scene sotto l'obiettivo vengono riscritte. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 12–48 chiamate, circa 4–16 minuti per 3 capitoli."
+  },
+  "it/builtin-scripting-light/scripting-validate": {
+    "title": "Script · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "votes",
+        "text": "Anna e Marco votano ciascuno da 1 a 10 su ogni scena."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "target",
+        "text": "Passa con una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Esattamente 1 giro."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "Nessun revisore controlla il lavoro in questa validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 12,
+        "max": 24
+      },
+      "cost": null,
+      "minutes": {
+        "min": 4,
+        "max": 8
+      },
+      "units": 3
+    },
+    "text": "Script · valida. Dante (Ghostwriter) corregge soltanto quello che il giro chiede. Anna e Marco votano ciascuno da 1 a 10 su ogni scena. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Passa con una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9. Esattamente 1 giro. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 12–24 chiamate, circa 4–8 minuti per 3 capitoli."
+  },
+  "it/builtin-scripting-minimal/scripting-create": {
+    "title": "Script · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive gli Script del capitolo."
+      },
+      {
+        "role": "votes",
+        "text": "Nessun lettore vota: i giri puntano al voto del Direttore, 9."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "rounds",
+        "text": "Un giro."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 6,
+        "max": 12
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 4
+      },
+      "units": 3
+    },
+    "text": "Script · crea. Dante (Ghostwriter) scrive gli Script del capitolo. Nessun lettore vota: i giri puntano al voto del Direttore, 9. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro. Un giro. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 6–12 chiamate, circa 2–4 minuti per 3 capitoli."
+  },
+  "it/builtin-scripting-minimal/scripting-validate": {
+    "title": "Script · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "votes",
+        "text": "Nessun lettore vota: decide solo il voto del Direttore, 9."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "rounds",
+        "text": "Esattamente 1 giro."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "Nessun lettore vota in questa validazione: approva il solo voto del Direttore.",
+      "Nessun revisore controlla il lavoro in questa validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 6,
+        "max": 12
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 4
+      },
+      "units": 3
+    },
+    "text": "Script · valida. Dante (Ghostwriter) corregge soltanto quello che il giro chiede. Nessun lettore vota: decide solo il voto del Direttore, 9. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Esattamente 1 giro. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 6–12 chiamate, circa 2–4 minuti per 3 capitoli."
+  },
+  "it/builtin-writing-complete/writing-create": {
+    "title": "Scrittura · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive ogni capitolo da solo, scena per scena, a partire dagli Script."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [
+      "In questa versione i capitoli sono scritti per la prima volta dal solo Ghostwriter; la stanza li rivede nella validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 18,
+        "max": 36
+      },
+      "cost": null,
+      "minutes": {
+        "min": 6,
+        "max": 12
+      },
+      "units": 3
+    },
+    "text": "Scrittura · crea. Dante (Ghostwriter) scrive ogni capitolo da solo, scena per scena, a partire dagli Script. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 18–36 chiamate, circa 6–12 minuti per 3 capitoli."
+  },
+  "it/builtin-writing-complete/writing-validate": {
+    "title": "Scrittura · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "discusses",
+        "text": "2 Guardiani (Author's advocate e Plot weaver) rivedono e mettono alla prova ogni versione."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco e Luca votano ciascuno da 1 a 10 sul capitolo."
+      },
+      {
+        "role": "checks",
+        "text": "2 revisori (Continuity e Style) controllano il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "target",
+        "text": "Passa con una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "La squadra chiede 4 revisori ma nel libro sono accesi solo 2."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 27,
+        "max": 108
+      },
+      "cost": null,
+      "minutes": {
+        "min": 9,
+        "max": 36
+      },
+      "units": 3
+    },
+    "text": "Scrittura · valida. Dante (Ghostwriter) corregge soltanto quello che il giro chiede. 2 Guardiani (Author's advocate e Plot weaver) rivedono e mettono alla prova ogni versione. Anna, Marco e Luca votano ciascuno da 1 a 10 sul capitolo. 2 revisori (Continuity e Style) controllano il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Passa con una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9. Fino a 2 giri. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 27–108 chiamate, circa 9–36 minuti per 3 capitoli."
+  },
+  "it/builtin-writing-light/writing-create": {
+    "title": "Scrittura · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive ogni capitolo da solo, scena per scena, a partire dagli Script."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [
+      "In questa versione i capitoli sono scritti per la prima volta dal solo Ghostwriter; la stanza li rivede nella validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 18,
+        "max": 36
+      },
+      "cost": null,
+      "minutes": {
+        "min": 6,
+        "max": 12
+      },
+      "units": 3
+    },
+    "text": "Scrittura · crea. Dante (Ghostwriter) scrive ogni capitolo da solo, scena per scena, a partire dagli Script. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 18–36 chiamate, circa 6–12 minuti per 3 capitoli."
+  },
+  "it/builtin-writing-light/writing-validate": {
+    "title": "Scrittura · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "votes",
+        "text": "Anna e Marco votano ciascuno da 1 a 10 sul capitolo."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "target",
+        "text": "Passa con una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9."
+      },
+      {
+        "role": "rounds",
+        "text": "Esattamente 1 giro."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "Nessun revisore controlla il lavoro in questa validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 12,
+        "max": 24
+      },
+      "cost": null,
+      "minutes": {
+        "min": 4,
+        "max": 8
+      },
+      "units": 3
+    },
+    "text": "Scrittura · valida. Dante (Ghostwriter) corregge soltanto quello che il giro chiede. Anna e Marco votano ciascuno da 1 a 10 sul capitolo. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Passa con una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9. Esattamente 1 giro. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 12–24 chiamate, circa 4–8 minuti per 3 capitoli."
+  },
+  "it/builtin-writing-minimal/writing-create": {
+    "title": "Scrittura · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive ogni capitolo da solo, scena per scena, a partire dagli Script."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [
+      "In questa versione i capitoli sono scritti per la prima volta dal solo Ghostwriter; la stanza li rivede nella validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 18,
+        "max": 36
+      },
+      "cost": null,
+      "minutes": {
+        "min": 6,
+        "max": 12
+      },
+      "units": 3
+    },
+    "text": "Scrittura · crea. Dante (Ghostwriter) scrive ogni capitolo da solo, scena per scena, a partire dagli Script. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 18–36 chiamate, circa 6–12 minuti per 3 capitoli."
+  },
+  "it/builtin-writing-minimal/writing-validate": {
+    "title": "Scrittura · valida",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) corregge soltanto quello che il giro chiede."
+      },
+      {
+        "role": "votes",
+        "text": "Nessun lettore vota: decide solo il voto del Direttore, 9."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome."
+      },
+      {
+        "role": "rounds",
+        "text": "Esattamente 1 giro."
+      },
+      {
+        "role": "shortfall",
+        "text": "Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché."
+      },
+      {
+        "role": "then",
+        "text": "Ciò che passa viene approvato e consolidato."
+      }
+    ],
+    "warnings": [
+      "Nessun lettore vota in questa validazione: approva il solo voto del Direttore.",
+      "Nessun revisore controlla il lavoro in questa validazione."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 6,
+        "max": 12
+      },
+      "cost": null,
+      "minutes": {
+        "min": 2,
+        "max": 4
+      },
+      "units": 3
+    },
+    "text": "Scrittura · valida. Dante (Ghostwriter) corregge soltanto quello che il giro chiede. Nessun lettore vota: decide solo il voto del Direttore, 9. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro e approva ciò che passa, a tuo nome. Esattamente 1 giro. Se l'obiettivo non è raggiunto la versione migliore resta una proposta e il pilota si ferma, spiegando perché. Ciò che passa viene approvato e consolidato. Circa 6–12 chiamate, circa 2–4 minuti per 3 capitoli."
+  },
+  "en+room/builtin-writing-complete/writing-create": {
+    "title": "Writing · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes the chapter, scene by scene."
+      },
+      {
+        "role": "discusses",
+        "text": "Sasha (Brainstormer), 2 Provocateurs (Devil's advocate and Cliché hunter) and 2 Guardians (Author's advocate and Plot weaver) review and challenge each version."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco and Luca each vote from 1 to 10 on the chapter."
+      },
+      {
+        "role": "checks",
+        "text": "2 auditors (Continuity and Style) check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "target",
+        "text": "The rounds aim at a readers' average of 9 (at least 3 votes) and a Director's score of 9; the best version is proposed whatever the score."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [
+      "The squad asks for 4 auditors but only 2 are switched on in this book."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 51,
+        "max": 174
+      },
+      "cost": null,
+      "minutes": {
+        "min": 17,
+        "max": 58
+      },
+      "units": 3
+    },
+    "text": "Writing · create. Dante (Ghostwriter) writes the chapter, scene by scene. Sasha (Brainstormer), 2 Provocateurs (Devil's advocate and Cliché hunter) and 2 Guardians (Author's advocate and Plot weaver) review and challenge each version. Anna, Marco and Luca each vote from 1 to 10 on the chapter. 2 auditors (Continuity and Style) check it. Nora (Director) judges each round. The rounds aim at a readers' average of 9 (at least 3 votes) and a Director's score of 9; the best version is proposed whatever the score. Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 51–174 calls, about 17–58 minutes for 3 chapters."
+  },
+  "it+room/builtin-writing-complete/writing-create": {
+    "title": "Scrittura · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive il capitolo, scena per scena."
+      },
+      {
+        "role": "discusses",
+        "text": "Sasha (Brainstormer), 2 Provocatori (Devil's advocate e Cliché hunter) e 2 Guardiani (Author's advocate e Plot weaver) rivedono e mettono alla prova ogni versione."
+      },
+      {
+        "role": "votes",
+        "text": "Anna, Marco e Luca votano ciascuno da 1 a 10 sul capitolo."
+      },
+      {
+        "role": "checks",
+        "text": "2 revisori (Continuity e Style) controllano il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "target",
+        "text": "I giri puntano a una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [
+      "La squadra chiede 4 revisori ma nel libro sono accesi solo 2."
+    ],
+    "estimate": {
+      "calls": {
+        "min": 51,
+        "max": 174
+      },
+      "cost": null,
+      "minutes": {
+        "min": 17,
+        "max": 58
+      },
+      "units": 3
+    },
+    "text": "Scrittura · crea. Dante (Ghostwriter) scrive il capitolo, scena per scena. Sasha (Brainstormer), 2 Provocatori (Devil's advocate e Cliché hunter) e 2 Guardiani (Author's advocate e Plot weaver) rivedono e mettono alla prova ogni versione. Anna, Marco e Luca votano ciascuno da 1 a 10 sul capitolo. 2 revisori (Continuity e Style) controllano il lavoro. Nora (Direttore) giudica ogni giro. I giri puntano a una media dei lettori di 9 (almeno 3 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta. Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 51–174 chiamate, circa 17–58 minuti per 3 capitoli."
+  },
+  "en+room/builtin-writing-light/writing-create": {
+    "title": "Writing · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes the chapter, scene by scene."
+      },
+      {
+        "role": "votes",
+        "text": "Anna and Marco each vote from 1 to 10 on the chapter."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "target",
+        "text": "The rounds aim at a readers' average of 9 (at least 2 votes) and a Director's score of 9; the best version is proposed whatever the score."
+      },
+      {
+        "role": "rounds",
+        "text": "Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 27,
+        "max": 78
+      },
+      "cost": null,
+      "minutes": {
+        "min": 9,
+        "max": 26
+      },
+      "units": 3
+    },
+    "text": "Writing · create. Dante (Ghostwriter) writes the chapter, scene by scene. Anna and Marco each vote from 1 to 10 on the chapter. No auditors check it. Nora (Director) judges each round. The rounds aim at a readers' average of 9 (at least 2 votes) and a Director's score of 9; the best version is proposed whatever the score. Up to 2 rounds, with the readers voting in the first round and in the last round, to check the target. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 27–78 calls, about 9–26 minutes for 3 chapters."
+  },
+  "it+room/builtin-writing-light/writing-create": {
+    "title": "Scrittura · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive il capitolo, scena per scena."
+      },
+      {
+        "role": "votes",
+        "text": "Anna e Marco votano ciascuno da 1 a 10 sul capitolo."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "target",
+        "text": "I giri puntano a una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta."
+      },
+      {
+        "role": "rounds",
+        "text": "Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 27,
+        "max": 78
+      },
+      "cost": null,
+      "minutes": {
+        "min": 9,
+        "max": 26
+      },
+      "units": 3
+    },
+    "text": "Scrittura · crea. Dante (Ghostwriter) scrive il capitolo, scena per scena. Anna e Marco votano ciascuno da 1 a 10 sul capitolo. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro. I giri puntano a una media dei lettori di 9 (almeno 2 voti) e un voto del Direttore di 9; la versione migliore viene comunque proposta. Fino a 2 giri, con i lettori che votano nel primo giro e nell'ultimo giro, per verificare l'obiettivo. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 27–78 chiamate, circa 9–26 minuti per 3 capitoli."
+  },
+  "en+room/builtin-writing-minimal/writing-create": {
+    "title": "Writing · create",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) writes the chapter, scene by scene."
+      },
+      {
+        "role": "votes",
+        "text": "No readers vote: the rounds aim at the Director's score of 9."
+      },
+      {
+        "role": "checks",
+        "text": "No auditors check it."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Director) judges each round."
+      },
+      {
+        "role": "rounds",
+        "text": "One round."
+      },
+      {
+        "role": "then",
+        "text": "The result is a proposal: where nothing existed it becomes the working text, never approved by itself."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 21,
+        "max": 42
+      },
+      "cost": null,
+      "minutes": {
+        "min": 7,
+        "max": 14
+      },
+      "units": 3
+    },
+    "text": "Writing · create. Dante (Ghostwriter) writes the chapter, scene by scene. No readers vote: the rounds aim at the Director's score of 9. No auditors check it. Nora (Director) judges each round. One round. The result is a proposal: where nothing existed it becomes the working text, never approved by itself. About 21–42 calls, about 7–14 minutes for 3 chapters."
+  },
+  "it+room/builtin-writing-minimal/writing-create": {
+    "title": "Scrittura · crea",
+    "lines": [
+      {
+        "role": "makes",
+        "text": "Dante (Ghostwriter) scrive il capitolo, scena per scena."
+      },
+      {
+        "role": "votes",
+        "text": "Nessun lettore vota: i giri puntano al voto del Direttore, 9."
+      },
+      {
+        "role": "checks",
+        "text": "Nessun revisore controlla il lavoro."
+      },
+      {
+        "role": "decides",
+        "text": "Nora (Direttore) giudica ogni giro."
+      },
+      {
+        "role": "rounds",
+        "text": "Un giro."
+      },
+      {
+        "role": "then",
+        "text": "Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo."
+      }
+    ],
+    "warnings": [],
+    "estimate": {
+      "calls": {
+        "min": 21,
+        "max": 42
+      },
+      "cost": null,
+      "minutes": {
+        "min": 7,
+        "max": 14
+      },
+      "units": 3
+    },
+    "text": "Scrittura · crea. Dante (Ghostwriter) scrive il capitolo, scena per scena. Nessun lettore vota: i giri puntano al voto del Direttore, 9. Nessun revisore controlla il lavoro. Nora (Direttore) giudica ogni giro. Un giro. Il risultato è una proposta: dove non c'era nulla diventa il testo di lavoro, mai approvato da solo. Circa 21–42 chiamate, circa 7–14 minuti per 3 capitoli."
+  }
+}

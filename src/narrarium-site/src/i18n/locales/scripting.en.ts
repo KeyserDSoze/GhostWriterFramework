@@ -46,7 +46,10 @@ const scriptingEn = {
     },
     actions: {
       label: "Actions of the chapter's Scripts",
-      generate: "Generate scene scripts",
+      generate: "Quick: Ghostwriter alone",
+      generateNote: "No discussion, no readers: a proposal to compare.",
+      writeWithSquad: "Write the Scripts with the squad",
+      noVote: "The Ghostwriter alone gives no vote: ask the readers to have one.",
       approve: "Approve the chapter's Scripts",
       approveAgain: "Approve the chapter's Scripts again",
       reopen: "Reopen the chapter's Scripts",
@@ -88,6 +91,8 @@ const scriptingEn = {
     },
     hub: {
       generateConsolidated: "Generate scene scripts for every consolidated chapter",
+      squad: "Write the Scripts of every chapter with the squad",
+      squadHint: "The squad discusses, writes, votes and decides, chapter after chapter. You can choose the chapters and the squad next.",
       generateHint_one: "For {{count}} chapter of {{total}}, the one whose Synopsis entry is consolidated: one proposal, for its scenes without a Script. No prose is written.",
       generateHint_other: "For {{count}} chapters of {{total}}, those whose Synopsis entry is consolidated: one proposal each, for their scenes without a Script. No prose is written.",
       none: "No Synopsis entry is consolidated yet: approve at least one (above, or in Design › Synopsis), then generate its Scripts.",

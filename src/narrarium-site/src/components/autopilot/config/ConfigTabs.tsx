@@ -13,7 +13,7 @@ const HASH_TABS: Record<string, string> = {
 /** The tab a link to `#autopilot-…` selects, or `undefined` for a hash that is no part of the configuration. */
 export function tabOfHash(hash: string): string | undefined {
   const id = decodeURIComponent(hash.replace(/^#/, ""));
-  return HASH_TABS[id] ?? /^autopilot-(overview|review|selective|resume|publishing|rules|profiles|danger)$/.exec(id)?.[1];
+  return HASH_TABS[id] ?? /^autopilot-(overview|review|pilot|resume|publishing|rules|profiles|danger)$/.exec(id)?.[1];
 }
 
 export interface ConfigTab {

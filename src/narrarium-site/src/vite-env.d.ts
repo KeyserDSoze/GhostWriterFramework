@@ -26,6 +26,7 @@ interface Window {
     markDirty(): void;
     /** One measured call of `cost` (in USD) that the book on the screen paid for: what the top bar shows as spent. */
     recordSpend(cost: number): Promise<void>;
+    setPilotCapabilities(capabilities: { writingCreateRoom: boolean }): Promise<void>;
   };
 }
 

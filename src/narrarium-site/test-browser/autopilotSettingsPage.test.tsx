@@ -95,8 +95,8 @@ function Page({ path = SETTINGS }: { path?: string }) {
   );
 }
 
-// «Chosen units» (the selective autopilot, B04/B34) comes after the review: what the autopilot works on, then how it retries and publishes.
-const TABS = ["overview", "review", "selective", "resume", "publishing", "calls", "rules", "profiles", "danger"] as const;
+// The «Pilot plan» (the six stages and their squads) comes after the review: what the autopilot works on, then how it retries and publishes.
+const TABS = ["overview", "review", "pilot", "resume", "publishing", "calls", "rules", "profiles", "danger"] as const;
 const tabLabel = (key: string) => t(key === "calls" ? "autopilot.callsSettings.tab" : `autopilot.config.tabs.${key}`);
 const tab = (key: string) => screen.getByRole("tab", { name: tabLabel(key) });
 const choose = (key: string) => fireEvent.click(tab(key));
@@ -615,7 +615,9 @@ describe("the profiles used", () => {
   it("lead to the director, Brainstormer, ghostwriters, evaluation style and simulated readers, with the state of each", async () => {
     seedRun({ status: "paused" });
     render(<Page />);
-    const links = within(profiles()).getAllByRole("link");
+    // The first link is the way to the squads of the team (who is fielded now); then the profiles.
+    const links = within(profiles()).getAllByRole("link").slice(1);
+    expect(within(profiles()).getAllByRole("link")[0]).toHaveAttribute("href", `${ROOT}/team/squads`);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([`${ROOT}/director`, `${ROOT}/brainstormer`, `${ROOT}/ghostwriters`, `${ROOT}/evaluation-style`, `${ROOT}/simulated-readers`]);
     // Each named in words this page has loaded (the Brainstormer's page's own texts come only with that page: its key would show here).
     expect(links.map((link) => link.textContent)).toEqual([t("director.title"), t("nav.brainstormer"), t("ghostwriters.title"), t("evaluationStyle.title"), t("readerPersonas.title")]);
@@ -712,7 +714,7 @@ it("is in Italian when the app is", async () => {
   seedRun({ book: GITHUB_BOOK, status: "paused" });
   render(<Page />);
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Configurazione dell'autopilot");
-  expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((element) => element.textContent)).toEqual(["Panoramica", "Revisione", "Unità scelte", "Ripartenza", "Pubblicazione", "Chiamate AI", "Regole", "Profili", "Zona pericolosa"]);
+  expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((element) => element.textContent)).toEqual(["Panoramica", "Revisione", "Piano del pilota", "Ripartenza", "Pubblicazione", "Chiamate AI", "Regole", "Profili", "Zona pericolosa"]);
   expect(screen.getAllByRole("link", { name: "In diretta" })[0]).toBeInTheDocument();
   expect(within(bar()).getByRole("button", { name: "Salva" })).toBeInTheDocument();
   expect(within(bar()).getByRole("button", { name: "Azzera" })).toBeInTheDocument();

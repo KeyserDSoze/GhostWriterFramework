@@ -2,6 +2,7 @@ import type { AiPort, AiRequest, AiResponse } from "../ai/types.js";
 import { AutopilotSession, TESTING_PLANNING_CONTROL, type AutopilotSessionConfig } from "../autopilot/session.js";
 import type { AutopilotSnapshot, StartOptions } from "../autopilot/types.js";
 import { BookConflictError, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "../book/store.js";
+export * from "../autopilot/pilot-fixtures.js";
 import { sha256Hex } from "../util/hash.js";
 
 export interface TestingAutopilotSessionConfig extends AutopilotSessionConfig {
@@ -449,6 +450,9 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
         return { rationale: "As instructed.", kept_from_a: [], kept_from_b: [], version: fakeVersionPart(request) };
       case "merge_validation":
         return { valid: true, problems: [], repair: [], fix_parts: [], rationale: "It follows the instructions and keeps every constraint." };
+      // One scene of a chapter (the Writing's request, and the first round of a prose run written scene by scene): its prose and its summary.
+      case "ghostwriter_scene":
+        return { prose: prose(160, request.label), summary: `Summary of ${/:([^:]+)$/.exec(request.label)?.[1] ?? "the scene"}.` };
       case "version_reader_judgement":
         return { preferred: "2", scores: [], reasons: "The second version reads better.", evidence: [] };
       default:

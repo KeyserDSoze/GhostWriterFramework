@@ -19,6 +19,7 @@ import { useBookAutopilotView, useNow } from "@/autopilot/hooks";
 import { chapterProgress, hubState, lastStep, lastVote, type HubState } from "@/autopilot/hubModel";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { autopilotLiveHref, autopilotSettingsHref } from "@/autopilot/pageRoute";
+import { pilotText } from "@/autopilot/pilotModel";
 import { useAutopilotStore } from "@/autopilot/store";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
 import { useTextDetail } from "@/autopilot/useLiveText";
@@ -32,7 +33,7 @@ const STATE_ICON: Record<HubState, typeof Circle> = {
   running: Loader2,
   retrying: RotateCw,
   paused: Pause,
-  roundDone: CheckCircle2,
+  stageDone: CheckCircle2,
   plan: ClipboardCheck,
   review: ClipboardCheck,
   question: CircleHelp,
@@ -47,7 +48,7 @@ const STATE_STYLE: Record<HubState, string> = {
   running: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
   retrying: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
   paused: "bg-sky-500/15 text-sky-800 dark:text-sky-300",
-  roundDone: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
+  stageDone: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
   plan: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
   review: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
   question: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
@@ -89,7 +90,7 @@ const NO_ACTIVITIES: AutopilotActivity[] = [];
  * itself, so that the text a run streams draws again only its own card.
  */
 export const BookCard = memo(function BookCard({ book }: { book: BookEntry }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const titleId = useId();
   const view = useBookAutopilotView(book.id);
   const control = useAutopilotControl(book.id);
@@ -132,7 +133,7 @@ export const BookCard = memo(function BookCard({ book }: { book: BookEntry }) {
               <HostChip host={host} />
             </div>
           )}
-          {!pending && !failed && hub === "roundDone" && <p data-hub-next className="text-sm font-medium leading-snug">{t("autopilot.roundDone.next")}</p>}
+          {!pending && !failed && hub === "stageDone" && summary?.pilot && <p data-hub-next className="text-sm font-medium leading-snug">{pilotText(summary.pilot.next.headline, i18n.resolvedLanguage ?? i18n.language)}</p>}
         </div>
       </div>
 

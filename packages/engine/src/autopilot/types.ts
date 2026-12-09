@@ -2,6 +2,7 @@ import type { AutopilotEditorial } from "./editorial-runs.js";
 import type { AutopilotCurrentUnit, AutopilotUnitProgress } from "./current-unit.js";
 import type { ExistingContentOptions } from "./existing-content.js";
 import type { EnvironmentSelection } from "./environment-runs.js";
+import type { PilotPlan, PilotSummary } from "./pilot-types.js";
 import type { AiRouteStep, AiRoutingBudgetDetail, AiStreamEnd, AiTimeoutPhase, AiUsage } from "../ai/types.js";
 import type { AiStreamMode } from "../ai/config.js";
 import type { AiModelLearning, AiNoThinkingLearning, AiPromptCachingLearning } from "../ai/memory.js";
@@ -412,6 +413,11 @@ export type AutopilotPublishMode = "off" | "chapter" | "step";
 export const AUTOPILOT_PUBLISH_MODES: readonly AutopilotPublishMode[] = ["off", "chapter", "step"];
 
 export interface AutopilotOptions {
+  /**
+   * The pilot's plan (docs-internal/autopilot-squads-spec.md §4): which of the six stages run, with which squad each, where it stops, who approves, the budget and the lineups as last
+   * resolved. Saved with the state, edited with `AutopilotSession.updatePilot`, also while a run goes on. Absent: no plan.
+   */
+  pilot?: PilotPlan;
   /**
    * What the autopilot does with what already exists, separately for the description/Synopsis and for the prose, with overrides by chapter
    * (`ExistingContentOptions`): kept, or worked on again as alternatives in drafts that the author (or the Director, when delegated) chooses.
@@ -1483,6 +1489,7 @@ export type AutopilotMessageCode =
   | "wildcardsTriaged"
   | "wildcardsNone"
   | "editorialReady"
+  | "stageEnd"
   | "editorialRunEnded"
   | "planningContinued"
   | "repliesReused"
@@ -1625,6 +1632,8 @@ export interface AutopilotLimitsSummary extends AutopilotRunLimits {
 }
 
 export interface AutopilotStateSummary {
+  /** The pilot as the engine says it (§9.2): what to do next, the progress of the six stages and the plan; set by a session, which reads the book. */
+  pilot?: PilotSummary;
   status: AutopilotStatus;
   phase: AutopilotPhase;
   message: string | null;

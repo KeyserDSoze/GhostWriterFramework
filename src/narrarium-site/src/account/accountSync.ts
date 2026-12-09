@@ -375,10 +375,7 @@ export async function reconciledAccountData(request: Pick<AccountReconciliationR
   // Nor are the account's researchers, by the same rule.
   const { mergeAccountResearchers } = await import("@/research/accountResearchers");
   const researchers = mergeAccountResearchers(selected.data.settings.researchers, request.local.data.settings.researchers, ...request.remotes.map((remote) => remote.data.settings.researchers));
-  // Nor are its run presets, by the same rule.
-  const { mergeAccountTemplates } = await import("@/editorial/accountTemplates");
-  const editorialTemplates = mergeAccountTemplates(selected.data.settings.editorialTemplates, request.local.data.settings.editorialTemplates, ...request.remotes.map((remote) => remote.data.settings.editorialTemplates));
-  return { ...selected.data, settings: { ...settings, ...(branchMemory ? { branchMemory } : {}), ...(annotations ? { annotations } : {}), ...(wildcards ? { wildcards } : {}), ...(team ? { team } : {}), ...(researchers ? { researchers } : {}), ...(editorialTemplates ? { editorialTemplates } : {}) } };
+  return { ...selected.data, settings: { ...settings, ...(branchMemory ? { branchMemory } : {}), ...(annotations ? { annotations } : {}), ...(wildcards ? { wildcards } : {}), ...(team ? { team } : {}), ...(researchers ? { researchers } : {}) } };
 }
 
 export async function resolveAccountReconciliation(authoritative: "local" | AccountSyncBackendKind): Promise<void> {

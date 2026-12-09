@@ -45,7 +45,8 @@ import { BookStatusLine } from "@/components/autopilot/BookStatusLine";
 import { PlanChapters, RemovedChapters, useGhostwriterName } from "@/components/autopilot/PlanChapters";
 import { PlanApproval } from "@/components/autopilot/plan/PlanApproval";
 import { ChapterMap } from "@/components/autopilot/map/ChapterMap";
-import { ProgressPanel } from "@/components/autopilot/progress/ProgressPanel";
+import { PilotSection } from "@/components/autopilot/pilot/PilotSection";
+import { PilotChapters } from "@/components/autopilot/pilot/PilotChapters";
 import { QuickCommands } from "@/components/autopilot/QuickCommands";
 import { ProfileProblemsNotice } from "@/components/autopilot/StopNotices";
 import { QuestionCard } from "@/components/autopilot/QuestionCard";
@@ -58,7 +59,6 @@ import { ServerUpdateNotice } from "@/components/autopilot/ServerUpdateNotice";
 import { serverNeedsUpdate } from "@/autopilot/serverUpdate";
 import { isHandoverConsentError, type HandoverRequest } from "@/autopilot/handover";
 import { activePlan, radiosBlocker, syncBlocker, whereMove, type WhereMode } from "@/autopilot/whereModel";
-import { EditorialReadyCard } from "@/components/autopilot/EditorialReadyCard";
 import { ResolutionJobCard } from "@/components/autopilot/ResolutionJobSummary";
 import { ErrorPanel } from "@/components/autopilot/ErrorPanel";
 import { LearnedModelNotices } from "@/components/autopilot/LearnedModelNotices";
@@ -78,6 +78,7 @@ import { useTextDetail } from "@/autopilot/useLiveText";
 import { PREVIEW_CHARACTERS } from "@/components/autopilot/band/parts";
 import { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 import { useAutopilotControl } from "@/autopilot/useAutopilotControl";
+import { usePagePilot } from "@/autopilot/usePilot";
 import { useAutopilotStore, type SyncOutcome } from "@/autopilot/store";
 import { useServerConnection } from "@/autopilot/serverConnection";
 import { isServerGitHubConnected } from "@/autopilot/serverGitHub";
@@ -142,6 +143,7 @@ export function AutopilotPage() {
   // Status and statistics follow the summaries of the `state` events (the page does not download the whole state again for
   // them), and who can command the run is read the same way here, in the dock and in the bar of quick commands.
   const control = useAutopilotControl(bookId);
+  const { pilot, loading: pilotLoading } = usePagePilot(bookId);
   const { summary, status, controllable, running } = control;
   const noAi = host === "browser" && settings.aiIntegrations.length === 0;
   const linkedChapters = useMemo(() => new Set(structure?.chapters.map((chapter) => chapter.slug) ?? []), [structure?.chapters]);
@@ -209,6 +211,8 @@ export function AutopilotPage() {
       framed={false}
       profileHintId={PROFILE_HINT_ID}
       condensed={layout !== "wide"}
+      pilot={pilot}
+      primary={compact || !pilot ? "show" : "hide"}
       runExtra={chapterHref && closedChapter ? (
         <Button asChild size="sm" variant="outline">
           <Link to={chapterHref}><BookOpen className="h-4 w-4" aria-hidden="true" />{t("autopilot.actions.readChapter", { number: closedChapter.number })}</Link>
@@ -228,7 +232,6 @@ export function AutopilotPage() {
       <BookRoundSlot bookId={bookId} state={state} linkedSlugs={linkedChapters} />
       {/* The Director deciding the drafts of the Synopsis, wherever it was started (here, the Studio, another device): where it runs, how far it is, and the way to stop it. */}
       <ResolutionJobCard bookId={bookId} />
-      <EditorialReadyCard bookId={bookId} />
       <ErrorPanel bookId={bookId} />
       <LearnedModelNotices />
       {profileStop && <ProfileProblemsNotice bookId={bookId} message={summary?.message} hintId={PROFILE_HINT_ID} />}
@@ -261,8 +264,8 @@ export function AutopilotPage() {
   const plan = state ? <PlanCard bookId={bookId} plan={state.plan} reviewNumber={state.review?.chapterNumber} linkedSlugs={linkedChapters} /> : null;
   const approval = state && planReview ? <PlanApproval bookId={bookId} mode={planReview} state={state} activities={activities} /> : null;
   // The map of the chapters goes with the plan, and both give way to the approval while the plan waits for the author.
-  // The dots of the plan, the scripting and the writing: where the book is, at a glance, one tab for each.
-  const dots = state ? <ProgressPanel book={book} status={status} slugs={writtenSlugs} /> : null;
+  // The pilot: the six stages with their counters, what to do next and the dialogs they open; the chapters one by one are a disclosure under the chips.
+  const pilotSection = <PilotSection bookId={bookId} pilot={pilot} loading={pilotLoading} noAi={noAi} existing={state?.options.existing} detail={state ? <PilotChapters book={book} status={status} slugs={writtenSlugs} /> : undefined} />;
   const map = state?.plan?.chapters.length ? <ChapterMap bookId={bookId} state={state} linkedSlugs={linkedChapters} /> : null;
   const rules = state ? <RulesCard state={state} editHref={`${settingsHref}#autopilot-rules`} /> : null;
   const where = <WhereCard book={book} running={running} quiet />;
@@ -296,7 +299,7 @@ export function AutopilotPage() {
         {alerts}
         {!loaded ? loading : (
           <div className={cn("grid gap-5", layout === "wide" && "grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>
-            <div className="min-w-0 space-y-5">{snapshot && !snapshot.state && !snapshot.stateError ? <ConfigureInvite settingsHref={settingsHref} /> : null}</div>
+            <div className="min-w-0 space-y-5">{snapshot && !snapshot.stateError ? pilotSection : null}{snapshot && !snapshot.state && !snapshot.stateError ? <ConfigureInvite settingsHref={settingsHref} /> : null}</div>
             <div className="min-w-0 space-y-5">{where}</div>
           </div>
         )}
@@ -304,7 +307,7 @@ export function AutopilotPage() {
     );
   }
 
-  const band = <AutopilotControlBand bookId={bookId} variant={layout === "wide" ? "full" : compact ? "compact" : "slim"} commands={compact ? null : commands} />;
+  const band = <AutopilotControlBand bookId={bookId} variant={layout === "wide" ? "full" : compact ? "compact" : "slim"} commands={compact ? null : commands} headline={!pilot} />;
 
   return (
     <div ref={setRoot} className="min-w-0 space-y-4">
@@ -313,13 +316,13 @@ export function AutopilotPage() {
       <BudgetNotice bookId={bookId} bookName={book.name} hidden={Boolean(summary.limitReached)} />
       <LimitPanel bookId={bookId} summary={summary} />
       {alerts}
+      {pilotSection}
       {layout === "wide" && result}
       {layout === "wide" ? (
         <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-5">
           {/* A plan that waits takes the place of the history, which a link to one of its steps brings back under it. */}
           <div data-autopilot-main className="min-w-0 space-y-5">{approval ? <>{approval}{taskLink && timeline}</> : timeline}</div>
           <div data-autopilot-side className="min-w-0 space-y-4">
-            {dots}
             {approval ? null : <>{map}{plan}</>}
             {intervene}
             {rules}
@@ -333,12 +336,11 @@ export function AutopilotPage() {
           </TabsList>
           <TabsContent value="overview" className="space-y-4">
             {result}
-            {dots}
             <AutopilotBandDetails bookId={bookId} variant={compact ? "compact" : "slim"} />
             {intervene}
           </TabsContent>
           <TabsContent value="timeline" className="space-y-5">{timeline}</TabsContent>
-          <TabsContent value="plan" className="space-y-4">{dots}{approval ?? <>{map}{plan}</>}</TabsContent>
+          <TabsContent value="plan" className="space-y-4">{approval ?? <>{map}{plan}</>}</TabsContent>
           <TabsContent value="rules" className="space-y-4">
             {rules}
             {where}

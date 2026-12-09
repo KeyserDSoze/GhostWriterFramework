@@ -62,6 +62,19 @@ export default {
       generateDraft: "Genera una bozza dallo Script",
       noScriptScene: "Ancora nessuno Script",
     },
+    actions: {
+      writeWithSquad: "Scrivi il capitolo con la squadra",
+      quickNote: "Veloce: proposta del Ghostwriter — niente discussione, niente lettori.",
+      hubSquad: "Scrivi i capitoli con la squadra",
+      hubSquadHint: "La squadra scrive un capitolo dopo l'altro dagli Script, poi legge, vota e decide.",
+    },
+    score: {
+      title: "Voti",
+      intro: "Cosa hanno votato i lettori e il Direttore sul capitolo, letto dal run della squadra che ha fatto ogni versione.",
+      active: "Il testo ora nel capitolo",
+      proposal: "Proposta del {{date}}",
+      none: "Nessun voto su questo capitolo: è scritto a mano o dal Ghostwriter da solo.",
+    },
     hub: {
       title: "Scrittura",
       intro: "La prosa di ogni capitolo: la tua bozza di lavoro, il testo consolidato e le proposte che aspettano la tua scelta. Apri un capitolo per lavorare sulle sue scene; non serve l'autopilota.",

@@ -103,6 +103,13 @@ export * from "./sync/files.js";
 // What a run will cost before it starts, the books the interface offers first, and how fast a model writes (the estimate of a run).
 export * from "./autopilot/estimate.js";
 export * from "./autopilot/presets.js";
+export * from "./autopilot/pilot-types.js";
+// WP2a: the pilot's logic (presets, progress, what to do next, plan edits), its driver registry, the fill, the estimate.
+export * from "./autopilot/pilot.js";
+export { isDirectDriver, type DirectFamilyDriver, type PilotDriverContext } from "./autopilot/pilot-drivers.js";
+export * from "./autopilot/pilot-fill.js";
+export type { PilotEstimate, PilotStageEstimate } from "./autopilot/pilot-estimate.js";
+export * from "./squads/index.js";
 export * from "./autopilot/speed.js";
 
 // The editorial, narrative and multi-book refactoring: stable references, the Author Vision and the editorial loop engine.

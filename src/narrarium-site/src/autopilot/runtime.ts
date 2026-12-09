@@ -21,6 +21,8 @@ import {
   type AcknowledgePlanningGateInput,
   type AutopilotEvent,
   type AutopilotLiveOptions,
+  type PilotEdit,
+  type PilotEditResult,
   type AutopilotSnapshot,
   type ContinueQualityReviewInput,
   type BookCorrectionsDecision,
@@ -816,7 +818,8 @@ export class BrowserAutopilotRuntime {
     if (!options.afterRestart && !options.acknowledgePlanningGate && !options.continueQualityReview) {
       const snapshot = await this.refresh(bookId, { join: true }).catch(() => null);
       const state = snapshot?.state ?? null;
-      const standalonePlanning = options.editorial !== undefined || Boolean(state?.editorial?.runs.length);
+      // A pilot waiting to go on (its units' runs are made one by one, so `runs` is empty) is not the old pipeline's planning either: resuming it never asks for the classic plan approval.
+      const standalonePlanning = options.editorial !== undefined || Boolean(state?.editorial?.runs.length) || Boolean(state?.editorial?.selection);
       if (standalonePlanning) return this.operations.run(bookId, "start", () => this.startNow(bookId, options, control.signal));
       if (state && pendingPlanningGate(state)) {
         useQualityReviewStore.getState().close();
@@ -1123,6 +1126,27 @@ export class BrowserAutopilotRuntime {
   }
 
   /**
+   * Change the pilot's plan (§4.5), also while a run goes on: a stage not started takes any change, the running one takes a new squad from its next unit, a done stage is locked. A browser runs the
+   * edit through its own session (or through the tab that runs the book), the personal server through `PATCH …/autopilot/pilot`. Answers what the engine did: the plan, what it refused and from when
+   * each stage takes the change.
+   */
+  updatePilot(bookId: string, edit: PilotEdit): Promise<PilotEditResult> {
+    return this.operations.run(bookId, "configure", async () => {
+      const book = findBook(bookId);
+      if (autopilotHostOf(book) === "server") {
+        const { client } = await this.requireServer();
+        const { snapshot, ...result } = await client.updatePilot(book.id, edit);
+        this.applySnapshot(bookId, snapshot);
+        return result;
+      }
+      const session = this.localSession(book, resolveBookBranch(book));
+      const { state: _state, ...result } = await session.updatePilot(edit);
+      await this.refresh(bookId);
+      return result;
+    });
+  }
+
+  /**
    * Publish the book to GitHub now. A book this browser runs: its commits are published. A book the server runs: the server publishes
    * what it wrote first (it publishes by itself after the steps or the chapters the author chose, and this is the one that does not wait),
    * and then this browser pulls it. One operation of the book, like a sync.
@@ -1414,7 +1438,7 @@ export class BrowserAutopilotRuntime {
     const book = findBook(bookId);
     if (request.rest && request.candidateIds) throw new TypeError("«The next ones the same way» (rest) is a policy of the whole book: it cannot come with a selection of drafts (candidateIds).");
     const candidateIds = request.candidateIds ? [...new Set(request.candidateIds)] : undefined;
-    const input: ResolveProposalsRequest = { by: request.by, adoptMode: request.adoptMode ?? "review", ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}) };
+    const input: ResolveProposalsRequest = { ...(request.level && request.level !== "design" ? { level: request.level } : {}), by: request.by, adoptMode: request.adoptMode ?? "review", ...(request.rest ? { rest: true } : {}), ...(candidateIds ? { candidateIds } : {}) };
     const jobs = useProposalsResolution.getState();
     if (autopilotHostOf(book) === "server") {
       return this.holdForResolution(bookId, async (started) => {
@@ -1451,7 +1475,7 @@ export class BrowserAutopilotRuntime {
       const jobId = `resolve_${startedAtDate.getTime()}`;
       this.resolutions.set(book.id, controller);
       jobs.setDelivery(bookId, null);
-      jobs.set(bookId, { state: "running", host: "browser", jobId, by: input.by, adoptMode: input.adoptMode, ...(input.rest ? { rest: true } : {}), ...(candidateIds ? { requested: candidateIds.length } : {}), startedAt: startedAtDate.toISOString(), active: 0, queued: 0, completed: 0 });
+      jobs.set(bookId, { state: "running", host: "browser", jobId, ...(input.level ? { level: input.level } : {}), by: input.by, adoptMode: input.adoptMode, ...(input.rest ? { rest: true } : {}), ...(candidateIds ? { requested: candidateIds.length } : {}), startedAt: startedAtDate.toISOString(), active: 0, queued: 0, completed: 0 });
       started();
       try {
         const result = await session.resolveProposals({

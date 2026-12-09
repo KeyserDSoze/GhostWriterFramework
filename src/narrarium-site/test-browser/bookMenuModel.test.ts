@@ -42,25 +42,25 @@ describe("the model of the menu of a book", () => {
     ]);
   });
 
-  it("holds the nine members of the team under one entry, and the presets under the Studio", () => {
+  it("holds the Squads and the nine members of the team under one entry, drawn as sub-rows", () => {
     const team = groups.find((group) => group.id === "team")?.items[0];
     expect(team?.href).toBe(`${ROOT}/team`);
-    expect(team?.members?.map((member) => member.id)).toEqual(["director", "brainstormer", "ghostwriters", "researchers", "provocateurs", "guardians", "auditors", "evaluation-style", "simulated-readers"]);
-    const studio = groups.find((group) => group.id === "design")?.items.find((item) => item.href === `${ROOT}/planning/studio`);
-    expect(studio?.members?.map((member) => member.href)).toEqual([`${ROOT}/planning/presets`]);
+    expect(team?.expandable).toBe(true);
+    expect(team?.members?.[0]).toMatchObject({ id: "squads", href: `${ROOT}/team/squads`, labelKey: "nav.squads" });
+    expect(team?.members?.map((member) => member.id)).toEqual(["squads", "director", "brainstormer", "ghostwriters", "researchers", "provocateurs", "guardians", "auditors", "evaluation-style", "simulated-readers"]);
   });
 
   it.each<[string, string, string]>([
     [ROOT, "book", ROOT],
     [`${ROOT}/memory`, "book", `${ROOT}/memory`],
     [`${ROOT}/planning/memory`, "design", `${ROOT}/planning/memory`],
-    [`${ROOT}/planning/presets`, "design", `${ROOT}/planning/studio`],
     [`${ROOT}/scripting/003-the-wreck`, "scripting", `${ROOT}/scripting`],
     [`${ROOT}/chapters/003-the-wreck/paragraphs/2/workspace/draft`, "writing", `${ROOT}/writing`],
     [`${ROOT}/director`, "team", `${ROOT}/team`],
     [`${ROOT}/simulated-readers`, "team", `${ROOT}/team`],
     [`${ROOT}/research/rome`, "materials", `${ROOT}/research`],
     [`${ROOT}/researchers`, "team", `${ROOT}/team`],
+    [`${ROOT}/team/squads`, "team", `${ROOT}/team`],
     [`${ROOT}/audit`, "check", `${ROOT}/audit`],
   ])("puts %s under %s, current on the entry %s", (path, group, entry) => {
     expect(bookMenuGroupOf(groups, path)).toBe(group);
@@ -75,7 +75,6 @@ describe("the model of the menu of a book", () => {
   it("tells a member from an entry, for the trail", () => {
     expect(bookMenuMemberOf(groups, `${ROOT}/guardians`)).toMatchObject({ item: { href: `${ROOT}/team` }, member: { id: "guardians" } });
     expect(bookMenuMemberOf(groups, `${ROOT}/team`)).toBeNull();
-    expect(bookMenuMemberOf(groups, `${ROOT}/planning/presets`)).toMatchObject({ item: { href: `${ROOT}/planning/studio` } });
   });
 
   it("lists the pages for the quick jump with the group each is in, and the entry above a member", () => {

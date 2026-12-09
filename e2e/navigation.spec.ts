@@ -51,7 +51,7 @@ async function visit(page: Page, path: string): Promise<void> {
 }
 
 const menu = (page: Page) => page.getByRole("navigation", { name: BOOK.name });
-const current = (page: Page) => menu(page).locator("[aria-current]");
+const current = (page: Page) => menu(page).locator("[aria-current='page']");
 
 test.describe("on a computer", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
@@ -79,7 +79,7 @@ test.describe("on a computer", () => {
     await expect(menu(page).getByRole("button", { name: "Materials" })).toHaveAttribute("aria-expanded", "true");
   });
 
-  test("the Team is one row: its members open from the Team page, with a trail back to it", async ({ page }) => {
+  test("the Team is a group that opens: its page, then the Squads and the members as rows under it, with a trail back to it", async ({ page }) => {
     await start(page);
     await visit(page, `${ROOT}/planning`);
     await expect(menu(page).getByRole("link", { name: "Director" })).toHaveCount(0);
@@ -87,23 +87,18 @@ test.describe("on a computer", () => {
     await expect(page).toHaveURL(new RegExp(`${ROOT}/team$`));
     await expect(page.getByRole("heading", { level: 1, name: "Team" })).toBeVisible();
     await expect(page.locator("[data-team-member]")).toHaveCount(9);
+    // On its own page the group is open, with the Squads first.
+    await expect(menu(page).getByRole("button", { name: /Team/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(menu(page).getByRole("link", { name: "Squads" })).toHaveAttribute("href", `${ROOT}/team/squads`);
     await page.locator("[data-team-member='guardians']").click();
     await expect(page).toHaveURL(new RegExp(`${ROOT}/guardians$`));
     const trail = page.getByRole("navigation", { name: "Where you are" });
     await expect(trail.getByRole("link", { name: "Team" })).toBeVisible();
-    await expect(current(page)).toHaveText("Team");
-    await expect(current(page)).toHaveAttribute("aria-current", "true");
+    await expect(menu(page).locator("[aria-current='true']")).toHaveText("Team");
+    await expect(menu(page).locator("[aria-current='page']")).toHaveText("Guardians");
     await trail.getByRole("link", { name: "Team" }).click();
     await expect(page).toHaveURL(new RegExp(`${ROOT}/team$`));
     await expect(current(page)).toHaveAttribute("aria-current", "page");
-  });
-
-  test("the run presets are under the Studio, with a trail to it", async ({ page }) => {
-    await start(page);
-    await visit(page, `${ROOT}/planning/presets`);
-    await expect(current(page)).toHaveText("Studio");
-    await page.getByRole("navigation", { name: "Where you are" }).getByRole("link", { name: "Studio" }).click();
-    await expect(page).toHaveURL(new RegExp(`${ROOT}/planning/studio$`));
   });
 
   test("«Needs you» lists the draft that waits and leads straight to the entries it concerns", async ({ page }) => {
@@ -160,6 +155,7 @@ test.describe("on a computer", () => {
       if (href.endsWith("/team")) for (const member of await page.locator("[data-team-member]").evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""))) team.add(member);
     }
     expect(team.size).toBe(9);
+    team.add(`${ROOT}/team/squads`);
     for (const href of team) {
       await page.goto(href.replace(/^\//, ""), { waitUntil: "domcontentloaded" });
       await expect(page.locator("main h1").first(), href).toBeVisible({ timeout: 30_000 });

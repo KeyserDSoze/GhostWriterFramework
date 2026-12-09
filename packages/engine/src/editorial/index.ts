@@ -12,7 +12,7 @@ export * from "./run-store.js";
 export * from "./steps.js";
 export * from "./driver.js";
 export * from "./estimate.js";
-export * from "./templates.js";
+export * from "./hooks.js";
 export * from "./rubrics.js";
 export * from "./audit-windows.js";
 export * from "./memory/index.js";

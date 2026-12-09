@@ -1,7 +1,7 @@
-import { readerRoundsOf } from "./config.js";
+import { readerRoundsOf, readersReadInRound } from "./config.js";
 import { editorialPreset, runMaterializer } from "./presets.js";
 import { EDITORIAL_RESEARCH_OPEN, researchFactsUnverified } from "./research.js";
-import { criteriaShortfallText, editorialCriteriaShortfall } from "./rubrics.js";
+import { criteriaShortfallText, editorialCriteriaShortfall, editorialReadersShortfall } from "./rubrics.js";
 import { roundOf, stepKey, stepRecord } from "./state.js";
 import { editorialCallsLimit, type EditorialPhase, type EditorialRole, type EditorialRunState, type EditorialRunStatus, type EditorialStep } from "./types.js";
 
@@ -18,8 +18,9 @@ import { editorialCallsLimit, type EditorialPhase, type EditorialRole, type Edit
  * - `counter`: with `guardianDialogue`, every Guardian after the Provocateurs, with their proposals and the previous version (§5.1, §6.3);
  * - `reader-ideas`: the readers' separate review of the ideas of the round, when it is asked;
  * - `decide`: the Director decides on every relevant idea and finding, says what the next version must do, and may ask for research; its approval
- *   counts only when the version reaches the vote of `targets.score` and every target of `targets.criteria` (`rubrics.ts`: the readers' average, else
- *   the Director's own score of the criterion);
+ *   counts only when the version reaches the vote of `targets.score`, every target of `targets.criteria` (`rubrics.ts`: the readers' average, else
+ *   the Director's own score of the criterion) and, when the run has it, the readers' gate `targets.readers` (the average of their votes, with a minimum of
+ *   votes; the readers also read the last round, `readersReadInRound`);
  * - `research` and `redecide`: in the last round, the research the Director asked is carried out and the Director decides again with it
  *   (in an earlier round the research feeds the next round instead);
  * - `final-materialize` and `final-validate`: only in the last round with the forced final decision, inside that round — never a round N+1.
@@ -81,7 +82,7 @@ function reviewSteps(state: EditorialRunState, round: number): EditorialStep[] {
     if (participants.brainstormer && materializer !== "brainstormer") steps.push(step(round, "review", "brainstormer", participants.brainstormer));
     if (!participants.guardianDialogue) for (const slug of participants.guardians) steps.push(step(round, "review", "guardian", slug));
   }
-  if (round <= readerRoundsOf(state.config)) for (const slug of participants.readers) steps.push(step(round, "review", "reader", slug));
+  if (readersReadInRound(state.config, round)) for (const slug of participants.readers) steps.push(step(round, "review", "reader", slug));
   for (const id of participants.auditors) steps.push(step(round, "review", "auditor", id));
   return steps;
 }
@@ -124,16 +125,20 @@ function approved(state: EditorialRunState, round: number): boolean {
   if (!decision || decision.verdict !== "approve" || decision.blocking.length) return false;
   // An approval without a vote is not taken as reaching the target: an unknown score is never a success.
   if (decision.score === null || decision.score < state.config.targets.score) return false;
+  // Nor while the readers' gate is not reached: an unknown average (nobody voted) never approves.
+  if (editorialReadersShortfall(state, round) !== null) return false;
   // Nor while a target of the criteria is not reached (§3.1): measured by the readers' average, else by the Director's own score of it.
   return editorialCriteriaShortfall(state, round).length === 0;
 }
 
-/** The Director approved, but a target of the criteria is not reached: said when the run ends, with the criteria and their scores. */
+/** The Director approved, but the readers' gate or a target of the criteria is not reached: said when the run ends, with the readers' average and the criteria and their scores. */
 function shortOfCriteria(state: EditorialRunState, round: number): string | null {
   const decision = lastDecision(state, round);
   if (!decision || decision.verdict !== "approve" || decision.blocking.length || decision.score === null || decision.score < state.config.targets.score) return null;
   const shortfall = editorialCriteriaShortfall(state, round);
-  return shortfall.length ? criteriaShortfallText(shortfall) : null;
+  const readers = editorialReadersShortfall(state, round);
+  const parts = [...(readers ? [readers] : []), ...(shortfall.length ? [criteriaShortfallText(shortfall)] : [])];
+  return parts.length ? parts.join("; ") : null;
 }
 
 /**
@@ -318,7 +323,7 @@ export function planEditorialSteps(state: EditorialRunState, context: EditorialP
     if (approved(state, round) && factsBlocked(state)) return factsBlocked(state)!;
     if (approved(state, round)) return { kind: "stop", status: "approved", code: "approved", message: `The Director approved the final version (round ${round}).`, ...pendingSkips() };
     const short = shortOfCriteria(state, round);
-    if (short) return { kind: "stop", status: "completed_proposed", code: "criteria", message: `The Director approved the version of round ${round}, but it does not reach the targets of the criteria (${short}): the best version is proposed.`, ...pendingSkips() };
+    if (short) return { kind: "stop", status: "completed_proposed", code: editorialReadersShortfall(state, round) ? "readers" : "criteria", message: `The Director approved the version of round ${round}, but it does not reach the targets${editorialReadersShortfall(state, round) ? "" : " of the criteria"} (${short}): the best version is proposed.`, ...pendingSkips() };
     return { kind: "stop", status: "completed_proposed", code: "rounds", message: `The ${lastRound} rounds are done: the best version is proposed.`, ...pendingSkips() };
   }
   return { kind: "stop", status: "completed_proposed", code: "rounds", message: "The rounds are done.", ...pendingSkips() };

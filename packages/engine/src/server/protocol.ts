@@ -23,7 +23,7 @@ export const SERVER_PACKAGE_NAME = "narrarium-server";
  * routes or behaviour the app needs (0.1.61: «Resolve the proposals» takes the drafts named, `candidateIds`, and judges only the newest draft of each entry —
  * an older server knows neither, and would compare every draft of an entry with it, one by one).
  */
-export const MIN_SERVER_VERSION = "0.1.61";
+export const MIN_SERVER_VERSION = "0.2.0";
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
@@ -617,12 +617,14 @@ export interface ListMcpClientsResponse {
 }
 
 /**
- * «Resolve the proposals» on the server: `POST /api/v1/books/:id/autopilot/resolve` with `{ by, adoptMode?, rest?, candidateIds? }` starts the Director (or the Director and the Brainstormer) on the
+ * «Resolve the proposals» on the server: `POST /api/v1/books/:id/autopilot/resolve` with `{ level?, by, adoptMode?, rest?, candidateIds? }` starts the Director (or the Director and the Brainstormer) on the
  * drafts of the Synopsis that wait for a choice — the newest of each entry is judged, the older ones are set aside — and answers at once with the status; the work goes on in the server and
  * is read with `GET` (`ResolveProposalsStatus`) until it is `done`, and stopped with `DELETE`. Only with no run active (`409 busy`). With `rest` the proposals that come later are decided the same
  * way (see `AutopilotSession.resolveProposals`); with `candidateIds` only the drafts named (at most `RESOLVE_PROPOSALS_MAX_CANDIDATES`, each a candidate id): the two together are refused (`400`).
  */
 export interface ResolveProposalsRequest {
+  /** What is decided: the drafts of the Synopsis (`design`, the default), the Scripts' proposals (`scripting`) or the chapters' prose (`writing`). */
+  level?: "design" | "scripting" | "writing";
   by: SynopsisResolveBy;
   /** Per-job author approval. Separate from `by` (who decides) and `rest` (the policy for future runs). */
   adoptMode?: SynopsisResolveAdoptMode;
@@ -649,6 +651,7 @@ export interface ResolveProposalRow {
 
 export interface ResolveProposalsStatus {
   state: "idle" | "running" | "done" | "failed" | "cancelled";
+  level?: "design" | "scripting" | "writing";
   by?: SynopsisResolveBy;
   adoptMode?: SynopsisResolveAdoptMode;
   rest?: boolean;

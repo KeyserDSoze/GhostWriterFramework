@@ -70,6 +70,11 @@ const mcpBookToolsIt = {
     synopsis_drafts: "Le bozze della Sinossi in attesa di una scelta, ognuna accanto alla sua voce, con lo stato e i vincoli che violerebbe.",
     synopsis_request: "Rifà una voce della Sinossi (o la descrizione) da un prompt: una chiamata al Brainstormer, una proposta accanto alla voce.",
     synopsis_choose: "Riporta la scelta dell'autore su una bozza della Sinossi: tenere la voce (senza AI) o usarla, con i controlli dell'app.",
+    list_squads: "Le squadre del libro, predefinite e dell'autore, schierate dal pilota in ogni fase, con quella predefinita.",
+    describe_squad: "Dice a parole il giro di una squadra in una fase (chi scrive, vota, decide, cosa raggiunge) con una stima.",
+    pilot_status: "A che punto è il pilota: il piano, l'avanzamento delle sei fasi e cosa viene dopo, come lo mostra la pagina Autopilota.",
+    pilot_plan: "Pianifica il pilota da un preset: di default un'anteprima; con start salva il piano e avvia l'autopilota.",
+    pilot_edit: "Modifica il piano di un pilota fermo o in corso: fasi, squadra per fase, dove si ferma, validazione, budget.",
   },
 };
 

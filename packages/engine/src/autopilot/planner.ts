@@ -9,7 +9,7 @@ import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, r
 import { blockersText, readerStanding } from "./review-readers.js";
 import { editorialReadyMessage } from "./editorial-runs.js";
 import { currentUnitOf } from "./current-unit.js";
-import { environmentSelectionPending } from "./environment-runs.js";
+import { environmentSelectionHold, environmentSelectionPending, stageEndMessage } from "./environment-runs.js";
 import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
 import { assessChapterQuality, qualityBlockerSummary, requiredWildcardParticipants, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
 import type { AutopilotInsightFigures, AutopilotMessageCode, AutopilotPhase, AutopilotPlan, AutopilotState, AutopilotTaskKind, ChapterReview, InsightTone, PlannedChapter, PlannedScene } from "./types.js";
@@ -989,7 +989,10 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
   if (state.editorial) {
     const runId = state.editorial.runs[0];
     if (runId) return { kind: "task", task: { ...editorialDescriptor(state, ctx), progressKey: `${runId}:${state.editorial.cursor}` } };
-    // The selective autopilot: the runs of a phase are over, and the next phase is planned (or the phase closed) by the same task.
+    // The pilot stopped before a stage (its plan says stop here, or asks before each stage): the author resumes it, or changes the plan first.
+    const hold = environmentSelectionHold(state.editorial.selection);
+    if (hold) return { kind: "stop", status: "paused", message: stageEndMessage(state.editorial.selection!, hold, ctx.language), code: "stageEnd" };
+    // The pilot: the run of a unit is over (or none has begun), and the unit is finished, the next one made, the stage closed or the next one opened by the same task.
     if (environmentSelectionPending(state.editorial.selection)) return { kind: "task", task: { ...descriptor("editorial", "plan", ctx, {}), progressKey: `selection:${state.editorial.cursor}` } };
     return { kind: "stop", status: "paused", message: editorialReadyMessage(state.editorial, ctx.language), code: "editorialReady" };
   }

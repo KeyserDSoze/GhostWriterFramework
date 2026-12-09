@@ -97,16 +97,21 @@ async function answerResponses(response: import("node:http").ServerResponse, rep
 /** What a stub provider reports of a chat completion it answered (`usage`): by default 100 input tokens and 50 of output, whatever was asked. */
 export interface StubUsage { prompt_tokens: number; completion_tokens?: number; cached_tokens?: number }
 
-function e2eQualityAnswer(tool: string, value: unknown): unknown {
+function e2eQualityAnswer(tool: string, value: unknown, approving = false): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const answer = { ...(value as Record<string, unknown>) };
+  if (approving) {
+    // A squad's readers and Director who pass every version at once (the built-ins pass at 9): what a run of the pilot needs to consolidate on the stub provider.
+    if (tool === "editorial_decision") return { ...answer, verdict: "approve", score: 9.5, summary: "It holds.", decisions: [], instructions: [], preserve: [] };
+    if (tool === "editorial_reading" || tool === "editorial_script_reading") return { ...answer, score: 9.5, ...(Array.isArray(answer.criteria) ? { criteria: answer.criteria.map((criterion) => ({ ...(criterion as Record<string, unknown>), score: 9.5 })) } : {}) };
+  }
   if (["design_review", "plan_review", "director_review", "completion_review", "director_opinion"].includes(tool) && typeof answer.score === "number") answer.score = 10;
   if (tool === "reader_evaluation" && typeof answer.score === "number") answer.score = 10;
   if (tool === "reader_evaluation_summary" && typeof answer.overallScore === "number") answer.overallScore = 10;
   return answer;
 }
 
-export async function startProvider(options: { delayMs?: number; chapters?: number; scenes?: number; words?: number; name?: string; timeline?: StubCall[]; behavior?: StubBehavior; pieceGapMs?: number; answers?: Partial<Record<string, (user: string, system: string) => unknown>>; prose?: (user: string, system: string) => string | undefined; usage?: (request: { system: string; user: string; tool?: string; raw: string }) => StubUsage } = {}): Promise<StubProvider> {
+export async function startProvider(options: { delayMs?: number; chapters?: number; scenes?: number; words?: number; name?: string; timeline?: StubCall[]; behavior?: StubBehavior; pieceGapMs?: number; answers?: Partial<Record<string, (user: string, system: string) => unknown>>; prose?: (user: string, system: string) => string | undefined; approving?: boolean; usage?: (request: { system: string; user: string; tool?: string; raw: string }) => StubUsage } = {}): Promise<StubProvider> {
   const { createFakeAutopilotAi } = await engineModule("testing/index.js");
   const fake = createFakeAutopilotAi({ reviewVerdict: () => "approve", scenes: options.scenes ?? 1, words: options.words ?? 120, chapters: options.chapters ?? 1 });
   const asked: string[] = [];
@@ -166,7 +171,7 @@ export async function startProvider(options: { delayMs?: number; chapters?: numb
     const ownProse = tool ? undefined : options.prose?.(user, system);
     let answer = own !== undefined ? { text: JSON.stringify(own), json: own } : ownProse !== undefined ? { text: ownProse, json: undefined } : await fake.complete({ system, user, label: "e2e", ...(tool ? { json: { name: tool.name, parameters: tool.parameters } } : {}) } as never);
     if (tool && own === undefined && ownProse === undefined && answer.json !== undefined) {
-      const json = e2eQualityAnswer(tool.name, answer.json);
+      const json = e2eQualityAnswer(tool.name, answer.json, options.approving === true);
       answer = { text: JSON.stringify(json), json };
     }
     if (response.destroyed) return;
