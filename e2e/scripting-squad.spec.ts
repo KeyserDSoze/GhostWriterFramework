@@ -10,7 +10,7 @@ test.setTimeout(300_000);
 
 const BOOK = { id: "book-scripting-squad", repo: "e2e-local-scripting-squad", name: "The Glass Harbor" };
 const ROOT = `/app/books/${BOOK.id}`;
-const SHOTS = "/root/opencode-logs/shots";
+const SHOTS = process.env.E2E_SHOTS_DIR ?? "";
 
 async function scriptingBook(): Promise<SeedBook> {
   const engine = await engineModule("index.js");
@@ -28,7 +28,7 @@ let ai: StubProvider;
 test.beforeAll(async () => { ai = await startProvider(); });
 test.afterAll(async () => { await ai.close(); });
 
-const shot = async (page: Page, name: string) => { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const shot = async (page: Page, name: string) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
 test("the Scripting page: the squad round in two clicks leaves Scripts with a readers' badge; the quick path has no vote", async ({ page }) => {
   const book = await scriptingBook();

@@ -13,8 +13,8 @@ import { engineModule, filesUnder, openApp, seed, settingsOf, startProvider, wai
 test.use({ serviceWorkers: "block" });
 test.setTimeout(300_000);
 
-const SHOTS = "/root/opencode-logs/shots";
-const shot = async (page: Page, name: string) => { mkdirSync(SHOTS, { recursive: true }); await page.locator("#boot-splash").waitFor({ state: "hidden", timeout: 15_000 }).catch(() => undefined); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const SHOTS = process.env.E2E_SHOTS_DIR ?? "";
+const shot = async (page: Page, name: string) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.locator("#boot-splash").waitFor({ state: "hidden", timeout: 15_000 }).catch(() => undefined); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const BIG = { id: "book-pilot-big", repo: "e2e-local-pilot-big", name: "The Glass Harbor" };
 const SMALL = { id: "book-pilot-small", repo: "e2e-local-pilot-small", name: "The Tide Ledger" };
 const CHAPTERS = 37;

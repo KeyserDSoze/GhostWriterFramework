@@ -5,8 +5,9 @@ import { engineModule, filesUnder, openApp, seed, settingsOf, waitForAiSettings,
 // What the specs of the pilot share: a book of N empty entries kept on this device, the Autopilot page opened on it, the plan dialog filled the way the author does, and the state of
 // the pilot read back from the files (the units' runs, the ledgers, the squads that made them).
 
-export const SHOTS = "/root/opencode-logs/shots";
+export const SHOTS = process.env.E2E_SHOTS_DIR ?? "";
 export const shot = async (page: Page, name: string): Promise<void> => {
+  if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   await page.locator("#boot-splash").waitFor({ state: "hidden", timeout: 15_000 }).catch(() => undefined);
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });

@@ -10,7 +10,7 @@ test.setTimeout(240_000);
 
 const BOOK = { id: "book-squads", repo: "e2e-local-squads", name: "The Glass Harbor" };
 const ROOT = `/app/books/${BOOK.id}`;
-const SHOTS = "/root/opencode-logs/shots";
+const SHOTS = process.env.E2E_SHOTS_DIR ?? "";
 
 async function book(): Promise<SeedBook> {
   const engine = await engineModule("index.js");
@@ -42,7 +42,7 @@ async function visit(page: Page, path: string): Promise<void> {
 }
 
 const menu = (page: Page) => page.getByRole("navigation", { name: BOOK.name });
-const shot = async (page: Page, name: string) => { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const shot = async (page: Page, name: string) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
 test.describe("on a computer", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
