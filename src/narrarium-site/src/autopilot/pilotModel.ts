@@ -152,7 +152,7 @@ export function stageEndStop(summary: Pick<AutopilotStateSummary, "status" | "pi
 
 /** The headline of the pilot while the autopilot does not run, as the band, the live panel and the hub's card say it; `null` when the engine has no pilot summary (the older kind of run says its message). */
 export function stoppedHeadline(summary: Pick<AutopilotStateSummary, "status" | "pilot"> | null | undefined, language: string | undefined): string | null {
-  if (!summary?.pilot || summary.status === "running" || summary.status === "completed") return null;
+  if (!summary?.pilot || summary.status === "running") return null;
   return pilotText(summary.pilot.next.headline, language);
 }
 

@@ -102,6 +102,8 @@ export interface EnvironmentSelection {
   hold?: EnvironmentHold;
   stoppedAt?: PilotStoppedAt;
   insights?: PilotInsight[];
+  /** Every stage that is on in the plan is done: the pilot is finished (not paused: nothing waits for the Studio). */
+  finished?: boolean;
 }
 
 // ─── Reading what the author asked ──────────────────────────────────────────
@@ -190,6 +192,7 @@ export function normalizeEnvironmentSelection(value: unknown): EnvironmentSelect
     ...(hold && isPilotStage(hold.stage) && (hold.kind === "stage-end" || hold.kind === "consent" || hold.kind === "decision") ? { hold: { stage: hold.stage, kind: hold.kind } } : {}),
     ...(stopped && isPilotStage(stopped.stage) && counts ? { stoppedAt: { stage: stopped.stage, counts: { done: Number(counts.done) || 0, total: Number(counts.total) || 0, proposals: Number(counts.proposals) || 0 } } } : {}),
     ...(insights.length ? { insights } : {}),
+    ...(source.finished === true ? { finished: true } : {}),
   };
 }
 
@@ -210,6 +213,19 @@ export function stageEndMessage(selection: EnvironmentSelection, hold: Environme
   const counts = selection.stoppedAt?.counts;
   const progress = counts ? ` ${counts.done}/${counts.total}.` : "";
   return say(italian, `The stage ${hold.stage} is over.${progress} Resume to go on with the next one, or change the plan first.`, `La fase ${hold.stage} è finita.${progress} Riprendi per passare alla successiva, o cambia prima il piano.`);
+}
+
+/** What the autopilot says when every stage of the pilot's plan is done, in the language of the book. */
+export function pilotFinishedMessage(language: string): string {
+  return say(isItalian(language), "The pilot is finished: every stage of the plan is done.", "Il pilota è finito: ogni fase del piano è completata.");
+}
+
+/** Marks the selection finished when nothing is left to do and every stage that is on in the plan is done in the book as it is now. */
+async function markFinished(work: Working): Promise<void> {
+  const sel = work.selection;
+  if (sel.finished || sel.hold || sel.stage || sel.next.length || sel.units.some((unit) => unit.status === "pending" || unit.status === "running")) return;
+  const progress = pilotProgress(await loadEnvironmentView(work.store, {}), work.plan);
+  if (PILOT_STAGES.some((stage) => work.plan.stages[stage].on) && PILOT_STAGES.every((stage) => !work.plan.stages[stage].on || progress[stage].state === "done")) sel.finished = true;
 }
 
 /** The selection after the author resumed: the hold is lifted (resuming is the confirmation of the next stage). */
@@ -558,12 +574,16 @@ export async function advanceEnvironmentSelection(store: BookStore, selection: E
         sel.stoppedAt = { stage: last, counts };
         if (sel.next.length) sel.hold = { stage: last, kind: "stage-end" };
       }
+      await markFinished(work);
       return finish({ runs: [], changes: [], summary: summary || say(italian, `${last} is over.`, `${last} è finita.`) });
     }
 
     // 4. The next stage.
     const stage = sel.next.shift();
-    if (!stage) return finish({ runs: [], changes: [], summary: say(italian, "The pilot is over.", "Il pilota è finito.") });
+    if (!stage) {
+      await markFinished(work);
+      return finish({ runs: [], changes: [], summary: say(italian, "The pilot is over.", "Il pilota è finito.") });
+    }
     const stopAt = work.plan.stopAfter ? PILOT_STAGES.indexOf(work.plan.stopAfter) : -1;
     if (stopAt >= 0 && PILOT_STAGES.indexOf(stage) > stopAt) {
       sel.next = [];

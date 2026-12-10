@@ -89,3 +89,15 @@ test("B19: a change of the Synopsis entry marks the Scripts consolidated on it a
   assert.deepEqual(script.scriptUpstreamChanges(made, next.entry).map((dependency) => dependency.ref), ["chapter:ch-harbour0001"]);
   assert.deepEqual(script.scriptUpstreamChanges(made, first.entry), []);
 });
+
+test("the ref of a chapter's Scripts stays the same when the chapter is written and gets a uid, for an entry without a uid", async () => {
+  const entry = { number: 3, title: "T", body: "It happens.", frontmatter: {} };
+  const before = script.scriptingChapterRef({ entry, number: 3 });
+  assert.equal(before, "chapter:3");
+  assert.equal(script.scriptingChapterRef({ entry, uid: "ch-written0003", number: 3 }), before);
+  const uid = { number: 3, frontmatter: { uid: "ch-entry000003" } };
+  assert.equal(script.scriptingChapterRef({ entry: uid, uid: "ch-written0003", number: 3 }), "chapter:ch-entry000003");
+  assert.equal(script.scriptingChapterRef({ uid: "ch-written0003", number: 3 }), "chapter:ch-written0003");
+  const units = (uidOfChapter) => script.scriptingChapterUnit({ number: 3, title: "T", ...(uidOfChapter ? { uid: uidOfChapter } : {}), entry, scenes: [{ slot: "001-a", content: "---\ntype: script\n---\n\n[action] x\n" }] });
+  assert.equal(units().ref, units("ch-written0003").ref, "the consolidation of the Scripts is still found after the chapter is written");
+});

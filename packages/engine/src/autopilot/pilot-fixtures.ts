@@ -25,8 +25,8 @@ export function pilotFixtureRoster(language = "en"): SquadRoster {
       { id: "weaver", name: "Plot weaver", enabled: true },
     ],
     auditors: [
-      { id: "continuity", name: "Continuity", enabled: true },
-      { id: "style", name: "Style", enabled: true },
+      { id: "auditor:continuity-keeper", name: "Continuity", enabled: true },
+      { id: "auditor:ghostwriter-style", name: "Style", enabled: true },
     ],
     readers: [
       { slug: "standard-general", name: "Anna", enabled: true },

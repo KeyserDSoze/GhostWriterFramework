@@ -107,7 +107,7 @@ test("resolution: `auto` readers are the first enabled personas, missing and swi
   assert.deepEqual(resolved.shortages, [{ role: "reader", wanted: 3, found: 2 }, { role: "auditor", wanted: 4, found: 1 }]);
   assert.deepEqual(resolved.lineup.provocateurs, ["devils-advocate"]);
   assert.deepEqual(resolved.lineup.guardians, ["authors-advocate"]);
-  assert.deepEqual(resolved.lineup.auditors, ["continuity"]);
+  assert.deepEqual(resolved.lineup.auditors, ["auditor:continuity-keeper"]);
   assert.equal(resolved.lineup.autoAuditors, undefined);
   assert.deepEqual(resolved.skipped, [{ role: "provocateur", id: "cliche-hunter", reason: "disabled" }, { role: "guardian", id: "weaver", reason: "missing" }]);
   assert.deepEqual(resolved.lineup.round.target.readers, { average: 9, minVotes: 2 }, "minVotes never exceeds the readers that are left");
@@ -227,7 +227,8 @@ test("loadSquads: built-ins first, then the book's; defaults per family; every u
   assert.deepEqual(Object.keys(loaded.hashes).sort(), ["sq-0a1b2c3d", "sq-0a1b2c3e"]);
   assert.ok(loaded.defaultsHash);
   assert.ok(loaded.problems.every((problem) => problem.message.length > 20));
-  assert.ok(loaded.problems.filter((problem) => problem.code === "unreadable").every((problem) => /not written over/.test(problem.message)));
+  assert.ok(loaded.problems.filter((problem) => problem.code === "unreadable").every((problem) => /non viene riscritto/.test(problem.message)));
+  assert.ok((await engine.loadSquads(store, { language: "en" })).problems.filter((problem) => problem.code === "unreadable").every((problem) => /not written over/.test(problem.message)));
   assert.equal((await engine.loadSquads(repo({}), { language: "en" })).squads.length, 9, "a book with no squad has the nine built-ins");
   assert.deepEqual((await engine.loadSquads(repo({}), { language: "en" })).defaults, { design: "builtin-design-complete", scripting: "builtin-scripting-complete", writing: "builtin-writing-complete" });
 });
@@ -261,7 +262,7 @@ test("validateSquad: every rule says what is wrong, in words; warnings never sto
   assert.deepEqual(problems(none).filter((problem) => problem.code === "no-readers").map((problem) => [problem.path, problem.severity]), [["create.round.target.readers", "warning"]]);
 
   // The profiles that are not there are warnings.
-  const missing = withCreate({ provocateurs: ["gone"], auditors: ["continuity", "ghost"], readers: { mode: "chosen", personas: ["standard-general", "nobody"] }, round: { ...custom().create.round, target: { director: 9, readers: { average: 9, minVotes: 1 } } } });
+  const missing = withCreate({ provocateurs: ["gone"], auditors: ["auditor:continuity-keeper", "ghost"], readers: { mode: "chosen", personas: ["standard-general", "nobody"] }, round: { ...custom().create.round, target: { director: 9, readers: { average: 9, minVotes: 1 } } } });
   assert.deepEqual(errors(missing), []);
   assert.deepEqual(problems(missing).filter((problem) => problem.code === "missing").map((problem) => problem.path), ["create.provocateurs", "create.auditors", "create.readers"]);
   const off = { ...roster, readers: roster.readers.map((entry) => ({ ...entry, enabled: false })) };
@@ -385,4 +386,36 @@ test("pilot fixtures: valid plans on the built-in squads and one input per state
 test("nothing of the old run presets is exported any more", () => {
   for (const name of ["builtinEditorialTemplates", "editorialTemplateRequest", "validateEditorialTemplate", "normalizeEditorialTemplate", "isBuiltinEditorialTemplate", "editorialTemplatesFor", "editorialTemplateFamily", "EDITORIAL_TEMPLATE_NAME_MAX", "LIGHT_READERS"]) assert.equal(name in engine, false, name);
   assert.equal(typeof engine.placeholderEditorialScope, "function", "the placeholder scope moved to squads/resolve.ts");
+});
+
+// Defect: the Italian interface showed English built-in texts. Everything the engine says about squads in Italian is scanned for English words.
+const ENGLISH_WORDS = /\b(the|and|with|from|only|is|are|not|written|squad|squads|editorial|readers?|auditors?|Guardians?|Provocateurs?|rounds?|round|votes?|vote|score|average|each|check|checks|review|challenge|decides|built-in|lineup|stand|stands|file|id|name|description|longer|characters|most|least|skipped|switched|off|this|book|it|a|an|of|for|in|to|or|by|you)\b/i;
+const ITALIAN_SAFE = /\b(a|id|file|Script|Brainstormer|Ghostwriter|round)\b/gi;
+const leftovers = (text) => (text.replace(ITALIAN_SAFE, " ").replace(/\(.*?\)/g, " ").match(new RegExp(ENGLISH_WORDS.source, "gi")) ?? []).filter((word) => !["a", "in", "or", "it", "is", "id"].includes(word.toLowerCase()));
+
+test("Italian: no English leftovers in built-ins, round descriptions, validation problems and file problems", async () => {
+  const roster = { ...pilotFixtureRoster("it") };
+  const texts = [];
+  const squads = engine.builtinSquads("it");
+  for (const squad of squads) {
+    texts.push(["name", squad.name], ["description", squad.description]);
+    for (const stage of stages) {
+      if (engine.splitStage(stage).family !== squad.family) continue;
+      const description = engine.describeRound(engine.resolveSquadLineup(squad, stage, roster), roster, { family: squad.family, units: 3, language: "it" });
+      texts.push([`${squad.id} ${stage} title`, description.title], ...description.lines.map((line) => [`${squad.id} ${stage} ${line.role}`, line.text.replace(/\([^)]*\)/g, "")]), ...description.warnings.map((note) => [`${squad.id} ${stage} warning`, note]), [`${squad.id} ${stage} text`, description.text.replace(/\([^)]*\)/g, "")]);
+    }
+  }
+  const broken = custom({ name: "", id: "builtin-writing-light" });
+  broken.create.round.target.director = 11;
+  broken.create.readers = { mode: "chosen", personas: ["ghost"] };
+  broken.create.round.target.readers = { average: 9.55, minVotes: 9 };
+  broken.validate.decider = "author";
+  broken.validate.readers = { mode: "auto", count: 0 };
+  broken.validate.provocateurs = ["provocateur:ghost"];
+  for (const problem of engine.validateSquad(broken, roster)) if (problem.code !== "engine") texts.push([`problem ${problem.code}`, problem.message.replace(/«[^»]*»/g, "")]);
+  const store = new MemoryBookStore({ "editorial/squads/a.yml": "version: 1\nid: [\n", "editorial/squads/b.yml": "version: 9\n", "editorial/squads/c.yml": "version: 1\nid: sq-0a1b2c3d\nfamily: nope\n", "editorial/squads/_defaults.yml": engine.serializeSquadDefaults({ writing: "ghost", design: "builtin-writing-light" }) });
+  for (const problem of (await engine.loadSquads(store, { language: "it" })).problems) texts.push([`file ${problem.code}`, problem.message.replace(/editorial\/squads\/[\w_.-]+/g, "").replace(/\([^)]*\)/g, "")]);
+  const found = texts.map(([label, text]) => [label, leftovers(String(text))]).filter(([, words]) => words.length);
+  assert.deepEqual(found, []);
+  assert.ok(texts.length > 100);
 });

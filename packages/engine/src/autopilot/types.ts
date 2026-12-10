@@ -1489,6 +1489,7 @@ export type AutopilotMessageCode =
   | "wildcardsTriaged"
   | "wildcardsNone"
   | "editorialReady"
+  | "pilotFinished"
   | "stageEnd"
   | "editorialRunEnded"
   | "planningContinued"

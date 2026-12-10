@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.170.4",
+    "date": "2026-12-10",
+    "en": {
+      "title": "Italian squads, a finished pilot, a tidier Review tab and steadier Scripts and chapter writing",
+      "summary": "The built-in editorial squads now speak the language of the interface, a pilot that has done every stage says «Finished» instead of «Paused», and several rough edges of the Review tab, the Scripts and the chapter writing are fixed.",
+      "changes": [
+        "Editorial squads: the built-in squads (Complete, Light, Minimal), their descriptions, the description of every round and the problems the squad editor reports are now in the language of the interface — in the editor, on the Team page, in the plan dialog and in the launchers — even when the book itself is written in another language.",
+        "Autopilot: when every stage of the plan is done the autopilot is «Finished» — in the band, the dock, the hub card and the book status — with the pilot's own headline, and no longer «Paused» with «the proposals wait for you in the Studio». The old «The plan is ready» approval card is no longer shown in the Plan tab of a book that has a pilot plan.",
+        "Autopilot configuration, Review tab: the quality-gate fields (Director, readers, wildcards) are no longer squeezed side by side: each gate takes the full width, its five fields wrap in up to three columns with readable labels, and on a phone every control is 44px tall.",
+        "Scripts: a Synopsis entry without an identifier no longer loses its consolidated Scripts (the «Scripts validate» counter went back to 0) when its chapter gets written.",
+        "Chapter writing: when a scene call fails in the middle of a chapter, the retry resumes from the scenes already written instead of writing them all again.",
+        "Writing sweep: the auditors of the squad are checked to take part in the chapter-writing rounds of the pilot."
+      ]
+    },
+    "it": {
+      "title": "Squadre in italiano, pilota finito, scheda Revisione più ordinata e Script e scrittura più solidi",
+      "summary": "Le squadre editoriali predefinite parlano la lingua dell'interfaccia, un pilota che ha fatto ogni fase dice «Finito» invece di «In pausa», e sono sistemati alcuni difetti della scheda Revisione, degli Script e della scrittura dei capitoli.",
+      "changes": [
+        "Squadre editoriali: le squadre predefinite (Completa, Leggera, Minima), le loro descrizioni, la descrizione di ogni giro e i problemi che l'editor delle squadre segnala sono ora nella lingua dell'interfaccia — nell'editor, nella pagina Squadra, nel dialogo del piano e nei lanciatori — anche quando il libro è scritto in un'altra lingua.",
+        "Autopilot: quando ogni fase del piano è finita l'autopilot è «Finito» — nella barra, nel dock, nella scheda dell'hub e nello stato del libro — con il titolo del pilota, e non più «In pausa» con «le proposte ti aspettano nello Studio». La vecchia scheda di approvazione «Il piano è pronto» non compare più nella scheda Piano di un libro con un piano del pilota.",
+        "Configurazione dell'autopilot, scheda Revisione: i campi della soglia di qualità (Direttore, lettori, jolly) non sono più schiacciati uno accanto all'altro: ogni soglia prende tutta la larghezza, i suoi cinque campi vanno a capo in al massimo tre colonne con etichette leggibili, e su telefono ogni controllo è alto 44px.",
+        "Script: una voce della Sinossi senza identificatore non perde più i suoi Script consolidati (il contatore «Script validati» tornava a 0) quando il capitolo viene scritto.",
+        "Scrittura dei capitoli: se una chiamata di scena fallisce a metà capitolo, il nuovo tentativo riprende dalle scene già scritte invece di riscriverle tutte.",
+        "Giro di scrittura: i revisori della squadra prendono davvero parte ai giri di scrittura dei capitoli del pilota (ora verificato)."
+      ]
+    }
+  },
+  {
     "version": "0.170.3",
     "date": "2026-12-09",
     "en": {

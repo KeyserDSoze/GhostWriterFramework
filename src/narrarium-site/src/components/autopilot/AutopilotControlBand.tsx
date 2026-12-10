@@ -44,6 +44,8 @@ export interface BandModel {
   /** The pilot's headline while the autopilot does not run: where it is and what it waits for; `null` when the engine says none. */
   headline: string | null;
   completed: boolean;
+  /** The pilot has no stage left: its plan is done (the engine says `completed` with a pilot summary): the band says «Finished». */
+  finished: boolean;
   cycle: ChapterCycle | null;
   currency: string | undefined;
   /** The message of the autopilot about its state, when it is not said anywhere else: not while a step runs, not when a notice of its own says it. */
@@ -92,6 +94,7 @@ export function useBandModel(bookId: string): BandModel | null {
     stageEnd: stageEndStop(summary, control.running, awaitingPlan),
     headline,
     completed: status === "completed",
+    finished: status === "completed" && Boolean(summary.pilot),
     cycle,
     currency: summary.stats.currency ?? money.display,
     message: !quiet && summary.message ? summary.message : null,
@@ -150,7 +153,7 @@ export function AutopilotControlBand({ bookId, variant = "full", commands, headl
 
   const statusRow = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-      <StatusPill status={status} stageEnd={stageEnd} />
+      <StatusPill status={status} stageEnd={stageEnd} finished={model.finished} />
       <HostLine model={model} />
       <FrozenChangesChip count={summary.frozenChanges} />
       <CampaignChip campaign={summary.campaign} spent={summary.stats} />
@@ -164,7 +167,7 @@ export function AutopilotControlBand({ bookId, variant = "full", commands, headl
         {compact ? (
           <div className="space-y-2 p-3">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <StatusPill status={status} stageEnd={stageEnd} />
+              <StatusPill status={status} stageEnd={stageEnd} finished={model.finished} />
               {runs ? <span className="text-xs font-medium tabular-nums text-muted-foreground">{t("autopilot.whereNow.runs.short", { done: runs.done, total: runs.total })}</span> : summary.progress.chapters > 0 && <span className="text-xs font-medium tabular-nums text-muted-foreground">{t("autopilot.band.phases.chapters", { done: summary.progress.chaptersDone, total: summary.progress.chapters })}</span>}
               <FrozenChangesChip count={summary.frozenChanges} />
               <CampaignChip campaign={summary.campaign} spent={summary.stats} />

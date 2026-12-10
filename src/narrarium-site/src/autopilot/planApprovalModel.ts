@@ -13,9 +13,11 @@ import { parseVerdictLine } from "@/autopilot/bandModel";
  */
 export type PlanReviewMode = "approve" | "revise";
 
-export function planReviewMode(state: Pick<AutopilotState, "plan" | "status" | "planning"> | null | undefined, running: boolean): PlanReviewMode | null {
+export function planReviewMode(state: (Pick<AutopilotState, "plan" | "status" | "planning"> & { options?: { pilot?: unknown } }) | null | undefined, running: boolean): PlanReviewMode | null {
   const plan = state?.plan;
   if (!plan || running || state.status === "running") return null;
+  // A book with a pilot plan is driven by the pilot (its stages and its own plan card): the classic plan the older kind of run left is not offered for approval.
+  if (state.options?.pilot) return null;
   if (plan.approved && pendingPlanningGate(state)) return "approve";
   if (state.status !== "paused" && state.status !== "idle") return null;
   if (plan.approved || pendingPlanChanges(plan).length === 0) return null;

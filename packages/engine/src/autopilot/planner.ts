@@ -8,6 +8,7 @@ import { advanceRevisionCampaign, campaignChapter, chapterVote } from "./campaig
 import { readerGate, reviewMaxRounds, reviewQualityPolicy, reviewReaderRounds, reviewReaderTargets, wildcardQualityTargets, type ReaderTargets } from "./review-policy.js";
 import { blockersText, readerStanding } from "./review-readers.js";
 import { editorialReadyMessage } from "./editorial-runs.js";
+import { pilotFinishedMessage } from "./environment-runs.js";
 import { currentUnitOf } from "./current-unit.js";
 import { environmentSelectionHold, environmentSelectionPending, stageEndMessage } from "./environment-runs.js";
 import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
@@ -994,6 +995,7 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     if (hold) return { kind: "stop", status: "paused", message: stageEndMessage(state.editorial.selection!, hold, ctx.language), code: "stageEnd" };
     // The pilot: the run of a unit is over (or none has begun), and the unit is finished, the next one made, the stage closed or the next one opened by the same task.
     if (environmentSelectionPending(state.editorial.selection)) return { kind: "task", task: { ...descriptor("editorial", "plan", ctx, {}), progressKey: `selection:${state.editorial.cursor}` } };
+    if (state.editorial.selection?.finished) return { kind: "stop", status: "completed", message: pilotFinishedMessage(ctx.language), code: "pilotFinished" };
     return { kind: "stop", status: "paused", message: editorialReadyMessage(state.editorial, ctx.language), code: "editorialReady" };
   }
   // A campaign held for the author (the rounds of a review of the book the author allowed are done): nothing goes on until the author starts the run again.

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { loadSquads, squadChanges, squadDefaultsChanges, squadDeleteChanges, type LoadedSquads, type Squad, type SquadFamily } from "narrarium-engine";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { useBookStructure } from "@/hooks/useBookStructure";
@@ -22,7 +23,9 @@ export interface SquadsState {
 export function useSquads(bookId: string | undefined, enabled = true): SquadsState {
   const { book, structure } = useBookStructure(bookId);
   const { branch } = useWorkingBranch(bookId);
-  const language = structure?.language || "en";
+  const { i18n } = useTranslation();
+  // The built-ins are texts of the app, said in the language of the interface (not the book's: a book in English is read by an Italian interface in Italian).
+  const language = i18n.resolvedLanguage || i18n.language || "en";
   const [loaded, setLoaded] = useState<LoadedSquads | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);

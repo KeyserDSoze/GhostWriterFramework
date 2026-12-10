@@ -347,6 +347,9 @@ export async function driveEditorialRun(ports: EditorialDriverPorts, runId: stri
         const removed = await listReplyCheckpoints(ports.store, root, { deep: true });
         state = chargeReplies(state, removed.filter((entry) => !journal.counts(entry.entry.requestId)).map((entry) => entry.entry));
         changes.push(...removalOf(removed));
+        // The progress of a step that was making its version in several calls is not needed once the run is over.
+        const left = (await ports.store.list()).filter((entry) => entry.path.startsWith(`${runFolderOf(runId)}/segments/`));
+        changes.push(...left.map((entry) => ({ path: entry.path, content: null })));
       }
       delete state.lease;
       await commitState(ports.store, expectedHash, state, changes, `Editorial: ${state.config.preset} ${state.status}`);

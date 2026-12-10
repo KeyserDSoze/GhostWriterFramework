@@ -111,6 +111,8 @@ const pilotIt = {
     band: {
       stageEnd: "Fase finita",
       stageEndStopped: "l'autopilot è fermo",
+      finished: "Finito",
+      finishedDone: "ogni fase del piano è completata",
     },
     preset: {
       "step-by-step": { name: "Passo dopo passo", description: "Si ferma prima di ogni fase e te lo chiede." },

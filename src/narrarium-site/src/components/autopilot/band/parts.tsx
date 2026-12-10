@@ -31,8 +31,17 @@ export const STAGE_END_BADGE = "border-transparent bg-emerald-500/15 text-emeral
  * What the autopilot is, in words with an icon: the icon is only decoration, the colour only helps. A pause that is the end of a stage of the pilot (`stageEnd`: the autopilot
  * stopped on purpose) is not «Paused»: it says that the stage is finished, with a check, and a reader is told that the autopilot is stopped.
  */
-export function StatusPill({ status, stageEnd = false }: { status: AutopilotStatus; stageEnd?: boolean }) {
+export function StatusPill({ status, stageEnd = false, finished = false }: { status: AutopilotStatus; stageEnd?: boolean; finished?: boolean }) {
   const { t } = useTranslation();
+  if (finished && status === "completed") {
+    return (
+      <span data-band-status data-pilot-finished className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold", STAGE_END_BADGE)}>
+        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {t("pilot.band.finished")}
+        <span className="sr-only">, {t("pilot.band.finishedDone")}</span>
+      </span>
+    );
+  }
   if (stageEnd && status === "paused") {
     return (
       <span data-band-status data-stage-end className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold", STAGE_END_BADGE)}>

@@ -19,12 +19,13 @@ export function scriptingSceneRef(scene: { sceneUid?: string; chapter: string; s
   return scene.sceneUid?.trim() ? `scene:${scene.sceneUid.trim()}` : `scene:${scene.chapter}#${scene.slot}`;
 }
 
-/** The ref of the Scripting unit of a chapter: the same as its Design unit (its entry's uid, else the chapter's uid, else its number). */
+/**
+ * The ref of the Scripting unit of a chapter: the same as its Design unit (its entry's uid, else its number) whenever the chapter has an entry in the Synopsis, so that the ref
+ * stays the same when the chapter is written and gets its own uid (an entry made without a uid would otherwise change from `chapter:N` to `chapter:<uid>` and lose its
+ * consolidation). Without an entry: the chapter's uid, else its number.
+ */
 export function scriptingChapterRef(chapter: { entry?: Pick<OutlineChapterEntry, "number" | "frontmatter">; uid?: string; number: number }): string {
-  if (chapter.entry) {
-    const ref = designUnitRef(chapter.entry);
-    if (!/^chapter:\d+$/.test(ref)) return ref;
-  }
+  if (chapter.entry) return designUnitRef(chapter.entry);
   return chapter.uid?.trim() ? `chapter:${chapter.uid.trim()}` : `chapter:${chapter.number}`;
 }
 

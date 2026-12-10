@@ -90,6 +90,11 @@ test("the full squad writes the chapters: create(1,2) with the whole room, the f
     const { state } = await sweep(store, planOf("builtin-writing-complete"), ai);
     assert.equal(state.lastError, null, state.lastError?.message);
     const rows = state.editorial.selection.units.map((unit) => [unit.stage, unit.chapter, unit.status]);
+    // Every enabled stage is done: the pilot is finished, not paused with proposals waiting in the Studio.
+    assert.equal(state.status, "completed", state.message);
+    assert.equal(state.editorial.selection.finished, true);
+    assert.doesNotMatch(String(state.message), /Studio/);
+    assert.match(String(state.message), /finished/);
     assert.deepEqual(rows, [["writing-create", 1, "created"], ["writing-create", 2, "created"], ["writing-validate", 1, "validated"], ["writing-validate", 2, "validated"]]);
     assert.deepEqual(state.editorial.selection.units.filter((unit) => unit.stage === "writing-create").map((unit) => unit.fill), ["filled", "filled"]);
 
@@ -98,6 +103,12 @@ test("the full squad writes the chapters: create(1,2) with the whole room, the f
     const sceneCalls = labels.map((label, index) => [label, index]).filter(([label]) => label.startsWith("ghostwriter_scene|editorial:chapter-writing:materialize:"));
     assert.deepEqual(sceneCalls.slice(0, 3).map(([label]) => label.split(":").pop()), ["001-s1", "002-s2", "003-s3"], "one call a scene, in the Scripts' order");
     assert.equal(labels.some((label) => label.startsWith("ghostwriter_scene|writing:ghostwriter:")), false, "the Ghostwriter's own request (the fallback) is not used");
+    // The squad's auditors are the book's own (ids the book resolves): they really check the version in the writing sweep, never skipped.
+    const auditorCalls = labels.filter((label) => label.includes("|editorial:auditor:"));
+    assert.ok(auditorCalls.some((label) => label.endsWith("editorial:auditor:auditor:continuity-keeper")), `the Continuity auditor took part: ${auditorCalls.join(", ")}`);
+    assert.ok(auditorCalls.some((label) => label.endsWith("editorial:auditor:auditor:ghostwriter-style")), "the Style auditor took part");
+    const skippedAuditors = state.editorial.selection.units.flatMap((unit) => unit.notes ?? []).filter((note) => /auditor/i.test(String(note)));
+    assert.deepEqual(skippedAuditors, [], "no audit step was skipped");
     const roomKinds = ["editorial_ideas", "editorial_guardian", "editorial_reading", "editorial_decision"];
     for (const kind of roomKinds) assert.ok(labels.some((label) => label.startsWith(`${kind}|`)), `the room called ${kind}`);
     const first = labels.findIndex((label) => label.startsWith("editorial_ideas|"));

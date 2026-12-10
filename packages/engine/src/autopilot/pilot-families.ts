@@ -4,6 +4,7 @@ import type { EditorialRunRequest } from "../editorial/config.js";
 import { consolidateUnits } from "../editorial/consolidation/operations.js";
 import { unitConsolidationState } from "../editorial/consolidation/state.js";
 import { DESIGN_BOOK_REF, designBookUnit, designEntryUnit, designUnitRef, isEmptyEntry } from "../editorial/consolidation/units.js";
+import { scriptingChapterRef } from "../script/units.js";
 import type { ConsolidationUnit } from "../editorial/consolidation/types.js";
 import { EDITORIAL_PRESETS, type EditorialMode, type EditorialPresetId, type EditorialRunStatus } from "../editorial/types.js";
 import { EDITORIAL_PRESET_DEFINITIONS } from "../editorial/presets.js";
@@ -299,7 +300,7 @@ const scriptingDriver: FamilyStageDriver = {
     for (const number of numbers) {
       const chapter = view.snapshot.chapters.find((item) => item.number === number);
       const entry = view.outline.chapters.find((item) => item.number === number);
-      const ref = chapter?.uid ? `chapter:${chapter.uid}` : entry ? designUnitRef(entry) : `chapter:${number}`;
+      const ref = scriptingChapterRef({ ...(entry ? { entry } : {}), ...(chapter?.uid ? { uid: chapter.uid } : {}), number });
       const base = { stage, ref, chapter: number, label: say(italian, `The Scripts of chapter ${number}`, `Gli Script del capitolo ${number}`) };
       const hold = (reason: HoldReason, message?: string) => held.push({ unit: { ...base, action: kind === "create" ? "create" : "review" }, reason, message: message ?? holdMessage(italian, reason, number) });
       const state = view.scripting.find((item) => item.unit.chapter === number && item.ref.startsWith("chapter:"));

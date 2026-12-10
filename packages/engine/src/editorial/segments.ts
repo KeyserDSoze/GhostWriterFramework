@@ -7,6 +7,7 @@ import { isItalian, truncate } from "../util/text.js";
 import type { EditorialSegmentContext, EditorialSegmentResult } from "./hooks.js";
 import type { EditorialWritingScene, EditorialWritingSource } from "./material.js";
 import type { ProsePayload } from "./payloads.js";
+import { textFingerprint } from "../book/freeze.js";
 import { emptyUsage, sumUsage, type EditorialUsage } from "./types.js";
 import type { LadderTrail } from "./repair.js";
 
@@ -50,6 +51,25 @@ function sourceKindOf(source: EditorialWritingSource, scene: EditorialWritingSce
   return scene.draft ? "draft" : "script";
 }
 
+interface SegmentCheckpoint {
+  version: 1;
+  /** What the scenes were made from: a checkpoint of other material (the scenes or their Scripts changed meanwhile) is not used. */
+  inputHash: string;
+  scenes: ProsePayload["scenes"];
+  warnings: string[];
+}
+
+function readCheckpoint(text: string | null, inputHash: string, total: number): SegmentCheckpoint | null {
+  if (!text) return null;
+  try {
+    const value = JSON.parse(text) as Partial<SegmentCheckpoint>;
+    if (value.version !== 1 || value.inputHash !== inputHash || !Array.isArray(value.scenes) || !Array.isArray(value.warnings) || value.scenes.length >= total + 1) return null;
+    return value as SegmentCheckpoint;
+  } catch {
+    return null;
+  }
+}
+
 /** Makes the first version of a chapter that is not written yet, one scene a call. `null` when the step is not one the hook segments. */
 export async function materializeProseSegments(context: EditorialSegmentContext): Promise<EditorialSegmentResult | null> {
   const { state, step, material } = context;
@@ -64,7 +84,19 @@ export async function materializeProseSegments(context: EditorialSegmentContext)
   let usage: EditorialUsage = emptyUsage(state.config.limits.currency);
   let attempts = 0;
   let ladder: LadderTrail | undefined;
+  // The scenes made by an earlier try of this step (it failed in the middle) are taken as they are: only the ones after them are asked.
+  const inputHash = textFingerprint(JSON.stringify(source.scenes.map((scene) => [scene.slot, scene.title, scene.script?.text ?? null, scene.draft ?? null, scene.ghostwriter?.slug ?? null])));
+  const resumed = context.checkpoint ? readCheckpoint(await context.checkpoint.load().catch(() => null), inputHash, source.scenes.length) : null;
+  if (resumed) {
+    for (const scene of resumed.scenes) {
+      written.push(scene);
+      if (scene.summary) summaries.set(scene.key, scene.summary);
+    }
+    warnings.push(...resumed.warnings);
+  }
+  let checkpointed = Boolean(resumed);
   for (const [index, scene] of source.scenes.entries()) {
+    if (index < written.length) continue;
     const kind = sourceKindOf(source, scene);
     const sourceText = (kind === "script" ? scene.script?.text : scene.draft) ?? "";
     const previous = written.at(-1);
@@ -118,8 +150,16 @@ export async function materializeProseSegments(context: EditorialSegmentContext)
     if (result.error || !reply) return { status: "failed", reason: `scene ${index + 1} of ${total} («${scene.title}»): ${result.error ?? "no prose"}`, attempts, usage };
     written.push({ key: scene.slot, number: scene.number, title: scene.title, text: reply.prose, ...(reply.summary ? { summary: reply.summary } : {}) });
     if (reply.summary) summaries.set(scene.slot, reply.summary);
+    if (context.checkpoint && index < source.scenes.length - 1) {
+      try {
+        await context.checkpoint.save(JSON.stringify({ version: 1, inputHash, scenes: written, warnings } satisfies SegmentCheckpoint));
+        checkpointed = true;
+      } catch {
+        // Progress that cannot be kept is not a reason to stop the chapter: a retry then starts over, as it always did.
+      }
+    }
   }
   const from = source.from === "script" ? "its consolidated Scripts" : "the author's drafts and its Scripts";
   const rationale = [`The first version of the chapter, written scene by scene by the Ghostwriter from ${from} (${written.length} scenes, one call each).`, ...warnings].join(" ");
-  return { status: "done", reply: { unchanged: false, rationale, changes: [], integrated: [], payload: { kind: "prose", scenes: written } }, attempts, usage, ...(ladder ? { ladder } : {}) };
+  return { status: "done", reply: { unchanged: false, rationale, changes: [], integrated: [], payload: { kind: "prose", scenes: written } }, attempts, usage, ...(ladder ? { ladder } : {}), ...(checkpointed && context.checkpoint ? { cleared: context.checkpoint.path } : {}) };
 }

@@ -38,9 +38,12 @@ function extraOf(raw: Record<string, unknown>, known: Set<string>): Record<strin
   return Object.keys(extra).length ? extra : undefined;
 }
 
-function normalizeLineup(raw: unknown, kind: "create" | "validate", problems: string[]): SquadLineup | null {
+const FAMILY_IT = { design: "il progetto", scripting: "gli Script", writing: "la scrittura" } as const;
+const italian = (language: string | undefined) => (language ?? "").toLowerCase().startsWith("it");
+
+function normalizeLineup(raw: unknown, kind: "create" | "validate", problems: string[], language?: string): SquadLineup | null {
   if (!isObject(raw)) {
-    problems.push(`the ${kind} lineup is missing`);
+    problems.push(italian(language) ? `la formazione di ${kind === "create" ? "creazione" : "validazione"} manca` : `the ${kind} lineup is missing`);
     return null;
   }
   const round = isObject(raw.round) ? raw.round : {};
@@ -90,14 +93,15 @@ function normalizeLineup(raw: unknown, kind: "create" | "validate", problems: st
  * A squad as a file or a message holds it, read: the fields it knows with the types it expects (a field of another type is left out and its default stands),
  * a key it does not know kept in `extra`; a value out of range is kept for `validateSquad` to say. `squad: null` when it is no squad at all (with why, in words).
  */
-export function normalizeSquad(raw: unknown): { squad: Squad | null; problems: string[] } {
+export function normalizeSquad(raw: unknown, language?: string): { squad: Squad | null; problems: string[] } {
+  const it = italian(language);
   const problems: string[] = [];
-  if (!isObject(raw)) return { squad: null, problems: ["the file is not an editorial squad"] };
-  if (raw.version !== SQUAD_FORMAT_VERSION) return { squad: null, problems: [typeof raw.version === "number" && raw.version > SQUAD_FORMAT_VERSION ? "the editorial squad was written by a newer version of the app" : "the editorial squad has no version 1"] };
-  if (typeof raw.id !== "string" || !SQUAD_ID.test(raw.id)) problems.push("the editorial squad has no valid id");
-  if (!isSquadFamily(raw.family)) problems.push(`«${String(raw.family)}» is not a family of work (design, scripting, writing)`);
-  const create = normalizeLineup(raw.create, "create", problems);
-  const validate = normalizeLineup(raw.validate, "validate", problems);
+  if (!isObject(raw)) return { squad: null, problems: [it ? "il file non è una squadra" : "the file is not an editorial squad"] };
+  if (raw.version !== SQUAD_FORMAT_VERSION) return { squad: null, problems: [typeof raw.version === "number" && raw.version > SQUAD_FORMAT_VERSION ? (it ? "la squadra è stata scritta da una versione più recente dell'app" : "the editorial squad was written by a newer version of the app") : (it ? "la squadra non ha la versione 1" : "the editorial squad has no version 1")] };
+  if (typeof raw.id !== "string" || !SQUAD_ID.test(raw.id)) problems.push(it ? "la squadra non ha un id valido" : "the editorial squad has no valid id");
+  if (!isSquadFamily(raw.family)) problems.push(it ? `«${String(raw.family)}» non è una famiglia di lavoro (progetto, Script, scrittura)` : `«${String(raw.family)}» is not a family of work (design, scripting, writing)`);
+  const create = normalizeLineup(raw.create, "create", problems, language);
+  const validate = normalizeLineup(raw.validate, "validate", problems, language);
   if (problems.length || !create || !validate) return { squad: null, problems };
   const extra = extraOf(raw, SQUAD_KEYS);
   return {
@@ -155,14 +159,14 @@ export function serializeSquad(squad: Squad): string {
   return stringify(document, { lineWidth: 0 });
 }
 
-export function parseSquad(text: string): { squad: Squad | null; problems: string[] } {
+export function parseSquad(text: string, language?: string): { squad: Squad | null; problems: string[] } {
   let raw: unknown;
   try {
     raw = parse(text);
   } catch (error) {
-    return { squad: null, problems: [`the file is not valid YAML (${error instanceof Error ? error.message.split("\n")[0] : "unreadable"})`] };
+    return { squad: null, problems: [italian(language) ? `il file non è YAML valido (${error instanceof Error ? error.message.split("\n")[0] : "illeggibile"})` : `the file is not valid YAML (${error instanceof Error ? error.message.split("\n")[0] : "unreadable"})`] };
   }
-  return normalizeSquad(raw);
+  return normalizeSquad(raw, language);
 }
 
 export function serializeSquadDefaults(defaults: Partial<Record<SquadFamily, string>>): string {
@@ -170,14 +174,14 @@ export function serializeSquadDefaults(defaults: Partial<Record<SquadFamily, str
   return stringify({ version: SQUAD_FORMAT_VERSION, defaults: kept }, { lineWidth: 0 });
 }
 
-export function parseSquadDefaults(text: string): { defaults: SquadDefaults | null; problem?: string } {
+export function parseSquadDefaults(text: string, language?: string): { defaults: SquadDefaults | null; problem?: string } {
   let raw: unknown;
   try {
     raw = parse(text);
   } catch {
-    return { defaults: null, problem: "the file is not valid YAML" };
+    return { defaults: null, problem: italian(language) ? "il file non è YAML valido" : "the file is not valid YAML" };
   }
-  if (!isObject(raw) || raw.version !== SQUAD_FORMAT_VERSION) return { defaults: null, problem: "the defaults file has no version 1" };
+  if (!isObject(raw) || raw.version !== SQUAD_FORMAT_VERSION) return { defaults: null, problem: italian(language) ? "il file dei predefiniti non ha la versione 1" : "the defaults file has no version 1" };
   const defaults = isObject(raw.defaults) ? raw.defaults : {};
   return { defaults: { version: 1, defaults: Object.fromEntries(SQUAD_FAMILIES.flatMap((family) => (typeof defaults[family] === "string" && defaults[family] ? [[family, defaults[family] as string]] : []))) } };
 }
@@ -195,6 +199,7 @@ export interface LoadedSquads {
 }
 
 export async function loadSquads(store: BookStore, options: { language: string }): Promise<LoadedSquads> {
+  const it = italian(options.language);
   const builtins = builtinSquads(options.language);
   const entries = (await store.list()).filter((entry) => entry.path.startsWith(`${SQUADS_DIRECTORY}/`) && entry.path.endsWith(".yml")).sort((a, b) => a.path.localeCompare(b.path));
   const problems: SquadFileProblem[] = [];
@@ -208,23 +213,23 @@ export async function loadSquads(store: BookStore, options: { language: string }
     if (!file) continue;
     if (entry.path === SQUAD_DEFAULTS_FILE) {
       defaultsHash = file.hash;
-      defaultsFile = parseSquadDefaults(file.content);
-      if (defaultsFile.problem) problems.push({ path: entry.path, code: "unreadable", message: `${entry.path}: ${defaultsFile.problem}; it is not used and not written over` });
+      defaultsFile = parseSquadDefaults(file.content, options.language);
+      if (defaultsFile.problem) problems.push({ path: entry.path, code: "unreadable", message: it ? `${entry.path}: ${defaultsFile.problem}; non viene usato né riscritto` : `${entry.path}: ${defaultsFile.problem}; it is not used and not written over` });
       continue;
     }
-    const read = parseSquad(file.content);
+    const read = parseSquad(file.content, options.language);
     if (!read.squad) {
-      const newer = read.problems.some((problem) => problem.includes("newer version"));
-      problems.push({ path: entry.path, code: newer ? "newer_version" : "unreadable", message: `${entry.path}: ${read.problems.join("; ")}; the editorial squad is not offered and the file is not written over` });
+      const newer = read.problems.some((problem) => problem.includes("newer version") || problem.includes("più recente"));
+      problems.push({ path: entry.path, code: newer ? "newer_version" : "unreadable", message: it ? `${entry.path}: ${read.problems.join("; ")}; la squadra non viene offerta e il file non viene riscritto` : `${entry.path}: ${read.problems.join("; ")}; the editorial squad is not offered and the file is not written over` });
       continue;
     }
     const squad = read.squad;
     if (isBuiltinSquadId(squad.id)) {
-      problems.push({ path: entry.path, code: "id_reserved", message: `${entry.path}: the id ${squad.id} belongs to a built-in editorial squad; duplicate the built-in under a new id instead` });
+      problems.push({ path: entry.path, code: "id_reserved", message: it ? `${entry.path}: l'id ${squad.id} appartiene a una squadra predefinita; duplica quella predefinita con un nuovo id` : `${entry.path}: the id ${squad.id} belongs to a built-in editorial squad; duplicate the built-in under a new id instead` });
       continue;
     }
     if (seen.has(squad.id)) {
-      problems.push({ path: entry.path, code: "duplicate_id", message: `${entry.path}: another file already holds the editorial squad ${squad.id}` });
+      problems.push({ path: entry.path, code: "duplicate_id", message: it ? `${entry.path}: un altro file contiene già la squadra ${squad.id}` : `${entry.path}: another file already holds the editorial squad ${squad.id}` });
       continue;
     }
     seen.add(squad.id);
@@ -236,8 +241,8 @@ export async function loadSquads(store: BookStore, options: { language: string }
   for (const family of SQUAD_FAMILIES) {
     const named = defaultsFile?.defaults?.defaults[family];
     const found = named ? squads.find((squad) => squad.id === named) : undefined;
-    if (named && !found) problems.push({ path: SQUAD_DEFAULTS_FILE, code: "default_missing", message: `the default editorial squad of ${family} (${named}) does not exist: the built-in Complete stands in` });
-    else if (found && found.family !== family) problems.push({ path: SQUAD_DEFAULTS_FILE, code: "default_wrong_family", message: `the default editorial squad of ${family} (${named}) is for ${found.family}: the built-in Complete stands in` });
+    if (named && !found) problems.push({ path: SQUAD_DEFAULTS_FILE, code: "default_missing", message: it ? `la squadra predefinita per ${FAMILY_IT[family]} (${named}) non esiste: al suo posto c'è la Completa` : `the default editorial squad of ${family} (${named}) does not exist: the built-in Complete stands in` });
+    else if (found && found.family !== family) problems.push({ path: SQUAD_DEFAULTS_FILE, code: "default_wrong_family", message: it ? `la squadra predefinita per ${FAMILY_IT[family]} (${named}) è per ${FAMILY_IT[found.family]}: al suo posto c'è la Completa` : `the default editorial squad of ${family} (${named}) is for ${found.family}: the built-in Complete stands in` });
     defaults[family] = found && found.family === family ? found.id : defaultSquadId(family);
   }
   return { squads, defaults, problems, hashes, defaultsHash };

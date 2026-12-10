@@ -30,7 +30,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
  */
 export function SquadsPage() {
   const { bookId = "" } = useParams<{ bookId: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
   const [search] = useSearchParams();
   const { book, structure, error, reload, loading } = useBookStructure(bookId);
@@ -54,7 +54,7 @@ export function SquadsPage() {
   const selected = squads.find((squad) => squad.id === selectedId) ?? null;
   const readOnly = Boolean(selected?.builtin) && !creating;
   const dirty = Boolean(draft && !readOnly && squadFingerprint(draft) !== saved);
-  const problems = useMemo(() => (draft && roster && !readOnly ? validateSquad(draft, roster) : []), [draft, roster, readOnly]);
+  const problems = useMemo(() => (draft && roster && !readOnly ? validateSquad(draft, { ...roster, language: i18n.resolvedLanguage || i18n.language || roster.language }) : []), [draft, roster, readOnly, i18n.resolvedLanguage, i18n.language]);
   const errors = squadErrors(problems);
   const warnings = problems.filter((problem) => problem.severity === "warning");
 

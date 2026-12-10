@@ -186,7 +186,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
           onChange={(value) => change("tokens", value)}
         />
       </div>
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="grid gap-4">
         <QualityGateFields
           scope="chapter"
           value={form.qualityChapter ?? { enabled: false, directorMinimum: "9", readersAverage: "8", readersIndividual: "8", wildcardsAverage: "8", wildcardsIndividual: "8" }}

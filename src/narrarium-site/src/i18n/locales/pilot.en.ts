@@ -111,6 +111,8 @@ const pilotEn = {
     band: {
       stageEnd: "Stage finished",
       stageEndStopped: "the autopilot is stopped",
+      finished: "Finished",
+      finishedDone: "every stage of the plan is done",
     },
     preset: {
       "step-by-step": { name: "Step by step", description: "It stops before each stage and asks you." },

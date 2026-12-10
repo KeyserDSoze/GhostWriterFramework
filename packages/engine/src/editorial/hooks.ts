@@ -31,13 +31,18 @@ export interface EditorialSegmentContext {
   /** Retries of one call (`limits.maxRetries + 1`). */
   attempts: number;
   cacheKey: string;
+  /**
+   * Where a segmented materialize keeps what it has made so far, in the run's own folder (absent when the host gives the loop no store): a step that failed in the middle is
+   * tried again from the segments already made, not from the first. The loop deletes the file with the step that finished (`EditorialSegmentResult.cleared`).
+   */
+  checkpoint?: { path: string; load(): Promise<string | null>; save(text: string): Promise<void> };
   /** One call of the model through the engine's AI client, with the repair of a reply that cannot be read: `read` throws `AiReplyRejectedError` to ask again with the reason. */
   call(request: Omit<AiRequest, "signal">, read: (response: AiResponse) => void): ReturnType<typeof callWithRepair>;
 }
 
 /** What a segmented materialize gives back: the version of the round whole (the loop writes the candidate, checks the protected passages, records the usage), or why it could not. */
 export type EditorialSegmentResult =
-  | { status: "done"; reply: MaterializerReply; attempts: number; usage: EditorialUsage; ladder?: LadderTrail }
+  | { status: "done"; reply: MaterializerReply; attempts: number; usage: EditorialUsage; ladder?: LadderTrail; /** The checkpoint file the loop deletes with the step's outcome. */ cleared?: string }
   | { status: "failed"; reason: string; attempts: number; usage?: EditorialUsage };
 
 export interface EditorialPayloadHooks {

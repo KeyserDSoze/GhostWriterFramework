@@ -347,7 +347,7 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
       <div className="flex flex-wrap items-center gap-2">
         {heading ?? <p className="min-w-0 flex-1 truncate text-sm font-semibold">{bookName ?? bookId}</p>}
         {view.loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />}
-        {model ? <StatusPill status={model.status} stageEnd={model.stageEnd} /> : <span className="text-xs text-muted-foreground">{t("autopilot.notStarted")}</span>}
+        {model ? <StatusPill status={model.status} stageEnd={model.stageEnd} finished={model.finished} /> : <span className="text-xs text-muted-foreground">{t("autopilot.notStarted")}</span>}
         <FrozenChangesChip count={summary?.frozenChanges} />
         <CampaignChip campaign={summary?.campaign} spent={summary?.stats} />
       </div>

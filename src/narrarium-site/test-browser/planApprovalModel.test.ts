@@ -36,6 +36,12 @@ describe("what the plan waits for", () => {
     expect(planReviewMode(null, false)).toBeNull();
   });
 
+  it("offers no classic plan to approve or to make again for a book with a pilot plan", () => {
+    const withPilot = (state: AutopilotState): AutopilotState => ({ ...state, options: { ...state.options, pilot: { version: 1 } as never } });
+    expect(planReviewMode(withPilot(stateWith({}, "paused", true)), false)).toBeNull();
+    expect(planReviewMode(withPilot(stateWith({ approved: false, revisionNotes: [NOTE] })), false)).toBeNull();
+  });
+
   it("lists the changes the plan will be made again with, without the note that only extends the book", () => {
     const extension = "Extend the book to 20 chapters, continuing from the chapters already written.";
     expect(pendingPlanChanges({ revisionNotes: [extension, NOTE, "Chapter 3: a quieter ending."] })).toEqual([NOTE, "Chapter 3: a quieter ending."]);

@@ -14,7 +14,7 @@ import type { PromptTier } from "../ai/tiers.js";
 import { currentRequest, untrustedData } from "../prompt/trust.js";
 import { sha256Hex } from "../util/hash.js";
 import { languageName, truncate } from "../util/text.js";
-import type { BookFileChange } from "../book/store.js";
+import type { BookFileChange, BookStore } from "../book/store.js";
 import { brainstormerProfileProblem, type EditorialContextProviders, type EditorialMaterial } from "./material.js";
 import { materializerTool, readMaterializerReply, renderPayload, type EditorialPayload, type SynopsisPayload } from "./payloads.js";
 import { mergeWindowContributions, synopsisAuditWindows, type SynopsisAuditWindow } from "./audit-windows.js";
@@ -32,7 +32,7 @@ import {
   readIdeasReply,
   readReadingReply,
 } from "./roles.js";
-import { candidatePayloadPath, serializeCandidateFile } from "./run-store.js";
+import { candidatePayloadPath, runFolderOf, serializeCandidateFile } from "./run-store.js";
 import { AI_CAPABILITIES, AUDITORS_CAPABILITY, BRAINSTORMER_CAPABILITY, GHOSTWRITER_CAPABILITY, SCRIPT_CAPABILITY } from "../ai/types.js";
 import { EDITORIAL_SCRIPT_READING_TOOL, readScriptReadingReply, scriptCheckFindings, SCRIPT_DISCUSSION_RULES, SCRIPT_MATERIALIZER_RULES, SCRIPT_READER_RULES } from "../script/editorial.js";
 import { criteriaShortfallText, editorialCriteriaShortfall, editorialReadersShortfall, editorialRubricOf, readingCriteriaLine, readRubricReadingReply, rubricDirectorText, rubricReaderRules, rubricReadingTool } from "./rubrics.js";
@@ -71,6 +71,8 @@ export interface EditorialStepPorts {
   providers?: EditorialContextProviders;
   now: () => Date;
   signal?: AbortSignal;
+  /** The book's store, when the host drives the run through one (the driver does): a step that makes its version in several calls keeps its progress in the run's folder. */
+  store?: BookStore;
 }
 
 export interface EditorialStepResult {
@@ -502,7 +504,9 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     const prompt = tiered({ kind: `materializer:${step.phase}`, role: "materializer", cap: prose || script ? "materializer-prose" : "materializer", system, stable: (tier) => [...stableMaterial(material, extra, { secrets: true, tier }), current], changing, asked });
     let reply: ReturnType<typeof readMaterializerReply> | undefined;
     // A level that makes the version in several calls (the prose, scene by scene) says so through its hook; `null` or no hook: the one call, as ever.
-    const segmented = await hooks.materializeSegments?.({ state, step, material, working, system, changing, stable: (tier) => [...stableMaterial(material, extra, { secrets: true, tier }), current], final: isFinal, attempts, cacheKey, call: (request, read) => call(ports, request, attempts, read) });
+    const segmentsPath = ports.store ? `${runFolderOf(config.runId)}/segments/${step.key.replace(/[^A-Za-z0-9._-]+/g, "-")}.json` : undefined;
+    const checkpoint = ports.store && segmentsPath ? { path: segmentsPath, load: async () => (await ports.store!.read(segmentsPath))?.content ?? null, save: async (text: string) => { await ports.store!.commit([{ path: segmentsPath, content: text }], `Editorial: ${config.preset} progress of ${step.key} saved`); } } : undefined;
+    const segmented = await hooks.materializeSegments?.({ state, step, material, working, system, changing, ...(checkpoint ? { checkpoint } : {}), stable: (tier) => [...stableMaterial(material, extra, { secrets: true, tier }), current], final: isFinal, attempts, cacheKey, call: (request, read) => call(ports, request, attempts, read) });
     if (segmented?.status === "failed") return { outcome: { status: "failed", reason: segmented.reason, attempts: segmented.attempts, ...(segmented.usage ? { usage: segmented.usage } : {}) }, files: [] };
     const result = segmented ? { attempts: segmented.attempts, usage: segmented.usage, ...(segmented.ladder ? { ladder: segmented.ladder } : {}), error: undefined as string | undefined } : await call(ports, { capability: step.role === "brainstormer" ? BRAINSTORMER_CAPABILITY : script ? SCRIPT_CAPABILITY : GHOSTWRITER_CAPABILITY, label: `editorial:${config.preset}:${step.phase}`, ...prompt, cacheKey, json: materializerTool(preset.payload) }, attempts, (response) => {
       reply = readMaterializerReply(response.json, preset.payload, working.payload);
@@ -514,7 +518,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     if (segmented) {
       reply = segmented.reply;
       const lost = prose && reply.payload ? lostProtectedPassages(material.protectedQuotes, working.payload ? renderPayload(working.payload, { forReaders: true }) : "", renderPayload(reply.payload, { forReaders: true })) : [];
-      if (lost.length) return { outcome: { status: "failed", reason: `the version loses passages the author protects; keep each exactly: ${lost.map((quote) => `«${quote.slice(0, 200)}»`).join("; ")}.`, attempts: segmented.attempts, usage: segmented.usage, ...contextOf(result) }, files: [] };
+      if (lost.length) return { outcome: { status: "failed", reason: `the version loses passages the author protects; keep each exactly: ${lost.map((quote) => `«${quote.slice(0, 200)}»`).join("; ")}.`, attempts: segmented.attempts, usage: segmented.usage, ...contextOf(result) }, files: segmented.cleared ? [{ path: segmented.cleared, content: null }] : [] };
     }
     if (result.error || !reply?.payload) return { outcome: { status: "failed", reason: result.error ?? "no version", attempts: result.attempts, usage: result.usage, ...contextOf(result) }, files: [] };
     const id = `cand-r${step.round}${isFinal ? "f" : ""}`;
@@ -523,7 +527,7 @@ export async function executeEditorialStep(ports: EditorialStepPorts, state: Edi
     const candidate: EditorialCandidate = { id, round: step.round, origin: isFinal ? "final" : "round", path, hash: await sha256Hex(JSON.stringify(reply.payload)), ...(reply.unchanged ? { unchanged: true } : {}), rationale: reply.rationale };
     // A version of Scripts comes with the deterministic checks of its syntax and of what it says (findings anchored to their blocks): no AI call.
     const checks = reply.payload.kind === "script" ? scriptCheckFindings(reply.payload, step.key) : [];
-    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, candidate, ...(checks.length ? { findings: checks } : {}), ...contextOf(result) }, files: [{ path, content: body }] };
+    return { outcome: { status: "done", attempts: result.attempts, usage: result.usage, candidate, ...(checks.length ? { findings: checks } : {}), ...contextOf(result) }, files: [{ path, content: body }, ...(segmented?.status === "done" && segmented.cleared ? [{ path: segmented.cleared, content: null }] : [])] };
   }
 
   // The discussion before the version (`ideate`, `provoke`, `guard`) is about the version the round starts from; the review, about the round's version.

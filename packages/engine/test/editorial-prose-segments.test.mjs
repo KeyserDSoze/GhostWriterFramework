@@ -154,3 +154,33 @@ test("a chapter with the author's drafts and some Scripts is written from the dr
   assert.match(second.user, /Write scene 2 .* from its Script/);
   assert.doesNotMatch(second.user, /THE WORKING DRAFT \(the author's\)/);
 });
+
+test("a step that fails in the middle is tried again from the scenes already written, not from the first", async () => {
+  const store = book(4);
+  let broken = true;
+  const ai = createFakeAutopilotAi();
+  const created = await editorial.createEditorialRun({ store, now: () => NOW }, {
+    preset: "chapter-writing", mode: "create", apply: "ask", scope: { kind: "chapter", ref: "chapter:1", chapter: 1, label: "Chapter 1: The Harbour" }, rounds: { count: 1, mode: "exact" },
+    participants: { brainstormer: "brainstormer:main", provocateurs: [], guardians: [], readers: ["standard-general"], auditors: [] },
+  }, { createdBy: "author" });
+  assert.deepEqual(created.problems, []);
+  const failures = [];
+  const state = await editorial.driveEditorialRun({
+    store, now: () => NOW,
+    ai: async (call) => {
+      if (broken && call.json?.name === "ghostwriter_scene" && call.label.endsWith(slug(3))) { broken = false; throw new Error("the connection dropped"); }
+      return ai.complete(call);
+    },
+    onEvent: (event) => { if (event.type === "step-finished" && event.outcome.status === "failed") failures.push(event.outcome.reason); },
+  }, created.state.config.runId);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /connection dropped/);
+  assert.ok(state.proposed, `${state.status} ${state.stop?.message ?? ""}`);
+  const calls = sceneCalls(ai);
+  for (const number of [1, 2, 4]) assert.equal(calls.filter((call) => call.label.endsWith(slug(number))).length, 1, `scene ${number} is written once, however many times the step ran`);
+  assert.equal(calls.filter((call) => call.label.endsWith(slug(3))).length, 1, "scene 3 is made on the second try");
+  const payload = (await editorial.loadEditorialPayloads(store, state)).get("cand-r1");
+  assert.deepEqual(payload.scenes.map((scene) => scene.key), [1, 2, 3, 4].map(slug));
+  assert.match(calls.find((call) => call.label.endsWith(slug(4))).user, /Scene 3 «Scene 3»/, "the scenes already written are still seen by the ones after them");
+  assert.deepEqual([...store.files.keys()].filter((path) => path.includes("/segments/")), [], "the progress file goes with the step that finished");
+});
