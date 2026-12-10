@@ -852,13 +852,16 @@ export function DeepResearchPage() {
   }, [filteredList, researchSlug, selected, showNew]);
 
   const open = (slug: string) => navigate(`/app/books/${bookId}/research/${encodeURIComponent(slug)}`);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(openTimerRef.current), []);
 
   function handleNewDone(slug: string, cost: number) {
     setShowNew(false);
     setDeepenFrom(undefined);
     setLastRunCosts((prev) => ({ ...prev, [slug]: cost }));
     void reload();
-    setTimeout(() => {
+    clearTimeout(openTimerRef.current);
+    openTimerRef.current = setTimeout(() => {
       setSelected(slug);
       open(slug);
     }, 300);

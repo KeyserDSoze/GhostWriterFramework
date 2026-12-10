@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.170.7",
+    "date": "2026-12-10",
+    "en": {
+      "title": "Deep research no longer jumps to a report after you have left the page",
+      "summary": "After a new deep research finishes, the page opens its report; if you leave the page first, nothing runs behind your back any more.",
+      "changes": [
+        "The automatic opening of a finished deep research is cancelled when you leave the page, so no late jump or error can happen after the page is gone."
+      ]
+    },
+    "it": {
+      "title": "La ricerca approfondita non salta più a un rapporto dopo che hai lasciato la pagina",
+      "summary": "Quando una nuova ricerca approfondita finisce, la pagina apre il suo rapporto; se esci prima, niente parte più alle tue spalle.",
+      "changes": [
+        "L'apertura automatica di una ricerca approfondita finita viene annullata quando lasci la pagina, quindi nessun salto o errore tardivo può avvenire a pagina chiusa."
+      ]
+    }
+  },
+  {
     "version": "0.170.6",
     "date": "2026-12-10",
     "en": {
