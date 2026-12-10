@@ -30,6 +30,14 @@ Astro 7 requires Node.js `>=22.12.0`; both the published reader and its default 
 
 Manual chunk rules exist only for packages that produce actual, stable boundaries: React/framework, Octokit, JSZip and OpenAI. Obsolete PDF.js, Mammoth and Azure OpenAI rules are forbidden by `scripts/check-dependency-policy.mjs`.
 
+## css-what override
+
+GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (css-what `<8.1.0`) reach `epub-gen-memory` (css-select 4) and Astro's SVGO (css-select 6). No upstream release fixes them (svgo 4.1.0, astro 7.4.14, epub-gen-memory 1.1.2 still pin css-what 6/7), so the root `overrides` pins `css-what` to `8.1.0`. css-what 8 is ESM-only (Node `>=20.19`, within the Astro 7 floor of 22.12), which `require()` of css-select 4 loads. EPUB export and the reader build were checked. Drop the override when epub-gen-memory and svgo ship css-what 8.
+
+## css-what override
+
+GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (css-what `<8.1.0`) reach `epub-gen-memory` (css-select 4) and Astro's SVGO (css-select 6). No upstream release fixes them (svgo 4.1.0, astro 7.4.14, epub-gen-memory 1.1.2 still pin css-what 6/7), so the root `overrides` pins `css-what` to `8.1.0`. css-what 8 is ESM-only (Node `>=20.19`, within the Astro 7 floor of 22.12), which `require()` of css-select 4 loads. EPUB export and the reader build were checked. Drop the override when epub-gen-memory and svgo ship css-what 8.
+
 ## Update policy
 
 - Do not run broad `npm audit fix` without reviewing the manifest and lockfile diff.
