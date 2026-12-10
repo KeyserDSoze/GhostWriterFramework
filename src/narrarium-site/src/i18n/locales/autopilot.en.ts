@@ -1044,6 +1044,7 @@ const autopilotEn = {
       wildcardsTriaged: "Provocateurs and Guardians · voices: {{voices}} · ideas: {{ideas}} · accepted by the director: {{accepted}}",
       wildcardsNone: "No Provocateur or Guardian could be consulted: every voice is turned off or has a problem.",
       editorialReady: "The editorial runs are over: their proposals wait for you in the Studio of the Synopsis, next to the active version.",
+      pilotFinished: "The pilot is finished: every stage of its plan is done.",
       stageEnd: "A stage of the pilot is finished and the autopilot stopped there on purpose. What comes next is on the card of the page.",
       editorialRunEnded: "An editorial run ended: its proposals wait for you in the Studio.",
       planningContinued: "The Director adopted the overview you delegated: the planning goes on from it.",

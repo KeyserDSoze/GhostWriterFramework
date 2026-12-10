@@ -1044,6 +1044,7 @@ const autopilotIt = {
       wildcardsTriaged: "Provocatori e Guardiani · voci: {{voices}} · idee: {{ideas}} · accolte dal direttore: {{accepted}}",
       wildcardsNone: "Nessun Provocatore o Guardiano si è potuto consultare: ogni voce è spenta o ha un problema.",
       editorialReady: "I giri editoriali sono finiti: le proposte ti aspettano nello Studio della Sinossi, accanto alla versione attiva.",
+      pilotFinished: "Il pilota è finito: ogni fase del suo piano è completata.",
       stageEnd: "Una fase del pilota è finita e l'autopilot si è fermato lì apposta. Cosa viene dopo è nella scheda della pagina.",
       editorialRunEnded: "Un giro editoriale è finito: le proposte ti aspettano nello Studio.",
       planningContinued: "Il Direttore ha adottato la visione d'insieme che gli hai delegato: la pianificazione prosegue da lì.",

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { entriesFiles, KEY, openApp, routedSettingsOf, seed, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubBehavior, type StubCall, type StubProvider } from "./helpers/autopilot";
+import { autopilotFacts, entriesFiles, KEY, openApp, routedSettingsOf, seed, startAutopilot, startProvider, waitForAiSettings, waitForAutopilot, type SeedBook, type StubBehavior, type StubCall, type StubProvider } from "./helpers/autopilot";
 
 // A model that is asked through the Responses API, against a stub that plays it (its events when the request streams, one JSON body when it does not): the request the browser sends (the address built from the
 // integration, the key in the header its provider takes, the thinking level together with a flat forced function, nothing stored), the reply read as it streams (the live JSON of a structured step), the tokens and the
@@ -87,7 +87,12 @@ test("a model on the Responses API is asked at the address built from its integr
     thinkingA: "high",
     pieceGapMs: 120,
   });
-  const facts = await waitForAutopilot(page, BOOK.repo, ["completed", "waiting-author"], 270_000);
+  await waitForAutopilot(page, BOOK.repo, ["completed", "waiting-author"], 270_000);
+  // The run says it is over a moment before the book memory has made its last call (its end is saved first, then the calls of the memory are added to the statistics): the requests are read once none has come for a while.
+  for (let last = -1; last !== run.a.requests;) { last = run.a.requests; await page.waitForTimeout(2500); }
+  const requestsOfRun = run.a.requests;
+  await expect.poll(async () => (await autopilotFacts(page, BOOK.repo))?.stats?.aiCalls, { timeout: 20_000, message: "every request of the run is in its statistics" }).toBe(requestsOfRun);
+  const facts = await autopilotFacts(page, BOOK.repo);
   const samples = await liveJson(page);
   expect(run.b.requests, "the fallback was never asked").toBe(0);
   expect(run.openAi).toEqual([]);

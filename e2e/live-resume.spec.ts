@@ -19,7 +19,9 @@ let server: TestPersonalServer;
 let proxy: LinkProxy;
 
 test.beforeEach(async () => {
-  server = await startPersonalServer({ ai: await slowAi(700, 1) });
+  // The spec of the short pause counts connections over a few seconds: the run must still be going at its end (a run that finishes meanwhile makes the page connect again, rightly), so its calls are slower.
+  const delay = test.info().title.startsWith("a short pause") ? 2_500 : 700;
+  server = await startPersonalServer({ ai: await slowAi(delay, 1) });
   proxy = await startLinkProxy(server.url);
 });
 
