@@ -83,6 +83,14 @@ export function forgetRun(scope: string, bookId: string, store: Storage | null =
   writeJson(store, INTENTS_KEY, file);
 }
 
+/**
+ * Whether an event of the engine is the end of the run for the purpose of resuming it: the run's own end, or the final state it saved as `completed`. The engine saves the final state first and
+ * only then makes the last calls of the book memory and says the run ended; between the two nothing is left to resume, so a page that ends there must not remember a finished run.
+ */
+export function endsRunToResume(event: { type: string; state?: { status?: string } }): boolean {
+  return event.type === "run-ended" || (event.type === "state" && event.state?.status === "completed");
+}
+
 /** The runs of an account that this browser was running when the page ended. */
 export function interruptedRuns(scope: string, store: Storage | null = storage()): ResumeIntent[] {
   return Object.values(readIntents(store).intents).filter((intent) => intent && intent.scope === scope && typeof intent.bookId === "string");

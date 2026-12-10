@@ -70,7 +70,7 @@ import { isRecording } from "@/autopilot/calls/recording";
 import { pageEnding, setLocalRuns } from "@/autopilot/localRuns";
 import { ProposalsResolveError, dismissProposalsJob, identityOf, resolutionStatusFromEvent, resultWasSeen, useProposalsResolution, type ResolutionDelivery } from "@/autopilot/proposalsResolution";
 import type { JobProblem } from "@/autopilot/jobProblem";
-import { autoResumeOn, decideResume, forgetRun, interruptedRuns, noteResume, recentResumes, rememberRun, rememberStep, type ResumeDecision, type ResumeIntent } from "@/autopilot/resume";
+import { autoResumeOn, decideResume, forgetRun, interruptedRuns, noteResume, recentResumes, rememberRun, rememberStep, endsRunToResume, type ResumeDecision, type ResumeIntent } from "@/autopilot/resume";
 import { wireBrowserCalls } from "@/autopilot/calls/wire";
 import { PLAN_FULL_LIST_LIMIT } from "@/autopilot/planWindow";
 import { hasRunLimit, type PauseCommand, type RunOneKind } from "@/autopilot/quickControls";
@@ -631,7 +631,7 @@ export class BrowserAutopilotRuntime {
       shareAutopilotEvent(event, title);
       // What the app needs to resume the run if the page ends while it goes on: what it does now, and that it is over (paused, stopped, done).
       if (event.type === "task-started") rememberStep(scope, book.id, event.activity.title);
-      else if (event.type === "run-ended") forgetRun(scope, book.id);
+      else if (endsRunToResume(event)) forgetRun(scope, book.id);
       this.afterEvent(book.id, event, true);
     });
     this.sessions.set(book.id, { key, session, unsubscribe });

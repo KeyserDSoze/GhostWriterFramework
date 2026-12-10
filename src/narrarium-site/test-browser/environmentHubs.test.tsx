@@ -108,7 +108,7 @@ describe("the hub of Scripting", () => {
     await open(`${ROOT}/scripting`, "scripting");
     const titles = within(screen.getByRole("list", { name: t("environments.hub.listLabel") })).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
     // Chapter 2 has content and is not approved yet: the card that approves the entries is above the chapters.
-    expect(screen.getByRole("heading", { level: 2, name: t("environments.approval.title") })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: t("environments.approval.title") })).toBeInTheDocument();
     expect(titles).toEqual([`${t("environments.hub.chapter", { number: 1 })} — Arrival`, `${t("environments.hub.chapter", { number: 2 })} — The Storm`, `${t("environments.hub.chapter", { number: 3 })} — ${t("environments.hub.untitled")}`]);
     expect(states(1)).toContain(t("environments.phase.design.consolidated"));
     expect(states(1)).toContain(t("environments.scripting.scenes", { count: 2, scripted: 1 }));

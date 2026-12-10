@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.170.5",
+    "version": "0.170.6",
     "date": "2026-12-10",
     "en": {
       "title": "Italian squads, a finished pilot, a tidier Review tab and steadier Scripts and chapter writing",
@@ -11,7 +11,8 @@
         "Autopilot configuration, Review tab: the quality-gate fields (Director, readers, wildcards) are no longer squeezed side by side: each gate takes the full width, its five fields wrap in up to three columns with readable labels, and on a phone every control is 44px tall.",
         "Scripts: a Synopsis entry without an identifier no longer loses its consolidated Scripts (the «Scripts validate» counter went back to 0) when its chapter gets written.",
         "Chapter writing: when a scene call fails in the middle of a chapter, the retry resumes from the scenes already written instead of writing them all again.",
-        "Writing sweep: the auditors of the squad are checked to take part in the chapter-writing rounds of the pilot."
+        "Writing sweep: the auditors of the squad are checked to take part in the chapter-writing rounds of the pilot.",
+        "Autopilot: a run that has just finished is forgotten for the automatic resume as soon as its final state is saved, not only when its last memory calls are over, so a page that reloads in between never remembers a finished run."
       ]
     },
     "it": {
@@ -23,7 +24,8 @@
         "Configurazione dell'autopilot, scheda Revisione: i campi della soglia di qualità (Direttore, lettori, jolly) non sono più schiacciati uno accanto all'altro: ogni soglia prende tutta la larghezza, i suoi cinque campi vanno a capo in al massimo tre colonne con etichette leggibili, e su telefono ogni controllo è alto 44px.",
         "Script: una voce della Sinossi senza identificatore non perde più i suoi Script consolidati (il contatore «Script validati» tornava a 0) quando il capitolo viene scritto.",
         "Scrittura dei capitoli: se una chiamata di scena fallisce a metà capitolo, il nuovo tentativo riprende dalle scene già scritte invece di riscriverle tutte.",
-        "Giro di scrittura: i revisori della squadra prendono davvero parte ai giri di scrittura dei capitoli del pilota (ora verificato)."
+        "Giro di scrittura: i revisori della squadra prendono davvero parte ai giri di scrittura dei capitoli del pilota (ora verificato).",
+        "Autopilot: un giro appena finito viene dimenticato dalla ripresa automatica non appena il suo stato finale è salvato, e non solo alla fine delle ultime chiamate della memoria, così una pagina che si ricarica in mezzo non ricorda un giro finito."
       ]
     }
   },
