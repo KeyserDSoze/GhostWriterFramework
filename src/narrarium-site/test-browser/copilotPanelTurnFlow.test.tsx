@@ -288,7 +288,11 @@ describe("the history of the chats", () => {
     const tab = await screen.findByRole("tab", { name: i18n.t("assistant.tabHistory") });
     fireEvent.mouseDown(tab, { button: 0 });
     fireEvent.click(tab);
-    fireEvent.click(await screen.findByText("Saved chat"));
+    // The list is drawn again while the sessions load: click the row that is on screen now, until the chat opens.
+    await waitFor(() => {
+      if (useAssistantStore.getState().currentSession?.id !== "saved-session") fireEvent.click(screen.getByText("Saved chat"));
+      expect(useAssistantStore.getState().currentSession?.id).toBe("saved-session");
+    });
 
     await shown("An earlier answer");
     expect(useAssistantStore.getState().currentSession?.id).toBe("saved-session");
@@ -307,7 +311,11 @@ describe("the history of the chats", () => {
     const tab = await screen.findByRole("tab", { name: i18n.t("assistant.tabHistory") });
     fireEvent.mouseDown(tab, { button: 0 });
     fireEvent.click(tab);
-    expect(await screen.findByText(i18n.t("assistant.noSavedChats"), {}, { timeout: 10_000 })).toBeInTheDocument();
+    // The list is drawn again while the sessions load (the first element found can be gone a moment later): wait for the loaded state, then read what is on screen.
+    await waitFor(() => {
+      expect(screen.queryByText(i18n.t("assistant.loadingChats"))).toBeNull();
+      expect(screen.getByText(i18n.t("assistant.noSavedChats"))).toBeInTheDocument();
+    });
 
     const before = useAssistantStore.getState().currentSession!.id;
     fireEvent.click(screen.getAllByRole("button", { name: i18n.t("assistant.newChat") })[0]);
