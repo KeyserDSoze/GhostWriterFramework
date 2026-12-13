@@ -225,7 +225,7 @@ test("the nine pages that have a pack keep it, with the tools they had", () => {
   const nine = { readers: "readers", ghostwriters: "ghostwriters", director: "director", "evaluation-style": "evaluation-style", "autopilot-settings": "autopilot-settings", "canon-entity": "canon", assets: "assets", provocateurs: "provocateurs", guardians: "guardians" };
   assert.deepEqual(Object.fromEntries(Object.entries(packs).filter(([id]) => id in nine)), nine);
   // The packs the later work packages added: each scope that names one has its loader (`packTools` found the file).
-  for (const [id, pack] of Object.entries({ autopilot: "autopilot", research: "research", costs: "app-state", settings: "app-state", overview: "autopilot", chapter: "chapter", paragraph: "chapter", scripting: "environments", writing: "environments" })) assert.equal(packs[id], pack, `${id} has the pack ${pack}`);
+  for (const [id, pack] of Object.entries({ autopilot: "autopilot", research: "research", costs: "app-state", settings: "app-state", overview: "autopilot", chapter: "chapter", paragraph: "chapter", scripting: "environments", writing: "environments", annotations: "annotations", "book-settings": "book-settings", audit: "audit" })) assert.equal(packs[id], pack, `${id} has the pack ${pack}`);
 });
 
 test("a paragraph inherits the capabilities of its chapter", () => {

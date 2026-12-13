@@ -36,6 +36,9 @@ const LOADERS: Partial<Record<PageId, () => Promise<PageCapability>>> = {
   research: () => import("@/assistant/pages/research").then((module) => module.researchPage),
   "app-state": () => import("@/assistant/pages/appState").then((module) => module.appStatePage),
   "team-hub": () => import("@/assistant/pages/teamHub").then((module) => module.teamHubPage),
+  annotations: () => import("@/assistant/pages/annotations").then((module) => module.annotationsPage),
+  "book-settings": () => import("@/assistant/pages/bookSettings").then((module) => module.bookSettingsPage),
+  audit: () => import("@/assistant/pages/audit").then((module) => module.auditPage),
 };
 
 /** The words that name what a page is about, in English and in Italian: a request that has them, and changes something, is about that page. */
@@ -51,6 +54,10 @@ const PAGE_SUBJECTS: Partial<Record<PageId, RegExp>> = {
   brainstormer: /(?<![\p{L}])(?:brainstormers?|brainstormer profiles?|profil[oi] del brainstormer)(?![\p{L}])/iu,
   researchers: /(?<![\p{L}])(?:researchers?|ricercator[ei]|ricercatrice|ricercatrici)(?![\p{L}])/iu,
   auditors: /(?<![\p{L}])(?:auditors?|revisor[ei]|revisora|revisore)(?![\p{L}])/iu,
+  annotations: /(?<![\p{L}])(?:annotazion[ei]|annotations?|annotated|annotat[eo])(?![\p{L}])/iu,
+  research: /(?<![\p{L}])(?:research files?|research notes?|file di ricerca|note di ricerca)(?![\p{L}])/iu,
+  "book-settings": /(?<![\p{L}])(?:book title|title of (?:the|this) book|titolo del libro|book language|language of (?:the|this) book|lingua del libro|book metadata|metadati del libro)(?![\p{L}])/iu,
+  audit: /(?<![\p{L}])(?:audit findings?|findings? of the audit|problemi dell'audit|segnalazioni dell'audit)(?![\p{L}])/iu,
 };
 
 /** The page a request names by its subject: the page the author is on when it does, else the first that it names; `null` when it names none. */

@@ -15,6 +15,7 @@ vi.mock("@/autopilot/browserAi", async (importOriginal) => ({ ...(await importOr
 vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.runtime }));
 
 import i18n from "@/i18n";
+import { ENVIRONMENT_TOOLS } from "@/assistant/environment/registry";
 import { runAssistantPrompt } from "@/assistant/service";
 import { executeEnvironmentAction, type EnvironmentAction } from "@/assistant/environment/execute";
 import type { LoadedWriterContext } from "@/assistant/context";
@@ -112,6 +113,9 @@ describe("a scoped editorial run from the chat", () => {
     expect(action.preview.lines.slice(0, 2)).toEqual([expect.stringContaining("Chapter 1"), expect.stringContaining("Chapter 2")]);
     expect(action.preview.lines).toContain("Objective: Sharpen the ending.");
     expect(action.preview.warnings?.join("\n")).toMatch(/About \d+–\d+ AI calls/);
+    // The money of the run is on the card too, as the Studio dialog writes it (or says it cannot be estimated), next to the calls.
+    expect(action.preview.warnings?.join("\n")).toMatch(/AI credits|cannot be estimated/);
+    expect(action.preview.warnings?.join("\n")).toContain("never written over");
     // What the author named that the room does not have is said, and never called.
     expect(action.preview.warnings?.join("\n")).toContain("nobody-here");
     // B32: the persistent instructions of both chapters, which every agent of the runs reads.
@@ -134,6 +138,19 @@ describe("a scoped editorial run from the chat", () => {
     expect(mocks.runtime.start.mock.calls[0]).toEqual([book.book.id, { editorial: { runs: expect.arrayContaining(states.map((state) => state.config.runId)) } }]);
     // No model was called for the proposal or the start but the Copilot's turn: the runs spend their credits when the autopilot carries them out.
     expect(mocks.ai.calls.filter((call) => call.json?.name !== "copilot_turn")).toHaveLength(0);
+  });
+
+  it("never says «never written over» for a policy that is not «never», and says the policy when it is «ask»", async () => {
+    const action = await propose({ tool: "start-editorial-run", args: { preset: "chapter-design", chapters: [1], apply: "ask" } });
+    const text = [action.preview.title, ...action.preview.lines, ...(action.preview.warnings ?? [])].join("\n");
+    expect(text).not.toContain("never written over");
+    expect(text).toContain("Apply policy «ask»");
+  });
+
+  it("cannot ask for the Director to decide alone or to replace the text: the schema rejects delegate and replace", () => {
+    const tool = ENVIRONMENT_TOOLS.find((entry) => entry.id === "start-editorial-run")!;
+    for (const apply of ["delegate", "replace"]) expect(tool.schema.safeParse({ preset: "chapter-design", chapters: [1], apply }).success, apply).toBe(false);
+    for (const apply of ["never", "ask"]) expect(tool.schema.safeParse({ preset: "chapter-design", chapters: [1], apply }).success, apply).toBe(true);
   });
 
   it("refuses a run of a chapter preset without chapters, and a configuration the engine refuses, writing nothing", async () => {

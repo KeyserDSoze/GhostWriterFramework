@@ -141,6 +141,9 @@ const pageCopilotIt = {
       research: "Ricerca",
       "app-state": "Impostazioni",
       "team-hub": "Squadra",
+      annotations: "Annotazioni",
+      "book-settings": "Impostazioni del libro",
+      audit: "Audit",
     },
     review: {
       title: {
@@ -153,8 +156,12 @@ const pageCopilotIt = {
         "evaluation-style": "Modifiche proposte allo stile di valutazione",
         canon: "Modifiche proposte a questa voce",
         outline: "Modifiche proposte alla Sinossi",
+        annotations: "Cambio di stato proposto per le annotazioni",
+        "book-settings": "Modifiche proposte alle impostazioni del libro",
+        research: "Modifiche proposte ai file di ricerca",
+        audit: "Cambio di stato proposto per i rilievi dell'audit",
       },
-      item: { default: "Elemento", readers: "Lettore", provocateurs: "Provocatore", guardians: "Guardiano", ghostwriters: "Ghostwriter", director: "Campo", "evaluation-style": "Criterio", canon: "Campo", outline: "Capitolo" },
+      item: { default: "Elemento", readers: "Lettore", provocateurs: "Provocatore", guardians: "Guardiano", ghostwriters: "Ghostwriter", director: "Campo", "evaluation-style": "Criterio", canon: "Campo", outline: "Capitolo", annotations: "Annotazione", "book-settings": "Campo", research: "File di ricerca", audit: "Rilievo" },
       kinds: { default: "predefinito del libro", own: "tua: non sostituita", provocateur: "Provocatore", guardian: "Guardiano" },
       names: {
         director: {
@@ -208,7 +215,7 @@ const pageCopilotIt = {
         strengths: "punti di forza", avoid: "da evitare", temperature: "temperatura", body: "istruzioni di stile",
         title: "titolo", summary: "cosa succede", goal: "funzione narrativa", pov: "punto di vista", characters: "personaggi", setting: "ambientazione", time: "tempo",
         events: "eventi salienti", scenes: "scene", conflicts: "conflitti", emotions: "evoluzione dei personaggi", reveals: "cosa scopre il lettore", withholds: "cosa resta nascosto",
-        clues: "indizi", previous: "cosa riprende", next: "collegamenti futuri", ending: "chiusura", cliffhanger: "cliffhanger", notes: "note per il ghostwriter",
+        status: "stato", clues: "indizi", previous: "cosa riprende", next: "collegamenti futuri", ending: "chiusura", cliffhanger: "cliffhanger", notes: "note per il ghostwriter",
       },
     },
   },

@@ -187,7 +187,7 @@ export function BookAnnotationsPage() {
   const toggleGroup = (chapter: string) => setCollapsed((current) => { const next = new Set(current); if (next.has(chapter)) next.delete(chapter); else next.add(chapter); return next; });
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6" data-annotations-page="">
+    <div className="mx-auto max-w-4xl space-y-6" data-annotations-page="" data-copilot-page="annotations" data-copilot-view={JSON.stringify({ ...(filters.chapter ? { chapter: filters.chapter } : {}), status: filters.status, ...(filters.tag ? { tag: filters.tag } : {}), ...(selected.size ? { selectedCount: selected.size, selected: [...selected].slice(0, 40) } : {}) })}>
       <div className="space-y-2">
         <h1 className="font-serif text-3xl font-semibold tracking-tight">{t("annotationsPage.title")}</h1>
         <p className="text-muted-foreground">{t("annotationsPage.description")}</p>

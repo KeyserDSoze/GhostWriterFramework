@@ -73,7 +73,9 @@ import { executeDeepResearchFromCopilot } from "@/assistant/deepResearchHandler"
 import { searchBookTexts } from "@/assistant/bookSearch";
 import { buildChapterResumeChunks, loadCompleteChapterSource, mergeResumeFrontmatter } from "@/assistant/chapterSource";
 import { RepositoryConflictError, resolveRepositoryHeadForMutation } from "@/repository/safeRepositoryMutation";
-import { captureImmediateMutation, commitImmediateMutation, commitImmediateMutations, mergeManagedFrontmatter, type ImmediateMutationSnapshot } from "@/assistant/immediateMutation";
+import { captureImmediateMutation, commitImmediateMutation, commitImmediateMutations, immediateUndoAction, immediateUndoUpdates, isImmediateWriterId, mergeManagedFrontmatter, notePriorState, recordImmediateWrites, type ImmediateMutationSnapshot } from "@/assistant/immediateMutation";
+import { authorIntentGate, entityRefusal, isRefusedEntityKind } from "@/assistant/writers/guards";
+import { frozenWriteProposal } from "@/assistant/writers/frozenWrite";
 import { chapterOutputSchema, entityOutputSchema, importedDraftOutputSchema, importedScriptOutputSchema, multiFileOutputSchema, paragraphOutputSchema, parseStructuredOutput, readerOutputSchema, scriptOutputSchema, StructuredOutputError } from "@/assistant/structuredOutput";
 import type { z } from "zod";
 import { attachmentImportRoute, validateImportAttachments, type AttachmentImportTarget } from "@/assistant/attachmentImport";
@@ -213,18 +215,18 @@ export async function runAssistantPrompt(input: {
   const handlers = {
     "search-book": () => searchCurrentBook({ ...promptInput, book, token }),
     "switch-branch": () => switchBookBranchFromPrompt({ ...promptInput, book, branch, token }),
-    "import-attachments": () => importAttachmentsIntoBook({ ...promptInput, book, branch, token }),
-    "create-chapter": () => createChapterFromPrompt({ ...promptInput, book, branch, token }),
-    "create-paragraph": () => createParagraphFromPrompt({ ...promptInput, book, branch, token }),
-    "create-entity": () => createEntityFromPrompt({ ...promptInput, book, branch, token }),
-    "create-script": () => createScriptFromPrompt({ ...promptInput, book, branch, token }),
-    "create-draft": () => createDraftFromPrompt({ ...promptInput, book, branch, token }),
-    "update-plot": () => writePlotUpdate({ ...promptInput, book, branch, token }),
-    "write-resume": () => writeResume({ ...promptInput, book, branch, token }),
-    "write-evaluation": () => writeEvaluation({ ...promptInput, book, branch, token }),
-    "evaluate-chapter-paragraphs": () => writeAllParagraphEvaluations({ ...promptInput, book, branch, token }),
+    "import-attachments": () => writeAtOnce("import-attachments", { ...promptInput, book, branch, token }, (input) => importAttachmentsIntoBook(input)),
+    "create-chapter": () => writeAtOnce("create-chapter", { ...promptInput, book, branch, token }, (input) => createChapterFromPrompt(input)),
+    "create-paragraph": () => writeAtOnce("create-paragraph", { ...promptInput, book, branch, token }, (input) => createParagraphFromPrompt(input)),
+    "create-entity": () => writeAtOnce("create-entity", { ...promptInput, book, branch, token }, (input) => createEntityFromPrompt(input)),
+    "create-script": () => writeAtOnce("create-script", { ...promptInput, book, branch, token }, (input) => createScriptFromPrompt(input)),
+    "create-draft": () => writeAtOnce("create-draft", { ...promptInput, book, branch, token }, (input) => createDraftFromPrompt(input)),
+    "update-plot": () => writeAtOnce("update-plot", { ...promptInput, book, branch, token }, (input) => writePlotUpdate(input)),
+    "write-resume": () => writeAtOnce("write-resume", { ...promptInput, book, branch, token }, (input) => writeResume(input)),
+    "write-evaluation": () => writeAtOnce("write-evaluation", { ...promptInput, book, branch, token }, (input) => writeEvaluation(input)),
+    "evaluate-chapter-paragraphs": () => writeAtOnce("evaluate-chapter-paragraphs", { ...promptInput, book, branch, token }, (input) => writeAllParagraphEvaluations(input)),
     "rewrite-paragraph": () => rewriteCurrentParagraph({ ...promptInput, book, branch, token }),
-    "create-note": () => createContextNote({ ...promptInput, book, branch, token }),
+    "create-note": () => writeAtOnce("create-note", { ...promptInput, book, branch, token }, (input) => createContextNote(input)),
     "review-context": () => reviewCurrentContext({ ...promptInput, book, token }),
     "summarize-context": () => summarizeCurrentContext(promptInput, token),
     "answer-from-context": () => answerFromContext({ ...promptInput, book, token }),
@@ -232,10 +234,10 @@ export async function runAssistantPrompt(input: {
     "navigate": () => navigateFromPrompt({ ...promptInput, book: selectedBook }),
     "read-current-page": () => readCurrentPageFromPrompt({ ...promptInput, book }),
     "list-simulated-readers": () => listSimulatedReaders({ ...promptInput, book, branch, token }),
-    "create-simulated-reader": () => createSimulatedReaderFromPrompt({ ...promptInput, book, branch, token }),
-    "toggle-simulated-reader": () => toggleSimulatedReaderFromPrompt({ ...promptInput, book, branch, token }),
-    "evaluate-with-readers": () => evaluateWithReadersFromPrompt({ ...promptInput, book, branch, token }),
-    "summarize-reader-evaluations": () => summarizeReaderEvaluationsFromPrompt({ ...promptInput, book, branch, token }),
+    "create-simulated-reader": () => writeAtOnce("create-simulated-reader", { ...promptInput, book, branch, token }, (input) => createSimulatedReaderFromPrompt(input)),
+    "toggle-simulated-reader": () => writeAtOnce("toggle-simulated-reader", { ...promptInput, book, branch, token }, (input) => toggleSimulatedReaderFromPrompt(input)),
+    "evaluate-with-readers": () => writeAtOnce("evaluate-with-readers", { ...promptInput, book, branch, token }, (input) => evaluateWithReadersFromPrompt(input)),
+    "summarize-reader-evaluations": () => writeAtOnce("summarize-reader-evaluations", { ...promptInput, book, branch, token }, (input) => summarizeReaderEvaluationsFromPrompt(input)),
     "open-reader-evaluations": () => openReaderEvaluationsFromContext({ ...promptInput, book }),
     "generate-draft-from-feedback": () => feedbackRewriteNavigation({ ...promptInput, book, branch, token }, "generate"),
     "restore-previous-drafts": () => feedbackRewriteNavigation({ ...promptInput, book }, "restore"),
@@ -245,7 +247,7 @@ export async function runAssistantPrompt(input: {
     "open-audit": () => auditNavigationFromPrompt({ ...promptInput, book, branch, token }, "open"),
     "update-audit": () => auditNavigationFromPrompt({ ...promptInput, book, branch, token }, "update"),
     "delete-audit": () => auditNavigationFromPrompt({ ...promptInput, book, branch, token }, "delete"),
-    "set-audit-finding-status": () => setAuditFindingStatusFromPrompt({ ...promptInput, book, branch, token }),
+    "set-audit-finding-status": () => writeAtOnce("set-audit-finding-status", { ...promptInput, book, branch, token }, (input) => setAuditFindingStatusFromPrompt(input)),
     "list-branches": () => listBranchesMessage({ ...promptInput, book, token }),
     "show-branch-diff": () => showBranchDiffMessage({ ...promptInput, book, branch, token }),
     "list-commits": () => listCommitsMessage({ ...promptInput, book, branch, token }),
@@ -266,7 +268,7 @@ export async function runAssistantPrompt(input: {
     "delete-current-paragraph": () => requestDeleteParagraph({ ...promptInput, book, branch, token }),
     "delete-current-entity": () => requestDeleteEntity({ ...promptInput, book, branch, token }),
     "delete-reader-evaluation": () => requestDeleteReaderEvaluation({ ...promptInput, book, branch, token }),
-    "deep-research": () => runDeepResearchFromPrompt({ ...promptInput, book, branch, token }),
+    "deep-research": () => writeAtOnce("deep-research", { ...promptInput, book, branch, token }, (input) => runDeepResearchFromPrompt(input)),
     "create-from-research": () => proposeEntityFromResearch({ ...promptInput, book, branch, token }),
     "multi-file-edit": () => proposeMultiFileUpdates({ ...promptInput, book, branch, token }),
     "edit-outline": () => proposeOutlineEditFromPrompt({ ...promptInput, book, branch, token }),
@@ -432,6 +434,37 @@ async function runImmediateHandler(handler: () => Promise<AssistantMessage>): Pr
     const target = error.path ? ` \`${error.path}\`` : " the target files";
     return makeAssistantMessage("assistant", `I did not overwrite${target} because the source or branch changed while I was generating the update. Choose one safe next step:\n\n- **Diff**: inspect the current file against the generated result.\n- **Regenerate**: run the request again using the latest source.\n- **Merge**: ask me to merge the generated result with the current file.`);
   }
+}
+
+type PromptWriterInput = PromptInput & { book: BookEntry; branch: string; token: string };
+
+/**
+ * A writer of the catalogue that changes the book at once (`IMMEDIATE_WRITER_IDS`): it runs only when the author's words ask for the change
+ * (`authorIntentGate`), and what it wrote comes back with an Undo, an `undo-file-updates` action made from the text each file had before. A write that
+ * changes the text of a frozen chapter is a proposal instead (`frozenWriteProposal`), and has no Undo to give: nothing is written until it is applied.
+ */
+async function writeAtOnce(toolId: string, input: PromptWriterInput, run: (input: PromptWriterInput) => Promise<AssistantMessage>): Promise<AssistantMessage> {
+  if (!isImmediateWriterId(toolId)) throw new Error(`Copilot tool ${toolId} is not a writer that writes at once.`);
+  const gate = authorIntentGate(input.prompt, toolId);
+  if (!gate.allow) return gate.intent === "negated" || gate.intent === "read-only" ? nonPositiveMutationMessage(input.settings, toolId, gate.intent) : ambiguousMutationMessage(input.settings, toolId);
+  const { result, priors } = await recordImmediateWrites(() => run(input));
+  if (!result.mutation || result.action) return result;
+  try {
+    const updates = await immediateUndoUpdates({ token: input.token, book: input.book, branch: input.branch, priors, signal: input.signal });
+    const undo = immediateUndoAction({ book: input.book, branch: input.branch, toolId, updates });
+    return undo ? { ...result, action: undo } : result;
+  } catch {
+    // The write is made: only the Undo could not be prepared, and the author is told so rather than left to look for it.
+    return { ...result, text: `${result.text}\n\n${promptIsItalian(input.prompt, input.settings) ? "_Non ho potuto preparare l'annullamento di questa modifica: puoi tornare indietro dalla cronologia del libro._" : "_I could not prepare the Undo for this change: you can go back from the book's history._"}` };
+  }
+}
+
+/** The proposal that stands in for a write of the chat into a frozen chapter: the files as they would be written, to review and apply, with the freeze's notice. */
+async function frozenWriteMessage(input: PromptWriterInput, en: string, it: string, proposed: { updates: AssistantFileUpdate[]; notice: string }): Promise<AssistantMessage> {
+  const italian = promptIsItalian(input.prompt, input.settings);
+  const provenance = await actionProvenance(input, "multi-file-edit", proposed.updates.map((update) => update.path));
+  const head = italian ? `${it}: non l'ho scritto, perché il capitolo è congelato. Ecco la proposta da rivedere: nulla cambia finché non la applichi.` : `${en}: I did not write it, because the chapter is frozen. Here is the proposal to review: nothing changes until you apply it.`;
+  return { id: crypto.randomUUID(), role: "assistant", text: `${head}\n\n${proposed.notice}\n\n${proposed.updates.map((update) => `- ${update.path}`).join("\n")}`, action: { ...provenance, kind: "apply-file-updates", bookId: input.book.id, updates: proposed.updates } };
 }
 
 type GeneratedDocumentWrite = { path: string; content: string; mode?: "create" | "replace" | "if-absent" };
@@ -806,7 +839,10 @@ async function evaluateWithReadersFromPrompt(input: PromptInput & { book: BookEn
   const named = readers.filter((reader) => lower.includes(reader.name.toLowerCase()) || reader.preferredGenres.some((genre) => lower.includes(genre.toLowerCase())));
   const selected = named.length ? named.filter((reader) => reader.enabled) : readers.filter((reader) => reader.enabled);
   if (!selected.length) return makeAssistantMessage("assistant", "No matching simulated readers are enabled.");
+  // Its records are written by the readers' own module in one commit: what the files of this chapter held before is noted here, for the Undo.
+  await Promise.all(structure.readerEvaluationFiles.filter((file) => file.path.includes(`/${target.chapterId}/`)).map(async (file) => notePriorState(file.path, file.content ?? await optionalRepositoryRead(() => loadFileContent(input.token, input.book.owner, input.book.repo, file.path, input.branch)))));
   const result = await runReaderEvaluations({ token: input.token, book: input.book, branch: input.branch, structure, settings: input.settings, accountScope: input.accountScope, target, readers: selected, depth: /\b(deep|approfondit)\b/.test(lower) ? "deep" : "brief", includeContext: true, concurrency: 2, signal: input.signal, remoteHeadSha, onProgress: (progress) => input.onText?.(`**${progress.readerName}**: ${progress.status} (${progress.completed}/${progress.total})`) });
+  for (const path of result.changedPaths) notePriorState(path, null);
   return mutationMessage(`Completed ${result.completed.length} reader evaluations${result.failed.length ? `; ${result.failed.length} failed` : ""}.\n\n${result.completed.map((record) => `- **${record.readerName}**: ${record.score ?? "-"}/10 — \`${record.path}\``).join("\n")}`, result.changedPaths);
 }
 
@@ -1516,8 +1552,11 @@ async function createChapterFromPrompt(input: PromptInput & { book: BookEntry; b
     buildUserMessage(input, currentRequest(`Create a new chapter. ${input.prompt}`)),
   ], "default", chapterOutputSchema, { accountScope: input.accountScope, signal: input.signal, label: "copilot:create-chapter" });
   const { title, summary, body } = parsed;
-  const nextNumber = (structure.chapters.length || 0) + 1;
+  // After the last chapter the book has, whatever its number: a book whose chapters are not numbered 1..n must not be given the number of a chapter it holds.
+  const nextNumber = Math.max(structure.chapters.length || 0, ...structure.chapters.map((entry) => chapterNumberFromSlug(entry.slug) ?? 0)) + 1;
   const created = buildChapterDocuments({ number: nextNumber, title, summary, body });
+  const proposed = await frozenWriteProposal({ token: input.token, book: input.book, branch: input.branch, italian: promptIsItalian(input.prompt, input.settings) }, created.documents.map((document) => ({ path: document.path, content: document.content })));
+  if (proposed) return frozenWriteMessage(input, `Chapter ${created.slug}`, `Capitolo ${created.slug}`, proposed);
   const changedPaths = await commitGeneratedDocuments(input, remoteHeadSha, created.documents, `Add chapter ${created.slug}`);
   return mutationMessage(`I created chapter ${created.slug} at \`${created.chapterFilePath}\`.`, changedPaths);
 }
@@ -1535,13 +1574,21 @@ async function createParagraphFromPrompt(input: PromptInput & { book: BookEntry;
   const { title, summary, body } = parsed;
   const nextNumber = (chapter.paragraphs.length || 0) + 1;
   const created = buildParagraphDocument({ chapterSlug: chapter.slug, number: nextNumber, title, summary, body });
+  // A scene added to a chapter the author approved (frozen) is not written at once: it is the proposal the author reviews, with the notice of what the freeze means.
+  const proposed = await frozenWriteProposal({ token: input.token, book: input.book, branch: input.branch, italian: promptIsItalian(input.prompt, input.settings) }, [{ path: created.paragraphFilePath, content: created.content }]);
+  if (proposed) return frozenWriteMessage(input, `Paragraph ${created.slug}`, `Paragrafo ${created.slug}`, proposed);
   await commitGeneratedDocuments(input, remoteHeadSha, [{ path: created.paragraphFilePath, content: created.content }], `Add paragraph ${created.slug}`);
   return mutationMessage(`I created paragraph ${created.slug} at \`${created.paragraphFilePath}\`.`, [created.paragraphFilePath]);
 }
 
 async function createEntityFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }, forcedKind?: EntityKind): Promise<AssistantMessage> {
   const kind = forcedKind ?? detectEntityKind(input.prompt);
-  if (!kind) return makeAssistantMessage("assistant", "Tell me which entity to create: character, location, faction, item, secret, or timeline event.");
+  if (!kind) return makeAssistantMessage("assistant", "Tell me which entity to create: character, location, faction or item.");
+  // A secret and a timeline event are not created from the chat (their thresholds and dates are the author's): the page of the book is where they are made.
+  if (isRefusedEntityKind(kind)) {
+    const refusal = entityRefusal(kind, input.book.id, promptIsItalian(input.prompt, input.settings));
+    return { ...makeAssistantMessage("assistant", refusal.text), action: { kind: "navigate", to: refusal.to, label: refusal.label } };
+  }
   const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const parsed = await completeStructuredForTask(input.settings, [
     buildSystemMessage(input, 'Return ONLY JSON for a new canon entity: {"label":"...","summary":"...","body":"...","extraFrontmatter":{...}}.', "book"),
@@ -1568,6 +1615,7 @@ async function createScriptFromPrompt(input: PromptInput & { book: BookEntry; br
   const nextNumber = paragraph ? Number(paragraph.number) : (chapter.paragraphs.length || 0) + 1;
   const paragraphSlug = paragraph?.path.split("/").pop()?.replace(/\.md$/i, "");
   const script = buildParagraphScriptArtifact({ chapterSlug: chapter.slug, number: nextNumber, title, paragraphSlug, location });
+  notePriorState(script.path, (await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: script.path, remoteHeadSha, signal: input.signal })).content);
   const result = await commitScriptWithCanonicalLedger({ token: input.token, book: input.book, branch: input.branch, script, message: `Add script ${script.slug}`, expectedRemoteHeadSha: remoteHeadSha, signal: input.signal, ifAbsent: true });
   return mutationMessage(describeCopilotScriptCreation({ title, chapterSlug: chapter.slug, scriptPath: script.path, result }), result.changedPaths);
 }
@@ -1620,6 +1668,7 @@ async function importAttachmentsAsScript(input: PromptInput & { book: BookEntry;
   const number = input.context.paragraph ? Number(input.context.paragraph.number) : chapter.paragraphs.length + 1;
   const paragraphSlug = input.context.paragraph ? slugFromPath(input.context.paragraph.path) : undefined;
   const script = buildParagraphScriptArtifact({ chapterSlug: chapter.slug, number, title, paragraphSlug, location, body: parsed.body });
+  notePriorState(script.path, (await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: script.path, remoteHeadSha, signal: input.signal })).content);
   const result = await commitScriptWithCanonicalLedger({ token: input.token, book: input.book, branch: input.branch, script, message: `Import script ${script.slug} and refresh script ledger`, expectedRemoteHeadSha: remoteHeadSha, signal: input.signal, replace: true });
   const warnings = result.checks.filter((check) => check.severity === "warning").map((check) => `${check.path}${check.line ? `:${check.line}` : ""}: ${check.message}`);
   const summary = result.changed ? `I imported the attachments as script \`${script.path}\` and refreshed the canonical script ledger.` : `The existing script \`${script.path}\` already matches the import; no files changed.`;

@@ -1,6 +1,7 @@
 import type { AssistantAction, AssistantActionProvenance } from "@/assistant/store";
 import { isValidGitBranchName } from "../github/branchNameParser.ts";
 import { isEnvironmentActionShape } from "./environment/ids.ts";
+import { IMMEDIATE_WRITER_IDS } from "./writers/guards.ts";
 
 export const ASSISTANT_ACTION_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
 
@@ -60,6 +61,8 @@ export const DIRECTOR_PROFILE_FILE = /^directors\/[^/]+\.md$/;
 export const BRAINSTORMER_PROFILE_FILE = /^brainstormers\/[^/]+\.md$/;
 export const RESEARCHER_FILE = /^researchers\/[^/]+\.md$/;
 export const AUDITOR_FILE = /^auditors\/[^/]+\.md$/;
+/** The research files (`research/<name>.md`, and the snapshots under `research/wikipedia/`): a proposal of the Research page edits and removes them. */
+export const RESEARCH_FILE = /^research\/(?:[^/]+\/)*[^/]+\.md$/;
 
 /** Whether a proposal may delete this file (`content: null`): the files of the pages that propose in batches, except the squads' defaults file. */
 export function isDeletableProposalPath(path: string): boolean {
@@ -70,7 +73,7 @@ export function isDeletableProposalPath(path: string): boolean {
  * The files whose proposals are applied whole: the outline (moving an entry rewrites the ones it passes) and the files of a page's batch (readers created,
  * turned off and removed together, as the author reviewed them). Such a proposal may touch up to 100 files, and delete files.
  */
-const DELETABLE_WHOLE_PROPOSAL_FILES = [OUTLINE_FILE, PERSONA_FILE, GHOSTWRITER_FILE, WILDCARD_FILE, TEAM_FILE, SQUAD_FILE, DIRECTOR_PROFILE_FILE, BRAINSTORMER_PROFILE_FILE, RESEARCHER_FILE, AUDITOR_FILE];
+const DELETABLE_WHOLE_PROPOSAL_FILES = [OUTLINE_FILE, PERSONA_FILE, GHOSTWRITER_FILE, WILDCARD_FILE, TEAM_FILE, SQUAD_FILE, DIRECTOR_PROFILE_FILE, BRAINSTORMER_PROFILE_FILE, RESEARCHER_FILE, AUDITOR_FILE, RESEARCH_FILE];
 
 function updatesOf(updates: unknown[], files: RegExp): boolean {
   return updates.every((update) => Boolean(update) && typeof update === "object" && typeof (update as { path?: unknown }).path === "string" && files.test((update as { path: string }).path));
@@ -106,9 +109,9 @@ export function isWholeProposal(action: AssistantAction): boolean {
   return (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") && Array.isArray(action.updates) && action.updates.length > 0 && wholeUpdates(action.updates);
 }
 
-function validUpdates(updates: unknown): boolean {
+function validUpdates(updates: unknown, many = false): boolean {
   if (!Array.isArray(updates) || updates.length === 0) return false;
-  const whole = wholeUpdates(updates);
+  const whole = many || wholeUpdates(updates);
   const deletable = deletableWholeUpdates(updates);
   if (updates.length > (whole ? MAX_OUTLINE_UPDATES : MAX_FILE_UPDATES)) return false;
   return updates.every((update) => (
@@ -128,7 +131,8 @@ function revisionsMatchUpdates(action: Extract<AssistantAction, { kind: "apply-f
 export function isValidAssistantActionShape(action: AssistantAction): boolean {
   if (!action || typeof action !== "object" || typeof action.kind !== "string") return false;
   if (action.kind === "apply-paragraph-rewrite") return safePath(action.paragraphPath) && typeof action.proposedBody === "string";
-  if (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") return validUpdates(action.updates) && revisionsMatchUpdates(action);
+  // The Undo of a write the chat made at once (and the proposal it becomes once taken) may hold every file the writer wrote, the evaluations of a whole chapter: the app made it, not a model.
+  if (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") return validUpdates(action.updates, (IMMEDIATE_WRITER_IDS as readonly string[]).includes(action.toolId ?? "")) && revisionsMatchUpdates(action);
   if (action.kind === "switch-book-branch") return typeof action.branchName === "string" && isValidGitBranchName(action.branchName);
   if (action.kind === "confirm-create-pull-request") return isValidGitBranchName(action.base) && isValidGitBranchName(action.head) && action.base !== action.head
     && typeof action.title === "string" && action.title.trim().length > 0 && typeof action.body === "string"

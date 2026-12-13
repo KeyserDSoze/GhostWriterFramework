@@ -1,5 +1,6 @@
 import type { AssistantAction } from "@/assistant/store";
 import { isEnvironmentWriteToolId } from "./environment/ids.ts";
+import { IMMEDIATE_WRITER_IDS } from "./writers/guards.ts";
 
 const QUICK_ACTION_TOOLS: Record<string, string> = {
   fix: "rewrite-current-paragraph",
@@ -66,8 +67,9 @@ export function canonicalAssistantActionToolIds(action: AssistantAction): string
     case "apply-file-updates":
     case "undo-file-updates":
       // A proposal for the outline (the Scaletta) is the Copilot's «Edit the Outline», one for a page (the readers…) «Change This Page»; every other one is
-      // «Edit Multiple Files».
-      return ["multi-file-edit", "edit-outline", "edit-page"];
+      // «Edit Multiple Files». The Undo of a write the chat made at once belongs to the tool that wrote it (and what that Undo becomes once taken, a proposal
+      // that puts the write back, with it).
+      return ["multi-file-edit", "edit-outline", "edit-page", ...IMMEDIATE_WRITER_IDS];
     case "confirm-environment-action":
       // A change of the environments is run by the tool that proposed it, and follows its switch in Settings.
       return isEnvironmentWriteToolId(action.tool) ? [action.tool] : [];

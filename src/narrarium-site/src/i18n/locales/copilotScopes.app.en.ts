@@ -146,13 +146,17 @@ const copilotScopesAppEn = {
       },
       annotations: {
         title: "Annotations",
-        summary: "Your notes on the book: I explain how they work and can help you jot one down.",
+        summary: "Your annotations on the book: I read them by chapter and status and change their status for you, one or many at once, in a review you can undo. I never delete or rewrite a note.",
         cap: {
           "explain-annotations": "Explain how annotations work.",
+          "read-annotations": "List the annotations of the book or of a chapter by status or tag: what is open, set aside, handled or dismissed.",
+          "set-annotation-status": "Change the status of one annotation or of many (for example all the open ones of a chapter) in one review; you apply it and can undo it.",
           "create-note": "Write a note on the book from your words (it uses AI credits)."
         },
         ex: {
           "explain-annotations": "How do I add a note to a chapter?",
+          "read-annotations": "Which annotations of chapter 3 are still open?",
+          "set-annotation-status": "Mark all the open annotations of chapter 3 as resolved.",
           "create-note": "Note that the harbor scene needs more fog."
         }
       },
@@ -180,13 +184,17 @@ const copilotScopesAppEn = {
       },
       "book-settings": {
         title: "Book settings",
-        summary: "The settings of this book (title, language, defaults, repository): I explain them. Changes are made on this page.",
+        summary: "The settings of this book: I read what the book says of itself (title, language, description) and this device's options (never a token or a key), and I change the title, language and description in a review you apply and can undo. Connection, branch, export and audit options are changed on this page.",
         cap: {
           "explain-book-settings": "Explain the book's settings and which one to change for what you want.",
+          "read-book-settings": "Tell the book's title, language and description, and this device's settings (audit, presentation); never a token or a key.",
+          "change-book-settings": "Change the book's title, language or description; you review the change, apply it and can undo it.",
           "open-pages": "Open a page of the book."
         },
         ex: {
-          "explain-book-settings": "Where do I change the language of the book?"
+          "explain-book-settings": "Where do I change the language of the book?",
+          "read-book-settings": "What are the title and language of the book?",
+          "change-book-settings": "Change the title of the book to The Glass Harbor."
         }
       },
       audit: {
@@ -195,12 +203,16 @@ const copilotScopesAppEn = {
         cap: {
           "explain-audit": "Explain the audit and what each finding means.",
           "open-audit": "Show the findings of the audit (opens the Audit page, filtered by your words).",
+          "read-findings": "List the findings of the saved reports by chapter, severity, category or status.",
           "run-audit": "Run or update the audit; it uses AI credits after you confirm.",
-          "set-finding-status": "Mark a finding as fixed, accepted or open again; you confirm before it is saved."
+          "set-finding-status": "Mark a finding as fixed, accepted or open again; you confirm before it is saved.",
+          "set-findings-status": "Change the status of many findings at once (for example the low-severity style ones of a chapter, as ignored) in one review; you apply it and can undo it."
         },
         ex: {
           "explain-audit": "What does this audit check?",
           "open-audit": "Show the open findings about continuity.",
+          "read-findings": "How many findings of chapter 3 are still open, by severity?",
+          "set-findings-status": "Mark as ignored all the low-severity style findings of chapter 3.",
           "run-audit": "Run the audit of this chapter."
         }
       },
@@ -241,8 +253,10 @@ const copilotScopesAppEn = {
       },
       research: {
         title: "Research",
-        summary: "The research of this book: its notes and sources. I read them, look things up online and make canon entries from them, each with your confirmation.",
+        summary: "The research of this book: its notes and sources. I read them, edit or remove them in a review you can undo, look things up online and make canon entries from them, each with your confirmation.",
         cap: {
+          "edit-research": "Change the title or the text of a research file, or add to it; you review the change and can undo it (a Wikipedia snapshot is never edited).",
+          "remove-research": "Remove research files; each shows as a removed row in the review, which you apply and can undo.",
           "read-research": "Read a research file, or list the research of the book.",
           "search-book": "Find where the book already uses what a research note says.",
           "deep-research": "Look a topic up online and save a new research file; it uses AI credits after you confirm.",
@@ -250,6 +264,7 @@ const copilotScopesAppEn = {
           "open-pages": "Open a research file or another page of the book."
         },
         ex: {
+          "edit-research": "Add to this research note that the guild met on Fridays.",
           "read-research": "Summarize this research note.",
           "search-book": "Where does the book mention the harbor guild?",
           "deep-research": "Research how a 19th-century harbor pilot worked.",

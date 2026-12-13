@@ -166,6 +166,7 @@ export default {
     hideDiff: "Nascondi diff",
     changesApplied: "Modifiche dell'assistente applicate",
     undoChanges: "Annulla modifiche dell'assistente",
+    undoChangesFor: "Annulla la modifica a {{files}}",
     rewriteReady: "Riscrittura paragrafo pronta",
     applyToParagraph: "Applica al paragrafo",
     openChapter: "Apri capitolo",

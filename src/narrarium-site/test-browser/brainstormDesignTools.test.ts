@@ -26,11 +26,13 @@ describe("the Design tools of Brainstorm", () => {
       ["compare-versions", { kind: "prose", chapter: 2 }],
       ["decide-proposal", { kind: "script", proposal: "p", decision: "use" }],
       ["start-editorial-run", { preset: "scene-writing", chapters: [1] }],
+      ["start-editorial-run", { preset: "chapter-design", chapters: [1], apply: "delegate" }],
+      ["start-editorial-run", { preset: "chapter-design", chapters: [1], apply: "replace" }],
       ["set-instruction", { scope: "prose", text: "Shorter sentences." }],
     ] as const) {
       const outcome = await run(id, args);
       expect(outcome.kind, id).toBe("refused");
-      expect((outcome as { text: string }).text, id).toContain("design of the book only");
+      expect((outcome as { text: string }).text, id).toMatch(/design of the book only|author's to give/);
     }
   });
 });

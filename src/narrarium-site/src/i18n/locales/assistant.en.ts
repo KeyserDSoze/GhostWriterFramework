@@ -166,6 +166,7 @@ export default {
     hideDiff: "Hide diff",
     changesApplied: "Assistant changes applied",
     undoChanges: "Undo assistant changes",
+    undoChangesFor: "Undo the change to {{files}}",
     rewriteReady: "Paragraph rewrite ready",
     applyToParagraph: "Apply to paragraph",
     openChapter: "Open chapter",

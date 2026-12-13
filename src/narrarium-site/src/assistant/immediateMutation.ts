@@ -7,6 +7,9 @@ import {
 } from "@/repository/safeRepositoryMutation";
 import { commitCanonicalScriptMutation, scriptLedgerRefreshMutation } from "@/narrarium/scriptLedger";
 import { isScriptLedgerSourcePath, SCRIPT_LEDGER_PATH } from "@/narrarium/canonicalScriptMutationPlan";
+import type { AssistantAction, AssistantFileUpdate } from "@/assistant/store";
+import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
+import { IMMEDIATE_WRITER_IDS, type ImmediateWriterId } from "@/assistant/writers/guards";
 
 export interface ImmediateMutationSnapshot {
   path: string;
@@ -55,6 +58,67 @@ export async function commitImmediateMutation(input: {
   });
 }
 
+/**
+ * What an immediate write of the chat leaves behind for the Undo: the text each file had before the first write that touched it. A recorder is open while one
+ * writer of the catalogue runs (`recordImmediateWrites`); every commit made through this module notes the files it changes. Writers run one at a time per turn.
+ */
+interface ImmediateWriteRecorder { priors: Map<string, string | null> }
+const recorders: ImmediateWriteRecorder[] = [];
+
+/** Notes the text a file had before a write (`null`: it did not exist). The first note of a file wins. A no-op when no writer is being recorded. */
+export function notePriorState(path: string, content: string | null): void {
+  for (const recorder of recorders) if (!recorder.priors.has(path)) recorder.priors.set(path, content);
+}
+
+export async function recordImmediateWrites<T>(run: () => Promise<T>): Promise<{ result: T; priors: Map<string, string | null> }> {
+  const recorder: ImmediateWriteRecorder = { priors: new Map() };
+  recorders.push(recorder);
+  try {
+    return { result: await run(), priors: recorder.priors };
+  } finally {
+    recorders.splice(recorders.indexOf(recorder), 1);
+  }
+}
+
+/**
+ * The file updates an Undo needs, from what was noted before the writes: each file as it is now (`content`, `appliedHash`) with the text it had (`previousContent`).
+ * A file that was not changed, and one that is gone now, are left out: an update that deletes a file is not one an Undo can hold.
+ */
+export async function immediateUndoUpdates(input: { token: string; book: BookEntry; branch: string; priors: ReadonlyMap<string, string | null>; signal?: AbortSignal }): Promise<AssistantFileUpdate[]> {
+  const updates = await Promise.all([...input.priors].map(async ([path, previous]): Promise<AssistantFileUpdate | null> => {
+    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path, input.signal).catch((error) => {
+      if (isGitHubFileNotFoundError(error)) return null;
+      throw error;
+    });
+    if (!current) return null;
+    if (previous !== null && current.content === previous) return null;
+    return { path, content: current.content, previousContent: previous, status: "applied", appliedHash: await sha256Text(current.content) };
+  }));
+  return updates.filter((update): update is AssistantFileUpdate => update !== null).sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** The `undo-file-updates` action of an immediate write: the Undo button of the message. `null` when the write changed nothing the Undo could take back. */
+export function immediateUndoAction(input: { book: BookEntry; branch: string; toolId: ImmediateWriterId; updates: readonly AssistantFileUpdate[] }): Extract<AssistantAction, { kind: "undo-file-updates" }> | null {
+  if (!input.updates.length) return null;
+  const sourceRevisions = Object.fromEntries(input.updates.map((update) => [update.path, update.appliedHash ?? null]));
+  return {
+    kind: "undo-file-updates",
+    bookId: input.book.id,
+    updates: [...input.updates],
+    toolId: input.toolId,
+    owner: input.book.owner,
+    repo: input.book.repo,
+    branch: input.branch,
+    sourceRevision: sourceRevisionFromFiles(sourceRevisions),
+    sourceRevisions,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+export function isImmediateWriterId(toolId: string): toolId is ImmediateWriterId {
+  return (IMMEDIATE_WRITER_IDS as readonly string[]).includes(toolId);
+}
+
 export async function commitImmediateMutations(input: {
   token: string;
   book: BookEntry;
@@ -67,6 +131,7 @@ export async function commitImmediateMutations(input: {
   const remoteHeads = new Set(input.snapshots.map(({ snapshot }) => snapshot.remoteHeadSha));
   if (remoteHeads.size !== 1) throw new Error("Immediate mutations must share one source head.");
   const mutations = input.snapshots.map(({ snapshot, content }) => ({ path: snapshot.path, content, expectedCurrentHash: snapshot.hash }));
+  for (const { snapshot, content } of input.snapshots) if (content !== undefined) notePriorState(snapshot.path, snapshot.content);
   const mutationInput = {
     token: input.token,
     book: input.book,
@@ -83,6 +148,13 @@ export async function commitImmediateMutations(input: {
   const ledger = !writesScript && writes.some((mutation) => isScriptLedgerSourcePath(mutation.path) && mutation.path !== SCRIPT_LEDGER_PATH)
     ? await scriptLedgerRefreshMutation({ token: input.token, book: input.book, branch: input.branch, signal: input.signal, changes: writes })
     : null;
+  if (ledger && recorders.length) {
+    const prior = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, ledger.path, input.signal).catch((error) => {
+      if (isGitHubFileNotFoundError(error)) return null;
+      throw error;
+    });
+    notePriorState(ledger.path, prior?.content ?? null);
+  }
   const result = writesScript
     ? await commitCanonicalScriptMutation({
         ...mutationInput,

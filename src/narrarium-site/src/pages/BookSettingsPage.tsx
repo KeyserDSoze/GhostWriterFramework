@@ -116,7 +116,7 @@ export function BookSettingsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="mx-auto max-w-3xl space-y-5" data-copilot-page="book-settings" data-copilot-view={JSON.stringify({ tab })}>
       <div>
         <h1 className="font-serif text-3xl font-semibold tracking-tight">{t("bookSettings.title")}</h1>
         <p className="text-muted-foreground">{bookStorageMode(book) === "local-only" ? t("bookSettings.deviceOnly") : `${book.owner}/${book.repo}`}</p>

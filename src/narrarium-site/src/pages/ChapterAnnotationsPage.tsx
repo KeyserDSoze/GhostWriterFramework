@@ -133,7 +133,7 @@ export function ChapterAnnotationsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6" data-copilot-page="annotations" data-copilot-view={JSON.stringify({ chapter: chapter.slug, status: statusFilter, ...(tagFilter ? { tag: tagFilter } : {}), ...(sceneFilter ? { scene: sceneFilter } : {}) })}>
       <div className="space-y-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2"><Link to={`/app/books/${bookId}/chapters/${chapterId}`}><ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />{t("annotations.list.back")}</Link></Button>
         <h1 className="font-serif text-3xl font-semibold tracking-tight">{t("annotations.list.heading", { chapter: chapter.title })}</h1>

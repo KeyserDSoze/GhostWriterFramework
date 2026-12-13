@@ -890,7 +890,7 @@ export function DeepResearchPage() {
   if (!book) return <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[300px_1fr]" data-copilot-page="research" data-copilot-view={JSON.stringify({ ...(selected ? { selected } : {}), ...(filter.trim() ? { filter: filter.trim().slice(0, 80) } : {}) })}>
       {/* ── Left column: list + new button ── */}
       <div className="min-w-0 space-y-3">
         <div className="flex items-center justify-between">

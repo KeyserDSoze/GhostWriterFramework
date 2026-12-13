@@ -9,6 +9,8 @@ export const researchScopes: readonly ScopeDefinition[] = [
     pack: "research",
     capabilities: [
       { id: "read-research", kind: "read", tools: ["read_research"], example: true },
+      { id: "edit-research", kind: "propose", tools: ["propose_research_changes"], example: true },
+      { id: "remove-research", kind: "propose", tools: ["propose_research_changes"] },
       { id: "search-book", kind: "read", tools: ["search-book"], example: true },
       { id: "deep-research", kind: "run", tools: ["deep-research"], example: true },
       { id: "create-from-research", kind: "run", tools: ["create-from-research"], example: true },

@@ -1,6 +1,7 @@
 import { editorialPreset, type EditorialPresetId } from "narrarium-engine";
 import { toolRefused, type ScopedToolOutcome } from "@/assistant/scopedTools";
 import type { PageTool } from "@/assistant/pages/types";
+import { COPILOT_APPLY_POLICIES } from "@/assistant/environment/shared";
 import { ENVIRONMENT_TOOLS } from "@/assistant/environment/registry";
 import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTools";
 import { isCopilotToolIdEnabled } from "@/assistant/tools/registry";
@@ -30,6 +31,7 @@ function designOnly(tool: PageTool): PageTool {
       if (given.scenes !== undefined || given.scene !== undefined) return refusal(tool.id, "scenes are not part of the design");
       if (tool.id === "start-editorial-run") {
         const preset = given.preset as EditorialPresetId;
+        if (given.apply !== undefined && !(COPILOT_APPLY_POLICIES as readonly unknown[]).includes(given.apply)) return refusal(tool.id, `the policy ${String(given.apply)} is the author's to give in the Studio launcher`);
         if (!DESIGN_CONTENT.has(editorialPreset(preset).contentType)) return refusal(tool.id, `the preset ${String(preset)} makes Scripts or prose`);
       }
       if (tool.id === "set-instruction" && given.scope !== undefined && !DESIGN_INSTRUCTION_SCOPES.has(String(given.scope))) return refusal(tool.id, `an instruction of the ${String(given.scope)} is not of the design`);

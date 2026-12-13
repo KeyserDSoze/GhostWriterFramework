@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.172.0",
+    "date": "2026-12-13",
+    "en": {
+      "title": "The Copilot's writes can be undone, runs show their cost, and it handles annotations, research and audit findings",
+      "summary": "What the Copilot writes at once from the chat now has an Undo; a frozen chapter becomes a proposal you review; the Studio's run cards show the money; and new tools cover annotations, the book's title and language, research files and audit findings.",
+      "changes": [
+        "Everything the Copilot writes at once from the chat (a chapter, a paragraph, an entry, the plot, a resume, a note…) now comes with an Undo button, which refuses to overwrite a file you edited afterwards. Writing a paragraph in a frozen chapter shows the frozen notice and becomes a proposal you review. A secret or a timeline event is no longer created from the chat: it says where to do it.",
+        "A run the Copilot proposes for the Studio now shows what it can cost in your currency next to the number of calls, and the Copilot can no longer ask for the Director to decide on its own: that stays your choice in the Studio's launcher.",
+        "On the annotations page the Copilot lists notes and marks many of them as resolved in one review; on the book page it changes title, language and description; in Research it edits, appends to and deletes files; and for the audit it sets the status of many findings at once, with the reason recorded. All of it goes through the review you already know, with undo and conflict handling."
+      ]
+    },
+    "it": {
+      "title": "Le scritture del Copilot si annullano, i giri mostrano il costo e gestisce annotazioni, ricerca e rilievi dell'audit",
+      "summary": "Ciò che il Copilot scrive subito dalla chat ha ora un Annulla; un capitolo congelato diventa una proposta da rivedere; le schede dei giri dello Studio mostrano il denaro; e nuovi strumenti coprono annotazioni, titolo e lingua del libro, file di ricerca e rilievi dell'audit.",
+      "changes": [
+        "Tutto ciò che il Copilot scrive subito dalla chat (un capitolo, un paragrafo, una scheda, la trama, un riassunto, una nota…) ha ora un pulsante Annulla, che si rifiuta di sovrascrivere un file che hai modificato dopo. Scrivere un paragrafo in un capitolo congelato mostra l'avviso e diventa una proposta da rivedere. Un segreto o un evento della cronologia non si crea più dalla chat: dice dove farlo.",
+        "Un giro che il Copilot propone per lo Studio mostra ora quanto può costare nella tua valuta accanto al numero di chiamate, e il Copilot non può più chiedere che il Direttore decida da solo: resta una tua scelta nel lanciatore dello Studio.",
+        "Nella pagina delle annotazioni il Copilot elenca le note e ne segna molte come risolte in un'unica revisione; nella pagina del libro cambia titolo, lingua e descrizione; in Ricerca modifica, aggiunge e cancella file; e per l'audit imposta lo stato di molti rilievi insieme, registrando il motivo. Tutto passa dalla revisione che già conosci, con annulla e gestione dei conflitti."
+      ]
+    }
+  },
+  {
     "version": "0.171.3",
     "date": "2026-12-13",
     "en": {

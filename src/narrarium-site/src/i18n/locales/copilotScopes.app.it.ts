@@ -146,13 +146,17 @@ const copilotScopesAppIt = {
       },
       annotations: {
         title: "Annotazioni",
-        summary: "Le tue note sul libro: spiego come funzionano e posso aiutarti ad annotarne una.",
+        summary: "Le tue annotazioni sul libro: le leggo per capitolo e stato e ne cambio lo stato per te, una o tante insieme, in una revisione che puoi annullare. Non cancello né riscrivo mai una nota.",
         cap: {
           "explain-annotations": "Spiegare come funzionano le annotazioni.",
+          "read-annotations": "Elencare le annotazioni del libro o di un capitolo per stato o etichetta: cosa è aperto, rimandato, gestito o scartato.",
+          "set-annotation-status": "Cambiare lo stato di un'annotazione o di molte (per esempio tutte quelle aperte di un capitolo) in un'unica revisione; la applichi tu e puoi annullarla.",
           "create-note": "Scrivere una nota sul libro dalle tue parole (usa crediti AI)."
         },
         ex: {
           "explain-annotations": "Come aggiungo una nota a un capitolo?",
+          "read-annotations": "Quali annotazioni del capitolo 3 sono ancora aperte?",
+          "set-annotation-status": "Segna come risolte tutte le annotazioni aperte del capitolo 3.",
           "create-note": "Annota che la scena del porto vuole più nebbia."
         }
       },
@@ -180,13 +184,17 @@ const copilotScopesAppIt = {
       },
       "book-settings": {
         title: "Impostazioni del libro",
-        summary: "Le impostazioni di questo libro (titolo, lingua, predefiniti, repository): te le spiego. Le modifiche si fanno in questa pagina.",
+        summary: "Le impostazioni di questo libro: leggo ciò che il libro dice di sé (titolo, lingua, descrizione) e le opzioni di questo dispositivo (mai un token o una chiave), e cambio titolo, lingua e descrizione in una revisione che applichi e puoi annullare. Connessione, ramo, esportazione e opzioni dell'audit si cambiano in questa pagina.",
         cap: {
           "explain-book-settings": "Spiegare le impostazioni del libro e quale cambiare per ciò che vuoi.",
+          "read-book-settings": "Dirti titolo, lingua e descrizione del libro, e le impostazioni di questo dispositivo (audit, presentazione); mai un token o una chiave.",
+          "change-book-settings": "Cambiare titolo, lingua o descrizione del libro; rivedi la modifica, la applichi e puoi annullarla.",
           "open-pages": "Aprire una pagina del libro."
         },
         ex: {
-          "explain-book-settings": "Dove cambio la lingua del libro?"
+          "explain-book-settings": "Dove cambio la lingua del libro?",
+          "read-book-settings": "Quali sono il titolo e la lingua del libro?",
+          "change-book-settings": "Cambia il titolo del libro in Il porto di vetro."
         }
       },
       audit: {
@@ -195,12 +203,16 @@ const copilotScopesAppIt = {
         cap: {
           "explain-audit": "Spiegare l'audit e cosa significa ogni rilievo.",
           "open-audit": "Mostrare i rilievi dell'audit (apre la pagina Audit, filtrata dalle tue parole).",
+          "read-findings": "Elencare i rilievi dei rapporti salvati per capitolo, gravità, categoria o stato.",
           "run-audit": "Eseguire o aggiornare l'audit; usa crediti AI dopo la tua conferma.",
-          "set-finding-status": "Segnare un rilievo come risolto, accettato o di nuovo aperto; confermi tu prima che venga salvato."
+          "set-finding-status": "Segnare un rilievo come risolto, accettato o di nuovo aperto; confermi tu prima che venga salvato.",
+          "set-findings-status": "Cambiare lo stato di molti rilievi insieme (per esempio quelli di stile a bassa gravità di un capitolo, come ignorati) in un'unica revisione; la applichi tu e puoi annullarla."
         },
         ex: {
           "explain-audit": "Cosa controlla questo audit?",
           "open-audit": "Mostrami i rilievi aperti sulla continuità.",
+          "read-findings": "Quanti rilievi del capitolo 3 sono ancora aperti, per gravità?",
+          "set-findings-status": "Segna come ignorati tutti i rilievi di stile a bassa gravità del capitolo 3.",
           "run-audit": "Esegui l'audit di questo capitolo."
         }
       },
@@ -241,8 +253,10 @@ const copilotScopesAppIt = {
       },
       research: {
         title: "Ricerca",
-        summary: "La ricerca di questo libro: note e fonti. Le leggo, cerco cose online e ne ricavo schede di canone, ogni volta con la tua conferma.",
+        summary: "La ricerca di questo libro: note e fonti. Le leggo, le modifico o le rimuovo in una revisione che puoi annullare, cerco cose online e ne ricavo schede di canone, ogni volta con la tua conferma.",
         cap: {
+          "edit-research": "Cambiare il titolo o il testo di un file di ricerca, o aggiungervi qualcosa; rivedi la modifica e puoi annullarla (un'istantanea di Wikipedia non si modifica mai).",
+          "remove-research": "Rimuovere file di ricerca; ognuno compare come riga rimossa nella revisione, che applichi tu e puoi annullare.",
           "read-research": "Leggere un file di ricerca, o elencare la ricerca del libro.",
           "search-book": "Trovare dove il libro usa già ciò che dice una nota di ricerca.",
           "deep-research": "Cercare un argomento online e salvare un nuovo file di ricerca; usa crediti AI dopo la tua conferma.",
@@ -250,6 +264,7 @@ const copilotScopesAppIt = {
           "open-pages": "Aprire un file di ricerca o un'altra pagina del libro."
         },
         ex: {
+          "edit-research": "Aggiungi a questa nota di ricerca che la gilda si riuniva il venerdì.",
           "read-research": "Riassumi questa nota di ricerca.",
           "search-book": "Dove il libro cita la gilda del porto?",
           "deep-research": "Cerca come lavorava un pilota di porto dell'Ottocento.",

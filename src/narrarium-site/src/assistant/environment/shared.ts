@@ -57,6 +57,9 @@ export const instructionSchema = z.object({
 
 export const participants = (max: number) => z.array(z.string().min(1).max(120)).max(max);
 
+/** The apply policies a run started from the chat may carry: neither writes into the book by itself. */
+export const COPILOT_APPLY_POLICIES = ["never", "ask"] as const;
+
 export const runSchema = z.object({
   preset: z.enum(EDITORIAL_PRESETS),
   chapters: chapterList.optional(),
@@ -72,8 +75,8 @@ export const runSchema = z.object({
   readers: participants(12).optional(),
   auditors: participants(24).optional(),
   researcher: z.boolean().optional(),
-  /** What happens to the result: a proposal (never, the default), the author decides (ask), or the Director within the mandate (delegate). Replacing the active text is the launcher's, with its own confirmation. */
-  apply: z.enum(["never", "ask", "delegate"]).optional(),
+  /** What happens to the result: a proposal (never, the default) or the author decides (ask). The Director deciding alone (delegate) or replacing the active text (replace) is the author's consent to give by hand in the Studio launcher: the Copilot cannot ask for it. */
+  apply: z.enum(COPILOT_APPLY_POLICIES).optional(),
 }).strict();
 
 export const proseSchema = z.object({

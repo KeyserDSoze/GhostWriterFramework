@@ -5,6 +5,7 @@ import {
   INSTRUCTIONS_FILE,
   editorialPreset,
   estimateEditorialCalls,
+  estimateEditorialCost,
   instructionConflictText,
   instructionConflicts,
   listWritingUnits,
@@ -18,6 +19,9 @@ import {
   type TeamProfile,
 } from "narrarium-engine";
 import i18n from "@/i18n";
+import { formatMoney, roundMoneyRange } from "@/autopilot/runEstimateFormat";
+import { moneyContextOf } from "@/costs/useMoney";
+import { editorialEstimateModels, editorialEstimateSizes } from "@/editorial/moneyEstimate";
 import "@/i18n/editorial";
 import { toolData, toolRefused } from "@/assistant/scopedTools";
 import { initialRunForm, offeredReaders, requestOf, teamChoices, teamRef, type EditorialFormContext, type EditorialRunForm, type ScopeLabeler } from "@/editorial/form";
@@ -245,7 +249,7 @@ function voiceRef(offered: readonly TeamProfile[], name: string): string | undef
  * and room — the book's team as a run reads it (`loadTeamLayers`), its readers and auditors (`loadEditorialRoom`) —, and the names the author used that the
  * room does not offer (a voice turned off or not of the preset's workflow, a reader turned off, an unknown auditor): said, never called.
  */
-export async function runRequests(env: Pick<EnvironmentEnv, "book" | "branch" | "settings">, args: z.infer<typeof runSchema>, book: EnvironmentBook): Promise<{ requests: EditorialRunRequest[]; dropped: string[]; problems: string[] }> {
+export async function runRequests(env: Pick<EnvironmentEnv, "book" | "branch" | "settings">, args: z.infer<typeof runSchema>, book: EnvironmentBook): Promise<{ requests: EditorialRunRequest[]; dropped: string[]; problems: string[]; context: EditorialFormContext }> {
   const language = book.snapshot.book.language;
   const [room, layers] = await Promise.all([loadEditorialRoom(env.book, env.branch, language), loadTeamLayers({ settings: env.settings, ...(language ? { language } : {}), book: env.book, branch: env.branch })]);
   // The written chapters as the launcher offers them (its `writtenChaptersOf`), read from the book itself.
@@ -281,7 +285,8 @@ export async function runRequests(env: Pick<EnvironmentEnv, "book" | "branch" | 
     ...(readers ? { readers } : {}),
     ...(args.auditors ? { auditors: args.auditors } : {}),
     ...(args.researcher !== undefined ? { researcher: args.researcher } : {}),
-    ...(args.apply ? { apply: args.apply } : {}),
+    // Never the preset's own policy: a run from the chat is a proposal unless the author said (ask); delegating is the launcher's.
+    apply: args.apply ?? "never",
   };
   const labeler = scopeLabeler(language);
   const scopes = editorialPreset(args.preset).scopes;
@@ -294,13 +299,13 @@ export async function runRequests(env: Pick<EnvironmentEnv, "book" | "branch" | 
   // An auditor the room does not have, or one that does not apply to the preset and the part (the launcher sends only those), is not called either.
   dropped.push(...(args.auditors ?? []).filter((id) => !requests[0]?.participants?.auditors?.includes(id)));
   const problems = [...new Set(requests.flatMap((request) => resolveEditorialConfig({ request, runId: "run-preview0", now: new Date().toISOString(), createdBy: "author", ...(language ? { defaultLanguage: language } : {}) }).problems))];
-  return { requests, dropped: [...new Set(dropped)], problems };
+  return { requests, dropped: [...new Set(dropped)], problems, context };
 }
 
 export const startRun: EnvironmentTool = {
   id: "start-editorial-run",
-  description: "Proposes editorial runs (one per chapter named) with a preset (chapter-design, scene-design, chapter-writing, scene-writing, brainstorm, synopsis, book-overview, book-review…), a mode (create, complete, review, refine, rewrite, evaluate), rounds (at most, or exact), the participants of the book's room (provocateurs, guardians, readers, auditors by id, the researcher) and the objective in the author's words. The agents work in rounds and the Director decides; the result is a proposal for the author, never written over the book. The author confirms it (it spends AI credits)",
-  args: '{"preset":"chapter-design","chapters"?:[3,8],"mode"?:"refine","objective"?:"what the author wants","rounds"?:2,"exact"?:false,"provocateurs"?:["slug"],"guardians"?:["slug"],"readers"?:["slug"],"auditors"?:["auditor:…"],"researcher"?:false,"apply"?:"never"|"ask"|"delegate"}',
+  description: "Proposes editorial runs (one per chapter named) with a preset (chapter-design, scene-design, chapter-writing, scene-writing, brainstorm, synopsis, book-overview, book-review…), a mode (create, complete, review, refine, rewrite, evaluate), rounds (at most, or exact), the participants of the book's room (provocateurs, guardians, readers, auditors by id, the researcher) and the objective in the author's words. The agents work in rounds and the Director decides; the result is a proposal for the author (apply never, the default, or ask: the author decides after the run); the Director never decides alone from here. The author confirms it (it spends AI credits)",
+  args: '{"preset":"chapter-design","chapters"?:[3,8],"mode"?:"refine","objective"?:"what the author wants","rounds"?:2,"exact"?:false,"provocateurs"?:["slug"],"guardians"?:["slug"],"readers"?:["slug"],"auditors"?:["auditor:…"],"researcher"?:false,"apply"?:"never"|"ask"}',
   schema: runSchema as unknown as z.ZodType<never>,
   async run(raw, env) {
     const args = raw as z.infer<typeof runSchema>;
@@ -318,6 +323,20 @@ export const startRun: EnvironmentTool = {
         const estimate = estimateEditorialCalls(resolved.config);
         return { min: sum.min + estimate.min, max: sum.max + estimate.max };
       }, { min: 0, max: 0 });
+      const money = moneyContextOf(env.settings);
+      const locale = env.italian ? "it" : "en";
+      const models = editorialEstimateModels(env.settings);
+      const priced = planned.requests.map((request) => {
+        const resolved = resolveEditorialConfig({ request, runId: "run-preview0", now: new Date().toISOString(), createdBy: "author" });
+        const sizes = editorialEstimateSizes(resolved.config, { entries: planned.context.entries, chapters: planned.context.chapters });
+        return { cost: estimateEditorialCost(resolved.config, { models, ...sizes, currency: money.display }).cost, apply: resolved.config.apply };
+      });
+      const known = priced.every((entry) => entry.cost);
+      const total = known ? roundMoneyRange({ min: priced.reduce((sum, entry) => sum + (entry.cost?.min ?? 0), 0), max: priced.reduce((sum, entry) => sum + (entry.cost?.max ?? 0), 0) }) : null;
+      const said = (value: number) => formatMoney(value, money.display, locale);
+      const moneyLine = !total ? t("environmentCopilot.run.moneyUnknown") : total.min === total.max ? t("environmentCopilot.run.moneyAbout", { amount: said(total.max) }) : t("environmentCopilot.run.money", { min: said(total.min), max: said(total.max) });
+      const policies = new Set(priced.map((entry) => entry.apply));
+      const policyLine = policies.has("delegate") || policies.has("replace") ? t("environmentCopilot.run.mayWrite") : policies.has("ask") ? t("environmentCopilot.run.applyAsk") : t("environmentCopilot.run.proposalOnly");
       const level: ConsolidationLevel = editorialPreset(args.preset as EditorialPresetId).payload === "prose" ? "writing" : "design";
       const first = planned.requests[0];
       const lines = planned.requests.map((request) => t("environmentCopilot.run.line", { scope: request.scope.label, mode: request.mode ?? "", rounds: request.rounds?.count ?? 1, roundMode: t(request.rounds?.mode === "exact" ? "environmentCopilot.run.exact" : "environmentCopilot.run.upTo") }));
@@ -335,7 +354,8 @@ export const startRun: EnvironmentTool = {
         instructions: instructionsOf(book, level, args.chapters ?? []),
         warnings: [
           t("environmentCopilot.run.calls", { min: calls.min, max: calls.max }),
-          t("environmentCopilot.run.proposalOnly"),
+          moneyLine,
+          policyLine,
           ...(planned.dropped.length ? [t("environmentCopilot.run.dropped", { names: planned.dropped.join(", ") })] : []),
         ],
         confirm: t("environmentCopilot.run.confirm"),
