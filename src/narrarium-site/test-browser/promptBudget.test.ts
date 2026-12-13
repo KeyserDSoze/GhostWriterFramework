@@ -80,7 +80,7 @@ describe("what every request of the Copilot carries", () => {
     rows.push(`brainstorm now: ${brainstormSystemPrompt("en", compactToolLines(design)).length + scopeBrief(studio, i18n.getFixedT("en")).length}; before: ${brainstormSystemPrompt("en", scopedToolLines(design)).length + scopeInstruction(studio, i18n.getFixedT("en")).length}`);
     const index = await toolsIndex(await directory());
     rows.push(`tools_of index: ${index.length}`);
-    (await import("node:fs")).writeFileSync("/tmp/opencode/measure-after.txt", rows.join("\n"));
+    expect(rows.length).toBeGreaterThan(4);
     expect(index).toContain("read_director —");
   });
 
