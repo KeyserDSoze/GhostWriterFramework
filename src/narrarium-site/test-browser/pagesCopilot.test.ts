@@ -100,14 +100,14 @@ describe("the Copilot on the other pages of a book", () => {
     expect([...files.store.files.keys()]).not.toContain("ghostwriters/gothic.md");
   });
 
-  it("keeps the tools of every page available elsewhere, found on request: the director's batch from a page that has no contract of its own", async () => {
+  it("keeps the tools of every page available elsewhere, found on request: a request that does not name the page gets them with tools_of", async () => {
     provider.answers.copilot_turn = [
       () => ({ reply: "Let me see what exists.", calls: [{ tool: "tools_of", args: { page: "director" } }] }),
-      () => ({ reply: "A stricter director.", calls: [{ tool: "propose_director_changes", args: { set: { strictness: 9 } } }] }),
+      () => ({ reply: "A stricter one.", calls: [{ tool: "propose_director_changes", args: { set: { strictness: 9 } } }] }),
     ];
-    const message = await ask("make the director stricter", "/app/books/book-1/export");
+    const message = await ask("make the one who approves everything stricter", "/app/books/book-1/export");
     expect(provider.requests[0].system).not.toContain("CURRENT PAGE.");
-    // The prompt does not describe the tools of other pages; tools_of does, and the model calls the tool in the next round.
+    // The prompt does not describe the tools of other pages unless the request names them; tools_of does, and the model calls the tool in the next round.
     expect(provider.requests[0].system).not.toContain("propose_director_changes");
     expect(provider.requests[0].system).toContain("- tools_of ");
     expect(provider.requests[1].user).toMatch(/tools_of: - read_director[\s\S]*- propose_director_changes \{/);
@@ -115,6 +115,18 @@ describe("the Copilot on the other pages of a book", () => {
     expect(action.review.page).toBe("director");
     expect(action.updates.map((update) => update.path)).toEqual(["director.md"]);
     expect(action.kind).toBe("apply-file-updates");
+  });
+
+  it("puts the tools of a page the request names in the first round, so the director's batch needs no tools_of", async () => {
+    provider.answers.copilot_turn = [
+      () => ({ reply: "A stricter director.", calls: [{ tool: "propose_director_changes", args: { set: { strictness: 9 } } }] }),
+    ];
+    const message = await ask("make the director stricter", "/app/books/book-1/export");
+    expect(provider.requests[0].system).toContain("propose_director_changes");
+    expect(provider.requests).toHaveLength(1);
+    const action = message.action as unknown as Proposal;
+    expect(action.review.page).toBe("director");
+    expect(action.updates.map((update) => update.path)).toEqual(["director.md"]);
   });
 
   it("calls a tool of another page even before it was described: it is a proposal the author reviews, and an id that does not exist says to ask tools_of", async () => {
