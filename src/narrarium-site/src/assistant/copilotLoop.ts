@@ -4,7 +4,8 @@ import "@/i18n/copilotScopes";
 import type { ScopeDefinition } from "@/assistant/scopes/types";
 import { completeToolRouted, resolveTaskCandidates } from "@/assistant/router";
 import type { ForcedToolDefinition, LlmMessage } from "@/assistant/llm";
-import { loadPageCapability, pageIds } from "@/assistant/pages/registry";
+import { loadPageCapability, packsNamedBy, pageIds } from "@/assistant/pages/registry";
+import { readCatalogueArgs, type CatalogueArgs } from "@/assistant/catalogueArgs";
 import type { LoadedPage, PageCapability, PageEnv, PageId, PageTool } from "@/assistant/pages/types";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
 import { compactToolLines, runScopedTool, toolRefused } from "@/assistant/scopedTools";
@@ -91,6 +92,10 @@ export interface CatalogueTool {
   id: string;
   name: string;
   description: string;
+  /** The words (English and Italian) that name what the tool does: `tools_of {about}` finds it by them. */
+  keywords?: readonly string[];
+  /** Its arguments as the model reads them, when it takes some (a chapter, a paragraph, what to focus on). */
+  args?: string;
 }
 
 export interface CopilotLoopInput {
@@ -118,8 +123,8 @@ export interface CopilotLoopInput {
   target: { kind: string; title: string; body: string } | null;
   /** The messages of a round: the Copilot's context under `instruction`, and `request` (the request, framed, with what the tools gave so far as data). */
   messages(instruction: string, request: string): LlmMessage[];
-  /** Runs a tool of the catalogue with the author's words: its message answers the author. */
-  runCatalogueTool(toolId: string): Promise<AssistantMessage>;
+  /** Runs a tool of the catalogue with the author's words (and, when the model gave them, its typed arguments): its message answers the author. */
+  runCatalogueTool(toolId: string, args?: CatalogueArgs): Promise<AssistantMessage>;
 }
 
 /** The Copilot's own words, as its plain answer has them: the turn's reply is that answer. */
@@ -144,7 +149,16 @@ export function listedTools(scope: ScopeDefinition | null, pageTools: readonly P
   };
 }
 
-export function instructionFor(page: LoadedPage | null, listed: ListedTools, scope: ScopeDefinition | null = null): string {
+/** The tools of the packs and environments that the request names (see `packsNamedBy`), which the prompt lists as it lists those of the page: so a request that crosses pages needs no `tools_of`. */
+export interface NamedTools {
+  packs: ReadonlyArray<{ id: string; tools: readonly PageTool[] }>;
+  environment: readonly PageTool[];
+}
+
+/** The most packs a request brings into the prompt (each a few lines): a request that names more is left to `tools_of`. */
+export const MAX_NAMED_PACKS = 3;
+
+export function instructionFor(page: LoadedPage | null, listed: ListedTools, scope: ScopeDefinition | null = null, named: NamedTools = { packs: [], environment: [] }): string {
   const pageTools = page ? listed.page : [];
   return [
     COPILOT_INSTRUCTION,
@@ -155,7 +169,9 @@ export function instructionFor(page: LoadedPage | null, listed: ListedTools, sco
     "- A tool that reads gives you what it read in the next round; a tool that proposes a change shows it to the author, who applies it or not: nothing of it is written before, so never say that a change is made. One proposal per turn.",
     pageTools.length ? `- The tools of this page, first:\n${compactToolLines(pageTools).join("\n")}` : "",
     listed.environment.length ? `- Also here, of the book's environments (each that changes the book or spends AI credits proposes a change the author confirms):\n${compactToolLines(listed.environment).join("\n")}` : "",
-    listed.catalogue.length ? `- Also here, run with the author's own words (call with no args; the result answers the author):\n${listed.catalogue.map((tool) => `- ${tool.id}: ${tool.name}`).join("\n")}` : "",
+    listed.catalogue.length ? `- Also here, run with the author's own words (the result answers the author; the arguments, when it has some, only say which chapter or paragraph and what to focus on):\n${listed.catalogue.map((tool) => `- ${tool.id}${tool.args ? ` ${tool.args}` : ""}: ${tool.name}`).join("\n")}` : "",
+    named.packs.length ? `- The request names other pages; their tools, call them directly (no ${TOOLS_OF_ID} needed):\n${named.packs.map((pack) => compactToolLines(pack.tools).join("\n")).join("\n")}` : "",
+    named.environment.length ? `- The request names the book's environments; their tools (each that changes the book or spends AI credits proposes a change the author confirms):\n${compactToolLines(named.environment).join("\n")}` : "",
     TOOLS_OF_LINE,
   ].filter(Boolean).join("\n");
 }
@@ -171,11 +187,13 @@ export async function runCopilotLoop(input: CopilotLoopInput): Promise<Assistant
   const own = new Set(pageTools.map((tool) => tool.id));
   const catalogueIds = new Set(input.catalogue.map((tool) => tool.id));
   // The packs of the other pages are loaded only when a request needs one: to describe them (`tools_of`) or to call one of their tools.
-  let packs: Promise<ReadonlyArray<PageCapability & { id: PageId }>> | null = null;
-  const otherPacks = () => (packs ??= Promise.all(pageIds().filter((id) => id !== input.page?.id).map(async (id) => ({ ...(await loadPageCapability(id)), id }))));
+  const loaded = new Map<PageId, Promise<PageCapability & { id: PageId }>>();
+  const pack = (id: PageId) => loaded.get(id) ?? loaded.set(id, loadPageCapability(id).then((capability) => ({ ...capability, id }))).get(id)!;
+  const otherPacks = () => Promise.all(pageIds().filter((id) => id !== input.page?.id).map(pack));
   const directory: ToolDirectory = { packs: otherPacks, environment: bookTools, catalogue: input.catalogue };
   const tool = copilotTurnTool();
-  const instruction = instructionFor(input.page, listedTools(input.scope ?? null, pageTools, bookTools, input.catalogue), input.scope ?? null);
+  const listed = listedTools(input.scope ?? null, pageTools, bookTools, input.catalogue);
+  const instruction = instructionFor(input.page, listed, input.scope ?? null, await namedTools({ prompt: input.prompt, pageId: input.page?.id ?? null, hasBook: Boolean(input.env), bookTools: input.bookTools ?? [] }, pack, listed));
   const result = await runToolLoop({
     ask: async (results, last) => {
       const request = [
@@ -199,22 +217,60 @@ export async function runCopilotLoop(input: CopilotLoopInput): Promise<Assistant
         const env = own.has(call.tool) ? input.page!.env : input.env!;
         return runScopedTool(registry, call, env, (name) => `There is no tool «${name}».`);
       }
-      if (catalogueIds.has(call.tool)) return { tool: call.tool, kind: "answer", message: await input.runCatalogueTool(call.tool) };
+      if (catalogueIds.has(call.tool)) {
+        // What the model says of the target only picks which chapter or paragraph: the author's own request decides whether the tool may run at all.
+        const args = readCatalogueArgs(call.tool, call.args);
+        if (args.ok === false) return toolRefused(call.tool, args.error);
+        return { tool: call.tool, kind: "answer", message: await input.runCatalogueTool(call.tool, args.value) };
+      }
       // A tool of another page: callable as ever (its arguments are checked by its own schema, and a change is still a proposal the author reviews), found only now.
       if (input.env && isPackToolId(call.tool)) {
-        const found = (await otherPacks()).flatMap((pack) => pack.tools).find((entry) => entry.id === call.tool);
+        const found = (await otherPacks()).flatMap((entry) => entry.tools).find((entry) => entry.id === call.tool);
         if (found) return runScopedTool(new Map([[found.id, found]]), call, input.env, (name) => `There is no tool «${name}».`);
       }
       return toolRefused(call.tool, `There is no tool «${call.tool}», so nothing was run. Call ${TOOLS_OF_ID} to see the tools that exist.`, true);
     },
+    onCall: (call, reply) => input.onText?.([reply, statusLine(call.tool, input.italian)].filter(Boolean).join("\n\n")),
     unescape: unescapePromptData,
   });
-  if (result.final) return result.final;
+  const skipped = result.dropped.length ? (input.italian ? `_Non ho eseguito ${result.dropped.map((name) => `«${name}»`).join(", ")}: troppe richieste insieme, chiedimele di nuovo._` : `_I did not run ${result.dropped.map((name) => `«${name}»`).join(", ")}: too many calls at once, ask for them again._`) : "";
+  if (result.final) {
+    // The tool's message answers the author; the model's own words go first when they say something more than «I am doing it»: a turn of several steps, or a long reply.
+    const lead = result.answer && (result.ran > 1 || result.answer.length >= LONG_REPLY) ? result.answer : "";
+    const text = [lead, result.final.text, ...(result.proposal ? [result.proposal.text] : []), skipped].filter(Boolean).join("\n\n");
+    const action = result.final.action ?? result.proposal?.action;
+    return { ...result.final, text, ...(action ? { action } : {}) };
+  }
   if (!result.answer && !result.proposal && !result.notes.length && !result.refused.length) return null;
   const refusal = result.refused.length
     ? (input.italian ? `_Non ho ${result.refused.map((name) => `«${name}»`).join(", ")}: non è stato eseguito nulla._` : `_There is no ${result.refused.map((name) => `«${name}»`).join(", ")}: nothing of it was run._`)
     : "";
   const fallback = input.italian ? "Non ho una risposta da darti: riprova con altre parole." : "I have no answer for that: try asking in other words.";
-  const text = [result.answer || (result.proposal ? "" : fallback), ...result.notes, result.proposal?.text ?? "", refusal].filter(Boolean).join("\n\n");
+  const text = [result.answer || (result.proposal ? "" : fallback), ...result.notes, result.proposal?.text ?? "", refusal, skipped].filter(Boolean).join("\n\n");
   return { id: crypto.randomUUID(), role: "assistant", text, ...(result.proposal?.action ? { action: result.proposal.action } : {}) };
+}
+
+/** A reply this long, with a tool that answers, is worth keeping: it is more than «Opening the reader.». */
+const LONG_REPLY = 160;
+
+/** The one line the chat shows while a tool runs (the progress text of the turn): what is being run, in the author's language. */
+export function statusLine(tool: string, italian: boolean): string {
+  return italian ? `_Eseguo ${tool}…_` : `_Running ${tool}…_`;
+}
+
+/**
+ * The tools of the packs and of the environments that the request names, other than what the prompt already lists: loaded now, only the named ones (`pack` loads one).
+ * Pure over its inputs, so the discovery eval measures it without a model (`test-browser/copilotDiscovery.test.ts`).
+ */
+export async function namedTools(
+  input: { prompt: string; pageId: PageId | null; hasBook: boolean; bookTools: readonly PageTool[] },
+  pack: (id: PageId) => Promise<PageCapability & { id: PageId }>,
+  listed: Pick<ListedTools, "environment">,
+): Promise<NamedTools> {
+  const named = packsNamedBy(input.prompt);
+  const ids = named.filter((id) => id !== input.pageId && id !== "environments" && id !== "planning").slice(0, MAX_NAMED_PACKS);
+  const packs = input.hasBook ? (await Promise.all(ids.map(pack))).filter((entry) => entry.tools.length).map((entry) => ({ id: entry.id, tools: entry.tools })) : [];
+  const shown = new Set(listed.environment.map((tool) => tool.id));
+  const environment = input.hasBook && named.includes("environments") ? input.bookTools.filter((tool) => !shown.has(tool.id)) : [];
+  return { packs, environment };
 }

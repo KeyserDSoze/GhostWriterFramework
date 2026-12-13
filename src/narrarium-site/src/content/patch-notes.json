@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.172.1",
+    "date": "2026-12-13",
+    "en": {
+      "title": "The Copilot finds the right tools faster, runs every call of a request, and Brainstorm is remembered per book",
+      "summary": "A request that crosses pages now finds its tools at once, a request with several steps runs them all, the mode is called Brainstorm everywhere and your choice is remembered per book, and Ctrl/Cmd+/ opens the Copilot.",
+      "changes": [
+        "When a request names another page's tools (a director profile from a chapter, an annotation from a paragraph), the Copilot now has them at once, or finds them by what you ask. A request with several steps («create chapter 5 and write its resume») runs the calls it can and says which one it did not run, instead of silently dropping them. Several undoable writes of one turn merge into a single Undo.",
+        "The mode is called Brainstorm everywhere (the team member stays the Brainstormer), and your Brainstorm | Copilot choice in Planning is remembered per book. Ctrl/Cmd+/ opens the Copilot or puts the cursor in its box; the History delete button now has a proper touch size and the guides no longer mention the removed orange button.",
+        "The app opens a little lighter: the Copilot's per-page texts load only when the Copilot is first used."
+      ]
+    },
+    "it": {
+      "title": "Il Copilot trova prima gli strumenti giusti, esegue tutte le chiamate di una richiesta e il Brainstorm si ricorda per libro",
+      "summary": "Una richiesta che attraversa le pagine trova subito i suoi strumenti, una richiesta con più passi li esegue tutti, il modo si chiama Brainstorm ovunque e la tua scelta si ricorda per libro, e Ctrl/Cmd+/ apre il Copilot.",
+      "changes": [
+        "Quando una richiesta nomina gli strumenti di un'altra pagina (un profilo del Direttore da un capitolo, un'annotazione da un paragrafo), il Copilot li ha subito, o li trova da ciò che chiedi. Una richiesta con più passi («crea il capitolo 5 e scrivi il suo riassunto») esegue le chiamate che può e dice quale non ha eseguito, invece di scartarle in silenzio. Più scritture annullabili di uno stesso giro si fondono in un solo Annulla.",
+        "Il modo si chiama Brainstorm ovunque (il membro del team resta il Brainstormer) e la tua scelta Brainstorm | Copilot in Progettazione si ricorda per libro. Ctrl/Cmd+/ apre il Copilot o mette il cursore nel suo campo; il pulsante di eliminazione della cronologia ha una misura da toccare adeguata e le guide non parlano più del pulsante arancione tolto.",
+        "L'app si apre un po' più leggera: i testi del Copilot per pagina si caricano solo al primo uso del Copilot."
+      ]
+    }
+  },
+  {
     "version": "0.172.0",
     "date": "2026-12-13",
     "en": {

@@ -85,7 +85,7 @@ const aiRouterEn = {
       default: "For every task without a route of its own.",
       "editor-actions": "Editor actions: improve, regenerate and rewrite text.",
       copilot: "The Copilot chat and its answers.",
-      brainstorming: "Brainstorming of the Synopsis: it reasons on the big design of the book; without a route of its own it follows the Copilot, then Default.",
+      brainstorming: "Brainstorm, the Copilot's mode on the Planning pages (Synopsis, Bible, Studio, Network, Memory): it reasons on the big design of the book; without a route of its own it follows the Copilot, then Default.",
       "simple-tasks": "Summaries and quick decisions, such as confirmations.",
       review: "Specialists and evaluations of chapters and paragraphs.",
       wildcards: "The route of the team before the split into Provocateurs and Guardians: they follow it while they have no route of their own; without a route of its own it follows Review, then Default.",

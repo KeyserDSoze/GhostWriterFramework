@@ -21,7 +21,7 @@ export type AIProviderType = "azure_openai" | "openai" | "m365_copilot" | "githu
  * falling back to the model tagged "default".
  * - default: universal fallback for any chat task
  * - copilot: the interactive assistant / live voice conversation
- * - brainstorming: Brainstorming, the Copilot's mode on the Synopsis page (it follows the Copilot while it has no route of its own)
+ * - brainstorming: Brainstorm, the Copilot's mode on the Planning pages (it follows the Copilot while it has no route of its own)
  * - simple-tasks: cheap micro-decisions (yes/no confirmation, tiny classifications)
  * - review: evaluations and editorial scoring
  * - wildcards: the route of the old container of the voices, before the Provocateurs and the Guardians: they follow it while they have no route of their own
@@ -34,7 +34,7 @@ export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainst
 export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge"];
 
 /**
- * The router's task of Brainstorming: the engine's `BRAINSTORMING_CAPABILITY` (a test compares the two). Its name is stable, for whatever classifies a call by its
+ * The router's task of Brainstorm: the engine's `BRAINSTORMING_CAPABILITY` (a test compares the two). Its name is stable, for whatever classifies a call by its
  * task (the debug history, the costs).
  */
 export const BRAINSTORMING_CAPABILITY: ChatCapability & "brainstorming" = "brainstorming";
@@ -43,7 +43,7 @@ export const BRAINSTORMING_CAPABILITY: ChatCapability & "brainstorming" = "brain
 export const WILDCARDS_CAPABILITY: ChatCapability & "wildcards" = "wildcards";
 
 /**
- * The task a task follows while it has no route of its own: the engine's `AI_CAPABILITY_FOLLOWS` (a test compares the two). Brainstorming follows the Copilot's route;
+ * The task a task follows while it has no route of its own: the engine's `AI_CAPABILITY_FOLLOWS` (a test compares the two). Brainstorm follows the Copilot's route;
  * without that it goes where the Copilot goes (the models tagged for it, then those tagged for the Copilot, then the Default route's endpoint); and a model allowed the
  * Copilot is allowed Brainstorming too, not the other way round. The wildcards follow the review in the same way. The families of the editorial team follow the task they
  * used before they had their own, in a chain (the Provocateurs follow the wildcards, which follow the review), and Scripting and the merge follow the Default route.

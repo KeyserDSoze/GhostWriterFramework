@@ -386,6 +386,28 @@ export interface AssistantSession extends AssistantSessionMeta {
   sensitiveSecretPaths?: string[];
 }
 
+export type PlanningMode = "brainstorm" | "copilot";
+
+const PLANNING_MODE_KEY = "narrarium:copilot-planning-mode:";
+
+function readStoredPlanningMode(bookId: string): PlanningMode {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(PLANNING_MODE_KEY + bookId) === "copilot" ? "copilot" : "brainstorm";
+  } catch {
+    return "brainstorm";
+  }
+}
+
+function writeStoredPlanningMode(bookId: string, mode: PlanningMode): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (mode === "copilot") localStorage.setItem(PLANNING_MODE_KEY + bookId, mode);
+    else localStorage.removeItem(PLANNING_MODE_KEY + bookId);
+  } catch {
+    // A browser that keeps nothing keeps the choice for the session only.
+  }
+}
+
 interface AssistantState {
   open: boolean;
   launchMode: "chat" | "voice" | null;
@@ -401,8 +423,10 @@ interface AssistantState {
    */
   brainstorming: BrainstormingTarget | null;
   copilotSession: AssistantSession | null;
-  /** The author's choice of the toggle «Brainstorm | Copilot» on the Planning pages (Brainstorm by default, and again each time Planning is entered). */
-  planningMode: "brainstorm" | "copilot";
+  /** The mode on the Planning page now open: the author's choice of the toggle «Brainstorm | Copilot» for that book (`planningModeOf`), Brainstorm by default. */
+  planningMode: PlanningMode;
+  /** The choice of the toggle for each book the author made one for, kept on this device. */
+  planningModes: Record<string, PlanningMode>;
   /** What a page adds to the launcher of the shell, drawn by the page's own code. */
   pageLauncher: (() => ReactNode) | null;
   setOpen: (open: boolean) => void;
@@ -410,7 +434,10 @@ interface AssistantState {
   /** Enters Brainstorm for a book; `open: false` (the shell following the route) leaves the panel as it is, the default opens it. */
   startBrainstorming: (target: BrainstormingTarget, options?: { open?: boolean }) => void;
   stopBrainstorming: () => void;
-  setPlanningMode: (mode: "brainstorm" | "copilot") => void;
+  /** Sets the mode of the page now open; with the book it is the author's choice for that book, and is remembered. */
+  setPlanningMode: (mode: PlanningMode, bookId?: string) => void;
+  /** What the author chose for a book (Brainstorm until they choose the Copilot). */
+  planningModeOf: (bookId: string) => PlanningMode;
   setPageLauncher: (launcher: (() => ReactNode) | null) => void;
   consumeLaunchMode: () => void;
   setBusy: (busy: boolean) => void;
@@ -425,7 +452,7 @@ interface AssistantState {
   clearMessages: () => void;
 }
 
-export const useAssistantStore = create<AssistantState>((set) => ({
+export const useAssistantStore = create<AssistantState>((set, get) => ({
   open: false,
   launchMode: null,
   busy: false,
@@ -436,6 +463,7 @@ export const useAssistantStore = create<AssistantState>((set) => ({
   brainstorming: null,
   copilotSession: null,
   planningMode: "brainstorm",
+  planningModes: {},
   pageLauncher: null,
   setOpen: (open) => set({ open }),
   // The mode follows the page, not the launcher: the pill of Planning opens Brainstorm, the pill elsewhere the Copilot.
@@ -452,7 +480,11 @@ export const useAssistantStore = create<AssistantState>((set) => ({
     };
   }),
   stopBrainstorming: () => set(withoutBrainstorming),
-  setPlanningMode: (planningMode) => set({ planningMode }),
+  setPlanningMode: (planningMode, bookId) => {
+    if (bookId) writeStoredPlanningMode(bookId, planningMode);
+    set((state) => ({ planningMode, ...(bookId ? { planningModes: { ...state.planningModes, [bookId]: planningMode } } : {}) }));
+  },
+  planningModeOf: (bookId) => get().planningModes[bookId] ?? readStoredPlanningMode(bookId),
   setPageLauncher: (pageLauncher) => set({ pageLauncher }),
   consumeLaunchMode: () => set({ launchMode: null }),
   setBusy: (busy) => set({ busy }),

@@ -1,0 +1,362 @@
+[
+ {
+  "prompt": "Change the director's profile so he is stricter about pacing",
+  "scope": "chapter",
+  "expect": "propose_director_profile",
+  "via": "named"
+ },
+ {
+  "prompt": "Cambia il profilo del direttore: più severo sul ritmo",
+  "scope": "chapter",
+  "expect": "propose_director_profile",
+  "via": "named"
+ },
+ {
+  "prompt": "Turn off the fantasy readers",
+  "scope": "chapter",
+  "expect": "propose_reader_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Spegni i lettori romance",
+  "scope": "paragraph",
+  "expect": "propose_reader_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Add a new ghostwriter with a noir voice",
+  "scope": "chapter",
+  "expect": "propose_ghostwriter_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Crea una nuova voce narrante più ironica",
+  "scope": "canon-entity",
+  "expect": "propose_ghostwriter_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Change the evaluation style: add a criterion for dialogue",
+  "scope": "chapter",
+  "expect": "propose_evaluation_style_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Aggiungi un criterio di valutazione sul ritmo",
+  "scope": "chapter",
+  "expect": "propose_evaluation_style_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Create a squad of two readers and a researcher",
+  "scope": "chapter",
+  "expect": "propose_squad_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Crea una squadra editoriale per la revisione",
+  "scope": "planning-synopsis",
+  "expect": "propose_squad_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Make the Brainstormer bolder",
+  "scope": "chapter",
+  "expect": "propose_brainstormer_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Rewrite the Brainstormer profile to avoid coincidences",
+  "scope": "director",
+  "expect": "propose_brainstormer_profile",
+  "via": "named"
+ },
+ {
+  "prompt": "Add a researcher who checks historical details",
+  "scope": "chapter",
+  "expect": "propose_researcher_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Add an auditor for continuity",
+  "scope": "chapter",
+  "expect": "propose_auditor_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Add a Provocateur who plays the devil's advocate",
+  "scope": "chapter",
+  "expect": "propose_team_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Aggiungi un guardiano che difenda lo stile",
+  "scope": "paragraph",
+  "expect": "propose_team_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Mark all the open annotations of chapter 3 as resolved",
+  "scope": "chapter",
+  "expect": "propose_annotation_status",
+  "via": "named"
+ },
+ {
+  "prompt": "Mostrami le annotazioni ancora aperte",
+  "scope": "paragraph",
+  "expect": "read_annotations",
+  "via": "named"
+ },
+ {
+  "prompt": "Change the book title to The Glass Harbor",
+  "scope": "chapter",
+  "expect": "propose_book_settings",
+  "via": "named"
+ },
+ {
+  "prompt": "Cambia la lingua del libro in inglese",
+  "scope": "chapter",
+  "expect": "propose_book_settings",
+  "via": "named"
+ },
+ {
+  "prompt": "Mark the audit findings about secrets as ignored",
+  "scope": "chapter",
+  "expect": "propose_audit_finding_status",
+  "via": "named"
+ },
+ {
+  "prompt": "Which audit findings are still open?",
+  "scope": "paragraph",
+  "expect": "read_audit_findings",
+  "via": "named"
+ },
+ {
+  "prompt": "Delete the research file about tides",
+  "scope": "canon-entity",
+  "expect": "propose_research_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Aggiorna il file di ricerca sulle maree",
+  "scope": "chapter",
+  "expect": "propose_research_changes",
+  "via": "named"
+ },
+ {
+  "prompt": "Change the description of the character Mira so she is left-handed",
+  "scope": "canon-entity",
+  "expect": "propose_canon_entry_changes",
+  "via": "listed"
+ },
+ {
+  "prompt": "Add a new location to the canon: the lighthouse",
+  "scope": "chapter",
+  "expect": "propose_canon_entries",
+  "via": "named"
+ },
+ {
+  "prompt": "How much have I spent on the Copilot this month?",
+  "scope": "planning-synopsis",
+  "expect": "read_costs",
+  "via": "named"
+ },
+ {
+  "prompt": "Quanto ho speso questo mese?",
+  "scope": "chapter",
+  "expect": "read_costs",
+  "via": "named"
+ },
+ {
+  "prompt": "Which model does the router use for the Copilot?",
+  "scope": "chapter",
+  "expect": "read_app_settings",
+  "via": "named"
+ },
+ {
+  "prompt": "What will the autopilot do next?",
+  "scope": "director",
+  "expect": "read_pilot_next",
+  "via": "named"
+ },
+ {
+  "prompt": "Cosa fa adesso l'autopilot?",
+  "scope": "chapter",
+  "expect": "read_pilot",
+  "via": "named"
+ },
+ {
+  "prompt": "Show me the autopilot settings and its budget",
+  "scope": "chapter",
+  "expect": "read_autopilot_settings",
+  "via": "named"
+ },
+ {
+  "prompt": "Show the cover and the portraits in the assets",
+  "scope": "director",
+  "expect": "read_assets",
+  "via": "named"
+ },
+ {
+  "prompt": "Give me an overview of the editorial team",
+  "scope": "chapter",
+  "expect": "read_team_overview",
+  "via": "named"
+ },
+ {
+  "prompt": "Start a design run for chapters 3 to 5",
+  "scope": "chapter",
+  "expect": "start-editorial-run",
+  "via": "named"
+ },
+ {
+  "prompt": "Consolidate the design of chapter 2",
+  "scope": "director",
+  "expect": "consolidate-units",
+  "via": "named"
+ },
+ {
+  "prompt": "Ask the readers what they think of the Studio proposals",
+  "scope": "annotations",
+  "expect": "ask-readers",
+  "via": "named"
+ },
+ {
+  "prompt": "Compare the two versions of the chapter in the Studio",
+  "scope": "chapter",
+  "expect": "compare-versions",
+  "via": "named"
+ },
+ {
+  "prompt": "Set an instruction for the scripting: shorter scenes",
+  "scope": "chapter",
+  "expect": "set-instruction",
+  "via": "named"
+ },
+ {
+  "prompt": "Show the network of threads in the book",
+  "scope": "chapter",
+  "expect": "query-network",
+  "via": "about"
+ },
+ {
+  "prompt": "What does the book memory know about Mira?",
+  "scope": "director",
+  "expect": "query-memory",
+  "via": "about"
+ },
+ {
+  "prompt": "Rewrite this paragraph so it is tighter",
+  "scope": "paragraph",
+  "expect": "rewrite-current-paragraph",
+  "via": "listed"
+ },
+ {
+  "prompt": "Create chapter 5 about the flood",
+  "scope": "chapter",
+  "expect": "create-chapter",
+  "via": "listed"
+ },
+ {
+  "prompt": "Aggiungi un paragrafo con l'arrivo di Mira",
+  "scope": "chapter",
+  "expect": "create-paragraph",
+  "via": "listed"
+ },
+ {
+  "prompt": "Write the resume of this chapter",
+  "scope": "chapter",
+  "expect": "write-resume",
+  "via": "listed"
+ },
+ {
+  "prompt": "Update the plot",
+  "scope": "chapter",
+  "expect": "update-plot",
+  "via": "about"
+ },
+ {
+  "prompt": "Open the reader",
+  "scope": "director",
+  "expect": "open-reader",
+  "via": "about"
+ },
+ {
+  "prompt": "Search the book for the word lighthouse",
+  "scope": "director",
+  "expect": "search-book",
+  "via": "listed"
+ },
+ {
+  "prompt": "Cerca nel libro dove compare il faro",
+  "scope": "chapter",
+  "expect": "search-book",
+  "via": "listed"
+ },
+ {
+  "prompt": "Go to chapter 3",
+  "scope": "director",
+  "expect": "navigate-app",
+  "via": "listed"
+ },
+ {
+  "prompt": "Run an audit on the whole book",
+  "scope": "director",
+  "expect": "run-audit",
+  "via": "about"
+ },
+ {
+  "prompt": "Do a deep research on medieval harbors",
+  "scope": "canon-entity",
+  "expect": "deep-research",
+  "via": "about"
+ },
+ {
+  "prompt": "Chiedi ai provocatori cosa ne pensano di questa scena",
+  "scope": "chapter",
+  "expect": "ask-provocateurs",
+  "via": "about"
+ },
+ {
+  "prompt": "What do the guardians think of this chapter?",
+  "scope": "chapter",
+  "expect": "ask-guardians",
+  "via": "about"
+ },
+ {
+  "prompt": "Evaluate this chapter with the simulated readers",
+  "scope": "chapter",
+  "expect": "evaluate-with-readers",
+  "via": "about"
+ },
+ {
+  "prompt": "Which branches does the book have?",
+  "scope": "director",
+  "expect": "list-branches",
+  "via": "about"
+ },
+ {
+  "prompt": "Show the recent commits",
+  "scope": "director",
+  "expect": "list-commits",
+  "via": "about"
+ },
+ {
+  "prompt": "Write an evaluation of chapter 2",
+  "scope": "chapter",
+  "expect": "write-evaluation",
+  "via": "about"
+ },
+ {
+  "prompt": "Create a note about the ending",
+  "scope": "director",
+  "expect": "create-note",
+  "via": "about"
+ },
+ {
+  "prompt": "Change the synopsis: chapter 4 becomes the finale",
+  "scope": "director",
+  "expect": "edit-outline",
+  "via": "about"
+ }
+]

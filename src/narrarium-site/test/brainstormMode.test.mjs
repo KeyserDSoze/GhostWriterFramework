@@ -10,7 +10,7 @@ import { upsertAssistantSessionMeta } from "../src/assistant/sessionAutosave.ts"
 const target = (bookId = "book-1") => ({ bookId, title: `Brainstorming · ${bookId}` });
 
 function reset() {
-  useAssistantStore.setState({ open: false, launchMode: null, busy: false, currentSession: null, brainstorming: null, copilotSession: null, planningMode: "brainstorm", pageLauncher: null });
+  useAssistantStore.setState({ open: false, launchMode: null, busy: false, currentSession: null, brainstorming: null, copilotSession: null, planningMode: "brainstorm", planningModes: {}, pageLauncher: null });
 }
 
 test("a chat of Brainstorming keeps its mode and its book through a save and a load", () => {
@@ -93,4 +93,28 @@ test("ending Brainstorming when it is not on changes nothing", () => {
   assert.equal(useAssistantStore.getState().currentSession, copilot);
   useAssistantStore.getState().launch("voice");
   assert.equal(useAssistantStore.getState().currentSession, copilot);
+});
+
+test("the choice of the toggle is remembered for each book, and a book without a choice is in Brainstorm", () => {
+  const kept = new Map();
+  globalThis.localStorage = /** @type {any} */ ({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)), removeItem: (key) => kept.delete(key) });
+  try {
+    reset();
+    useAssistantStore.setState({ planningModes: {} });
+    const store = useAssistantStore.getState();
+    assert.equal(store.planningModeOf("book-1"), "brainstorm");
+    store.setPlanningMode("copilot", "book-1");
+    assert.equal(useAssistantStore.getState().planningMode, "copilot");
+    assert.equal(useAssistantStore.getState().planningModeOf("book-1"), "copilot");
+    assert.equal(useAssistantStore.getState().planningModeOf("book-2"), "brainstorm", "another book is not touched");
+    useAssistantStore.setState({ planningModes: {}, planningMode: "brainstorm" });
+    assert.equal(useAssistantStore.getState().planningModeOf("book-1"), "copilot", "after a reload the device still has it");
+    useAssistantStore.getState().setPlanningMode("brainstorm", "book-1");
+    assert.equal(kept.size, 0, "Brainstorm is the default, nothing is kept for it");
+    useAssistantStore.getState().setPlanningMode("copilot");
+    assert.equal(useAssistantStore.getState().planningModeOf("book-1"), "brainstorm", "a mode set without a book is not a choice for any");
+  } finally {
+    delete globalThis.localStorage;
+    useAssistantStore.setState({ planningModes: {} });
+  }
 });

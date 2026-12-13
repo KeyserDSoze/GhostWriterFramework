@@ -222,7 +222,7 @@ const it = {
     capability: {
       default: "Predefinito",
       copilot: "Copilot",
-      brainstorming: "Brainstorming",
+      brainstorming: "Brainstorm",
       "simple-tasks": "Task semplici",
       review: "Revisione",
       wildcards: "Squadra (vecchia)",
@@ -313,7 +313,7 @@ const it = {
       default: "Chat (predefinito)",
       "editor-actions": "Azioni editor",
       copilot: "Copilot",
-      brainstorming: "Brainstorming",
+      brainstorming: "Brainstorm",
       "simple-tasks": "Task semplici",
       review: "Revisione",
       wildcards: "Squadra (vecchia)",

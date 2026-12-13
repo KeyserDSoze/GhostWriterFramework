@@ -9,6 +9,7 @@ import { useBooksStore } from "@/store/booksStore";
 import { parseAppRoute } from "@/assistant/context";
 import { resolveContextualNavigation } from "@/lib/contextualNavigation";
 import { useNavigationHistoryStore } from "@/store/navigationHistoryStore";
+import { useAssistantStore } from "@/assistant/store";
 
 function selectionFromElement(el: Element | null): string {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
@@ -33,6 +34,24 @@ export function contextualNavigationDirection(event: Pick<KeyboardEvent, "key" |
   return event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
 }
 
+/**
+ * Ctrl/Cmd+/ opens the Copilot, or puts the focus in its composer when it is open. Shift is allowed (the Italian layout types the slash with Shift+7), Alt is
+ * not (Ctrl+Alt+M annotates), it works inside the fields (it edits nothing) and it is left alone while an input method is composing.
+ */
+export function isCopilotShortcut(event: Pick<KeyboardEvent, "key" | "code" | "altKey" | "ctrlKey" | "metaKey" | "isComposing">): boolean {
+  if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return false;
+  return event.key === "/" || event.code === "Slash";
+}
+
+function focusCopilotComposer(attempts = 30): void {
+  const field = document.querySelector<HTMLTextAreaElement>("[data-assistant-mode] textarea");
+  if (field) {
+    field.focus();
+    return;
+  }
+  if (attempts > 0) window.requestAnimationFrame(() => focusCopilotComposer(attempts - 1));
+}
+
 /** Global keyboard shortcuts mounted once in the Shell. */
 export function useGlobalShortcuts() {
   const navigate = useNavigate();
@@ -51,6 +70,14 @@ export function useGlobalShortcuts() {
         if (!href) return;
         event.preventDefault();
         navigate(href);
+        return;
+      }
+
+      if (isCopilotShortcut(event)) {
+        event.preventDefault();
+        const assistant = useAssistantStore.getState();
+        if (!assistant.open) assistant.launch("chat");
+        focusCopilotComposer();
         return;
       }
 

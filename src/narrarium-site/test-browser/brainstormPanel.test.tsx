@@ -70,6 +70,7 @@ function chat(title: string, text: string, brainstorm?: { bookId: string }) {
 }
 
 beforeEach(() => {
+  localStorage.removeItem("narrarium:copilot-planning-mode:book");
   resetAssistantSessionIndex(null);
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView = vi.fn();
@@ -95,7 +96,7 @@ beforeEach(() => {
   useAuthStore.setState({ user: { provider: "google", providerAccountId: "writer-id", email: "writer@example.com", name: "Writer", picture: "" }, accessToken: "token", accessTokenExpiry: Date.now() + 60_000 });
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [{ id: "book", owner: "", repo: "", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", localRepositoryId: "repo", activeBranch: "local:repo", addedAt: "2026-11-21T00:00:00.000Z" }] } });
   useUiStore.setState({ floatingHidden: false });
-  useAssistantStore.setState({ open: true, busy: false, sessions: [], sessionAccountIdentity: null, sessionsLoading: false, currentSession: chat("Book", "What does chapter 2 say?"), brainstorming: null, copilotSession: null, planningMode: "brainstorm", pageLauncher: null });
+  useAssistantStore.setState({ open: true, busy: false, sessions: [], sessionAccountIdentity: null, sessionsLoading: false, currentSession: chat("Book", "What does chapter 2 say?"), brainstorming: null, copilotSession: null, planningMode: "brainstorm", planningModes: {}, pageLauncher: null });
 });
 
 afterEach(() => cleanup());
@@ -204,19 +205,23 @@ describe("the launcher of the Copilot on the Planning pages", () => {
     await waitFor(() => expect(useAssistantStore.getState().brainstorming).toBeNull());
   });
 
-  it("leaving Planning ends the mode and the next visit starts in Brainstorm again, even after the author chose the Copilot", async () => {
+  it("leaving Planning ends the mode and the next visit finds the choice the author made for that book, the Copilot here, Brainstorm in another", async () => {
     useAssistantStore.setState({ open: false, brainstorming: null, copilotSession: null, planningMode: "brainstorm" });
     function Pages({ path }: { path: string }) {
       return <MemoryRouter key={path} initialEntries={[path]}><AssistantLauncher /></MemoryRouter>;
     }
     const page = render(<Pages path="/app/books/book/planning" />);
     await waitFor(() => expect(useAssistantStore.getState().brainstorming?.bookId).toBe("book"));
-    useAssistantStore.getState().setPlanningMode("copilot");
+    useAssistantStore.getState().setPlanningMode("copilot", "book");
     await waitFor(() => expect(useAssistantStore.getState().brainstorming).toBeNull());
     expect(await screen.findByRole("button", { name: "assistant.floatingButton" }), "the pill says what the panel is").toBeInTheDocument();
     page.rerender(<Pages path="/app/books/book/chapters/c1" />);
     await waitFor(() => expect(useAssistantStore.getState().planningMode).toBe("brainstorm"));
     page.rerender(<Pages path="/app/books/book/planning/studio" />);
+    await waitFor(() => expect(useAssistantStore.getState().planningMode).toBe("copilot"));
+    expect(useAssistantStore.getState().brainstorming, "the choice for this book is kept").toBeNull();
+    expect(await screen.findByRole("button", { name: "assistant.floatingButton" })).toBeInTheDocument();
+    useAssistantStore.getState().setPlanningMode("brainstorm", "book");
     await waitFor(() => expect(useAssistantStore.getState().brainstorming?.bookId).toBe("book"));
   });
 });

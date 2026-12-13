@@ -320,9 +320,9 @@ describe("the panel", () => {
   });
 
   it.each([
-    ["en", "Task", { brainstorming: "Brainstorming", copilot: "Copilot", autopilot: "Autopilot" }],
-    ["it", "Attività", { brainstorming: "Brainstorming", copilot: "Copilot", autopilot: "Autopilot" }],
-  ] as const)("says in words which task of the router the request was for, Brainstorming's included (%s)", async (language, title, names) => {
+    ["en", "Task", { brainstorming: "Brainstorm", copilot: "Copilot", autopilot: "Autopilot" }],
+    ["it", "Attività", { brainstorming: "Brainstorm", copilot: "Copilot", autopilot: "Autopilot" }],
+  ] as const)("says in words which task of the router the request was for, Brainstorm included (%s)", async (language, title, names) => {
     await i18n.changeLanguage(language);
     expect(t("debug.task")).toBe(title);
     for (const [task, name] of Object.entries(names)) {

@@ -40,9 +40,9 @@ The answers arrive in **Ideas of the Provocateurs and the Guardians**: who gave 
 
 Nothing is applied before you press the button, and nothing at all if you keep neither the rewrite nor the entry.
 
-## In Brainstorming and with the Copilot
+## In Brainstorm and with the Copilot
 
-In Brainstorming (the Synopsis page) choose **Ask the room** among the ideas to begin with, or ask in your words («what would the Provocateurs change?», «run a pre-mortem», «what do the Guardians say of chapter 4?»). Two to four voices answer in the chat, each as its own character, and Brainstorming weighs them; it may also ask the room on its own, at most once in an answer, when a second opinion really helps. Brainstorming never sees the secrets, so the voices that know them do not sit in its room.
+In Brainstorm (the Synopsis page) choose **Ask the room** among the ideas to begin with, or ask in your words («what would the Provocateurs change?», «run a pre-mortem», «what do the Guardians say of chapter 4?»). Two to four voices answer in the chat, each as its own character, and Brainstorm weighs them; it may also ask the room on its own, at most once in an answer, when a second opinion really helps. Brainstorm never sees the secrets, so the voices that know them do not sit in its room.
 
 Anywhere in a chapter or a scene, ask the Copilot «what do the Provocateurs think of this chapter?» or «what must stay of this scene?»: its tools **Ask the Provocateurs** and **Ask the Guardians** ask the voices you name, or a room, and the table of their ideas opens as from a right click.
 

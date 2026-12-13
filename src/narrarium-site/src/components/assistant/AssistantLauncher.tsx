@@ -2,10 +2,9 @@ import { useEffect, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { Bot, Ghost } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import "@/i18n/copilotScopes";
+import "@/i18n/copilotScopesLight";
 import { parseAppRoute } from "@/assistant/context";
-import { scopeForRoute } from "@/assistant/scopes";
-import { useBrainstormModeSync } from "@/assistant/brainstormMode";
+import { brainstormBookOf, useBrainstormModeSync } from "@/assistant/brainstormMode";
 import { useAssistantStore } from "@/assistant/store";
 import { BrainstormMark } from "@/components/assistant/brainstorm/BrainstormMark";
 import { useUiStore } from "@/store/uiStore";
@@ -18,7 +17,7 @@ export function AssistantLauncher() {
   const launch = useAssistantStore((state) => state.launch);
   // The pill is named by the scope of the page: «Copilot», or «Copilot · Brainstorm» where the scope is Brainstorm's.
   const { pathname } = useLocation();
-  const brainstormPage = useMemo(() => scopeForRoute(parseAppRoute(pathname))?.mode === "brainstorm", [pathname]);
+  const brainstormPage = useMemo(() => brainstormBookOf(parseAppRoute(pathname)) !== null, [pathname]);
   // The author may have chosen the plain Copilot with the toggle of the panel: then the pill says so.
   const brainstorm = useAssistantStore((state) => brainstormPage && state.planningMode === "brainstorm");
   // The mode of the Copilot follows the page (Planning is Brainstorm's), whether the panel is open or not.
@@ -47,7 +46,7 @@ export function AssistantLauncher() {
       {pageLauncher?.()}
       <StudioChapterNavigator />
       <div className={brainstorm ? "brainstorm-accent flex shrink-0 overflow-hidden rounded-full shadow-lg" : "flex shrink-0 overflow-hidden rounded-full shadow-lg"}>
-        <button type="button" data-assistant-launch="" className="flex items-center gap-2 bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90" onClick={() => launch("chat")}>
+        <button type="button" data-assistant-launch="" aria-keyshortcuts="Control+/ Meta+/" title={t("copilotScopes.shortcut")} className="flex items-center gap-2 bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90" onClick={() => launch("chat")}>
           {brainstorm ? <BrainstormMark className="h-4 w-4" /> : <Bot className="h-4 w-4" aria-hidden="true" />}<span>{brainstorm ? t("copilotScopes.mode.brainstorm") : t("assistant.floatingButton")}</span>
         </button>
         <span className="w-px self-stretch bg-primary-foreground/20" />

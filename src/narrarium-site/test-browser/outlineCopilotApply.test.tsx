@@ -126,7 +126,7 @@ describe("a proposal of the Copilot for the outline", () => {
     expect(mocks.push, "the outline is published with the book, like the page's saves").not.toHaveBeenCalled();
     expect(await screen.findAllByText(/assistant\.appliedFileChanges/), "the panel says it is done, even though reloading the book changes its structure").not.toHaveLength(0);
 
-    fireEvent.click(await screen.findByRole("button", { name: "assistant.undoChanges" }));
+    fireEvent.click(await screen.findByRole("button", { name: "assistant.undoChangesFor" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
     expect(mocks.save.mock.calls[1][0].slice(0, 2)).toEqual([
       { path: "outline/chapters/004.md", content: FOUR, expectedHash: null },

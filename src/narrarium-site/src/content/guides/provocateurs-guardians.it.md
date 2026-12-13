@@ -40,9 +40,9 @@ Le risposte arrivano in **Idee dei Provocatori e dei Guardiani**: chi ha dato og
 
 Nulla viene applicato prima che tu prema il pulsante, e nulla del tutto se non tieni né la riscrittura né la voce.
 
-## In Brainstorming e con il Copilot
+## In Brainstorm e con il Copilot
 
-In Brainstorming (la pagina Sinossi) scegli **Chiedi alla stanza** tra le idee per cominciare, o chiedilo con parole tue («che cosa cambierebbero i Provocatori?», «fai un pre-mortem», «che cosa dicono i Guardiani del capitolo 4?»). Da due a quattro voci rispondono nella chat, ognuna come un personaggio a sé, e Brainstorming le soppesa; può anche chiedere alla stanza di sua iniziativa, al massimo una volta per risposta, quando un secondo parere aiuta davvero. Brainstorming non vede mai i segreti, quindi le voci che li conoscono non siedono nella sua stanza.
+In Brainstorm (la pagina Sinossi) scegli **Chiedi alla stanza** tra le idee per cominciare, o chiedilo con parole tue («che cosa cambierebbero i Provocatori?», «fai un pre-mortem», «che cosa dicono i Guardiani del capitolo 4?»). Da due a quattro voci rispondono nella chat, ognuna come un personaggio a sé, e Brainstorm le soppesa; può anche chiedere alla stanza di sua iniziativa, al massimo una volta per risposta, quando un secondo parere aiuta davvero. Brainstorm non vede mai i segreti, quindi le voci che li conoscono non siedono nella sua stanza.
 
 In un capitolo o in una scena, chiedi al Copilot «che cosa pensano i Provocatori di questo capitolo?» o «che cosa deve restare di questa scena?»: i suoi strumenti **Chiedi ai Provocatori** e **Chiedi ai Guardiani** interpellano le voci che nomini, o una stanza, e si apre la tabella delle loro idee come da un clic destro.
 

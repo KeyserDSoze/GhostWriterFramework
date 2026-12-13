@@ -85,7 +85,7 @@ const aiRouterIt = {
       default: "Per tutte le attività senza una rotta propria.",
       "editor-actions": "Azioni dell'editor: migliora, rigenera e riscrive il testo.",
       copilot: "La chat del Copilot e le sue risposte.",
-      brainstorming: "Brainstorming della Sinossi: ragiona sul grande disegno del libro; senza una rotta propria segue il Copilot, poi Predefinito.",
+      brainstorming: "Brainstorm, la modalità del Copilot nelle pagine di Pianificazione (Sinossi, Bibbia, Studio, Rete, Memoria): ragiona sul grande disegno del libro; senza una rotta propria segue il Copilot, poi Predefinito.",
       "simple-tasks": "Riassunti e piccole decisioni, come le conferme.",
       review: "Specialisti e valutazioni di capitoli e paragrafi.",
       wildcards: "La rotta della squadra prima della divisione in Provocatori e Guardiani: la seguono finché non hanno una rotta propria; senza una rotta propria segue Revisione, poi Predefinito.",

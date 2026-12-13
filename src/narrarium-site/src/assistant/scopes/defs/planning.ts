@@ -2,14 +2,15 @@ import { GENERIC_STARTERS, defineScope } from "../define.ts";
 import type { ScopeDefinition, ScopeId } from "../types.ts";
 
 /**
- * What a Brainstorm scope offers besides its own tools: the Design tools of the Studio (each with its confirm card and cost) and the catalogue that only reads
- * and asks. Never a tool that writes prose, changes a chapter, touches git, exports or speaks (`test/copilotScopes.test.mjs`).
+ * What a Brainstorm scope offers besides its own tools: the Design tools of the Studio, each with its confirm card and cost (`designEnvironmentTools` runs exactly
+ * these). It lists only what Brainstorm can run: the catalogue tools that read the book or navigate (`search-book`, `get-*`, `navigate-app`) and those that answer
+ * or ask a room (`deep-research`, `ask-provocateurs`, `ask-guardians`) are not run by its runner, which has the Synopsis, the Bible and its own tools, so they are not
+ * promised. Never a tool that writes prose, changes a chapter, touches git, exports or speaks (`test/copilotScopes.test.mjs`); `test-browser/brainstormAllowlist.test.ts`
+ * checks that every id here is a tool the runner runs.
  */
 export const BRAINSTORM_CATALOGUE: readonly string[] = [
   "unit-status", "consolidate-units", "reopen-units", "set-instruction", "decide-proposal", "start-editorial-run", "compare-versions", "merge-versions", "regenerate-with-prompt",
   "ask-readers", "ask-director", "query-network", "query-memory",
-  "search-book", "get-book", "get-character", "get-location", "get-faction", "get-item", "summarize-context", "review-context", "answer-from-context",
-  "ask-provocateurs", "ask-guardians", "deep-research", "navigate-app",
 ];
 
 type View = "bible" | "studio" | "network" | "memory";

@@ -222,7 +222,7 @@ const en = {
     capability: {
       default: "Default",
       copilot: "Copilot",
-      brainstorming: "Brainstorming",
+      brainstorming: "Brainstorm",
       "simple-tasks": "Simple tasks",
       review: "Review",
       wildcards: "Team (old)",
@@ -313,7 +313,7 @@ const en = {
       default: "Chat (default)",
       "editor-actions": "Editor actions",
       copilot: "Copilot",
-      brainstorming: "Brainstorming",
+      brainstorming: "Brainstorm",
       "simple-tasks": "Simple tasks",
       review: "Review",
       wildcards: "Team (old)",

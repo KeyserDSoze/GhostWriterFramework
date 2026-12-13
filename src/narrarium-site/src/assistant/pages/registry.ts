@@ -60,6 +60,34 @@ const PAGE_SUBJECTS: Partial<Record<PageId, RegExp>> = {
   audit: /(?<![\p{L}])(?:audit findings?|findings? of the audit|problemi dell'audit|segnalazioni dell'audit)(?![\p{L}])/iu,
 };
 
+/**
+ * What a request names, for the packs it is about even when the author is elsewhere: `PAGE_SUBJECTS` and the pages those words leave out (the chapter, the autopilot,
+ * the Studio, the settings and costs, the team, the assets). Only the discovery of tools reads this (`packsNamedBy`: the prompt lists the tools of the packs a request
+ * names, so a request that crosses pages needs no `tools_of`); the keyword rules of a model without tool calls keep `PAGE_SUBJECTS` alone.
+ */
+const EXTRA_SUBJECTS: Partial<Record<PageId, RegExp>> = {
+  chapter: /(?<![\p{L}])(?:capitol[oi]|chapters?|scen[ae]|scenes?|paragraf[oi]|paragraphs?|congel\w+|freez\w+|frozen|chapter (?:title|summary|metadata|status)|stato del capitolo)(?![\p{L}])/iu,
+  autopilot: /(?<![\p{L}])(?:autopilot|auto-?pilota|pilota automatic[oa]|autopilot plan|piano dell'autopilot|stop after|fermati dopo|skip the (?:quality )?review|salta la revisione)(?![\p{L}])/iu,
+  "autopilot-settings": /(?<![\p{L}])(?:autopilot settings|impostazioni dell'autopilot|autopilot budget|budget dell'autopilot)(?![\p{L}])/iu,
+  research: /(?<![\p{L}])(?:research|ricerca|ricerche|wikipedia|fonti|sources)(?![\p{L}])/iu,
+  "book-settings": /(?<![\p{L}])(?:book settings|impostazioni del libro|book title|book language|export draft)(?![\p{L}])/iu,
+  audit: /(?<![\p{L}])(?:audits?|audit report|rapporto di audit|findings?|segnalazion[ei])(?![\p{L}])/iu,
+  environments: /(?<![\p{L}])(?:studio|editorial runs?|design runs?|writing runs?|scripting|script(?:s| runs?)?|run editorial[ei]|consolidat\w+|consolida\w*|reopen|riapri|merge versions|unisci le versioni|compare versions|confronta le versioni)(?![\p{L}])/iu,
+  "app-state": /(?<![\p{L}])(?:costs?|costi|spen[dt]\w*|spes[aeo]|budget|settings|impostazioni|router|sync|sincronizza\w*|integrations?|integrazioni|model(?:s|lo|li)?)(?![\p{L}])/iu,
+  "team-hub": /(?<![\p{L}])(?:editorial team|team editoriale|squadra editoriale|the team|il team)(?![\p{L}])/iu,
+  assets: /(?<![\p{L}])(?:assets?|images?|immagin[ei]|covers?|copertin[ae]|portraits?|ritratt[oi])(?![\p{L}])/iu,
+};
+
+/** The packs a request names, in the order of their first word in it (the page the author is on included: the caller leaves it out). */
+export function packsNamedBy(prompt: string): PageId[] {
+  const hits: Array<{ id: PageId; at: number }> = [];
+  for (const id of pageIds()) {
+    const at = [PAGE_SUBJECTS[id], EXTRA_SUBJECTS[id]].flatMap((subject) => (subject ? [prompt.search(subject)] : [])).filter((index) => index >= 0).sort((left, right) => left - right)[0];
+    if (at !== undefined) hits.push({ id, at });
+  }
+  return hits.sort((left, right) => left.at - right.at).map((hit) => hit.id);
+}
+
 /** The page a request names by its subject: the page the author is on when it does, else the first that it names; `null` when it names none. */
 export function pageIdForPrompt(prompt: string, current?: PageId | null): PageId | null {
   const names = (id: PageId) => Boolean(LOADERS[id] && PAGE_SUBJECTS[id]?.test(prompt));

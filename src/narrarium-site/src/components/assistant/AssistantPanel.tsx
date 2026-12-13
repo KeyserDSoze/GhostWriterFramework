@@ -904,7 +904,7 @@ export function AssistantPanel() {
   async function switchMode(next: "brainstorm" | "copilot") {
     cancelSessionOperations();
     if (!await flushCurrentSessionBeforeSwitch()) return;
-    useAssistantStore.getState().setPlanningMode(next);
+    useAssistantStore.getState().setPlanningMode(next, bookId);
     setActiveTab("chat");
   }
 
@@ -3292,7 +3292,7 @@ export function AssistantPanel() {
               </div>
             )}
             {message.role === "assistant" && message.text.trim() && (
-              <div className="mt-1 flex items-center gap-1 opacity-100 transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
+              <div className="mt-1 flex items-center gap-1 opacity-100 motion-safe:transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-muted-foreground">
@@ -3451,7 +3451,7 @@ export function AssistantPanel() {
               <p className="truncate text-xs text-muted-foreground">{session.contextTitle || t("assistant.title")}</p>
             </button>
             {session.fileId && (
-              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => void deleteSavedSession(session)} aria-label={t("assistant.deleteChat", { title: session.title || t("assistant.untitledChat") })} title={t("assistant.deleteChat", { title: session.title || t("assistant.untitledChat") })}>
+              <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" onClick={() => void deleteSavedSession(session)} aria-label={t("assistant.deleteChat", { title: session.title || t("assistant.untitledChat") })} title={t("assistant.deleteChat", { title: session.title || t("assistant.untitledChat") })}>
                 <Trash2 className="h-4 w-4" />
               </Button>
             )}

@@ -1,6 +1,7 @@
 /** Texts of the Copilot's scopes: the panel (info button, empty state, working-on line), bundled with the Copilot panel (see `@/i18n/copilotScopes`). */
 const copilotScopesUiEn = {
   copilotScopes: {
+    shortcut: "Open the Copilot (Ctrl+/ or ⌘/)",
     info: {
       label: "What the Copilot can do on {{page}}",
       capabilities: "What I can do here",

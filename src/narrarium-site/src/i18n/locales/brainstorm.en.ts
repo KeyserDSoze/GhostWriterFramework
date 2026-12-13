@@ -1,10 +1,10 @@
-/** Texts of Brainstorming, the Copilot's mode on the Synopsis page, bundled with that page and with Brainstorming's own parts (see `@/i18n/brainstorm`). */
+/** Texts of Brainstorm, the Copilot's mode on the Synopsis page, bundled with that page and with Brainstorm's own parts (see `@/i18n/brainstorm`). */
 const brainstormEn = {
   brainstorm: {
     context: "{{book}} · Planning",
     sessionTitle: "Copilot · Brainstorm · {{book}}",
     dialogDescription: "Copilot · Brainstorm works on the Synopsis and shared Story Bible of this book.",
-    empty: "Brainstorming works on the Synopsis and the shared Story Bible of this book: its idea, chapter entries and designs, the written chapters, canon names, and the agreed themes, audience, world rules, threads and guidelines. Ask a what-if, a new structure or a subplot: every change is a proposal you see before it is applied.",
+    empty: "Brainstorm works on the Synopsis and the shared Story Bible of this book: its idea, chapter entries and designs, the written chapters, canon names, and the agreed themes, audience, world rules, threads and guidelines. Ask a what-if, a new structure or a subplot: every change is a proposal you see before it is applied.",
     placeholder: "Ask about the big design of the book…",
     noBook: "Copilot · Brainstorm needs a book that this device has: open the Synopsis of a book again.",
     capture: {
@@ -36,7 +36,7 @@ const brainstormEn = {
     proposal: {
       title: "Proposed changes to the Synopsis",
       bibleTitle: "Proposed changes to the Story Bible",
-      notesTitle: "Brainstorming notes",
+      notesTitle: "Brainstorm notes",
       consequences: "What the autopilot will do",
       noneTouched: "No chapter that the autopilot planned or wrote is touched: it will follow the new entries.",
       reading: "Reading the Synopsis…",
@@ -55,7 +55,7 @@ const brainstormEn = {
       confirmTitle: "Apply these changes to the Synopsis?",
       confirmBody: "Every entry is written as yours, in one commit of the book that you can undo. Nothing else in the book changes now: the autopilot does what is said here when it runs next.",
       confirmBibleTitle: "Apply these changes to the Story Bible?",
-      confirmBibleBody: "These shared constraints are written together in one commit of the book that you can undo. They will guide Brainstorming, the design and the writing from then on.",
+      confirmBibleBody: "These shared constraints are written together in one commit of the book that you can undo. They will guide Brainstorm, the design and the writing from then on.",
       confirm: "Apply",
       cancel: "Cancel",
       outcome: {

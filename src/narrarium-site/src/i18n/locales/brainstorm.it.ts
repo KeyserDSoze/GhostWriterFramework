@@ -1,10 +1,10 @@
-/** Texts of Brainstorming, the Copilot's mode on the Synopsis page, bundled with that page and with Brainstorming's own parts (see `@/i18n/brainstorm`). */
+/** Texts of Brainstorm, the Copilot's mode on the Synopsis page, bundled with that page and with Brainstorm's own parts (see `@/i18n/brainstorm`). */
 const brainstormIt = {
   brainstorm: {
     context: "{{book}} · Pianificazione",
     sessionTitle: "Copilot · Brainstorm · {{book}}",
     dialogDescription: "Copilot · Brainstorm lavora sulla Sinossi e sulla Bibbia condivisa di questo libro.",
-    empty: "Brainstorming lavora sulla Sinossi e sulla Bibbia condivisa di questo libro: idea, voci e progetti dei capitoli, capitoli già scritti, nomi del canone, e temi, pubblico, regole del mondo, fili e linee guida già stabiliti. Chiedi un «e se…», una nuova struttura o una sottotrama: ogni modifica è una proposta che vedi prima che venga applicata.",
+    empty: "Brainstorm lavora sulla Sinossi e sulla Bibbia condivisa di questo libro: idea, voci e progetti dei capitoli, capitoli già scritti, nomi del canone, e temi, pubblico, regole del mondo, fili e linee guida già stabiliti. Chiedi un «e se…», una nuova struttura o una sottotrama: ogni modifica è una proposta che vedi prima che venga applicata.",
     placeholder: "Chiedi del grande disegno del libro…",
     noBook: "Copilot · Brainstorm ha bisogno di un libro presente su questo dispositivo: riapri la Sinossi di un libro.",
     capture: {
@@ -36,7 +36,7 @@ const brainstormIt = {
     proposal: {
       title: "Modifiche proposte alla Sinossi",
       bibleTitle: "Modifiche proposte alla Bibbia",
-      notesTitle: "Appunti di Brainstorming",
+      notesTitle: "Appunti di Brainstorm",
       consequences: "Cosa farà l'autopilot",
       noneTouched: "Nessun capitolo pianificato o scritto dall'autopilot viene toccato: seguirà le voci nuove.",
       reading: "Lettura della Sinossi…",
@@ -55,7 +55,7 @@ const brainstormIt = {
       confirmTitle: "Applicare queste modifiche alla Sinossi?",
       confirmBody: "Ogni voce viene scritta come tua, in un solo commit del libro che puoi annullare. Nient'altro del libro cambia adesso: l'autopilot fa ciò che è detto qui quando lavora di nuovo.",
       confirmBibleTitle: "Applicare queste modifiche alla Bibbia?",
-      confirmBibleBody: "Questi vincoli condivisi vengono scritti insieme in un solo commit del libro, che puoi annullare. Da quel momento guidano Brainstorming, il progetto e la scrittura.",
+      confirmBibleBody: "Questi vincoli condivisi vengono scritti insieme in un solo commit del libro, che puoi annullare. Da quel momento guidano Brainstorm, il progetto e la scrittura.",
       confirm: "Applica",
       cancel: "Annulla",
       outcome: {

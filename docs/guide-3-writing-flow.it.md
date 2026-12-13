@@ -37,6 +37,10 @@ Il menu è disponibile **ovunque nel sito**:
 
 **Incolla speciale**: tiene lo storico delle ultime 20 copie/tagli fatti nel sito (salvato anche su Drive), così puoi reincollare qualcosa copiato in precedenza.
 
+## Il Copilot in ogni pagina
+
+Ogni pagina ha il proprio ambito: la riga sopra il campo dice su cosa lavora il Copilot, il pulsante **ⓘ** elenca cosa può fare nella pagina (e **Cosa posso fare qui?** risponde subito, senza modello e senza costo), e **Ctrl+/** (o **⌘/**) apre il Copilot o porta il focus nel suo campo. Dove una pagina ha strumenti propri (il team e le sue **squadre**, le voci del canone, il capitolo, la Sinossi e la Bibbia, le annotazioni, i file di ricerca, le impostazioni del libro), ogni modifica è una proposta che rivedi, applichi e puoi annullare; le altre pagine si leggono o si spiegano, o si eseguono con una scheda che chiede prima. Nelle pagine di Pianificazione il Copilot è **Copilot · Brainstorm**, con un interruttore **Brainstorm | Copilot** ricordato per ogni libro. Brainstormer è il membro del team; Brainstorm è la modalità. Le guide dell'app *Copilot, Fantasmino e tool* e *La Sinossi* la descrivono per intero.
+
 ## Copilot e voce
 
 - Il **Copilot** è l'assistente: conosce il contesto della pagina (libro/capitolo/paragrafo) e può creare, modificare, riassumere, cercare, gestire branch, ecc. Risponde nella lingua dell'app.

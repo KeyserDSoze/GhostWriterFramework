@@ -147,6 +147,8 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
   const { answer, proposal, final, notes, refused: refusedTools } = await runToolLoop({
     ask: async (results, last) => parseToolTurn(await completeTextRouted(input.settings, messages(results, last), BRAINSTORMING_CAPABILITY, { accountScope: input.accountScope, signal: input.signal, label: BRAINSTORMING_CAPABILITY })),
     run: (call) => designRegistry.has(call.tool) && pageEnv ? runScopedTool(designRegistry, call, pageEnv, (name) => `There is no tool «${name}».`) : runBrainstormTool(call, env),
+    // One line per tool while it runs, as the Copilot's progress text has it.
+    ...(onText ? { onCall: (call: { tool: string }, said: string) => onText([said, italian ? `_Eseguo ${call.tool}…_` : `_Running ${call.tool}…_`].filter(Boolean).join("\n\n")) } : {}),
     unescape: unescapePromptData,
   });
 

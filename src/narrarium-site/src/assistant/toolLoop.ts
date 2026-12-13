@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import type { ScopedToolOutcome } from "@/assistant/scopedTools";
-import type { AssistantMessage } from "@/assistant/store";
+import type { AssistantAction, AssistantFileUpdate, AssistantMessage } from "@/assistant/store";
 
 /**
  * The assistant's tool loop, as Brainstorming and the page-aware Copilot run it: the model answers with a turn (its reply and the tools it calls), the results of
@@ -70,8 +71,14 @@ export interface ToolLoopResult {
   answer: string;
   /** The proposal of the turn, which waits for the author. */
   proposal: AssistantMessage | null;
-  /** The message of a tool that answered the author itself. */
+  /** The message of the tools that answered the author themselves (those of one round, joined into one message), or `null`. */
   final: AssistantMessage | null;
+  /** How many tools of the catalogue answered. */
+  answered: number;
+  /** How many calls were run in all (the tools of the scope, a proposal, a refusal, an answer). */
+  ran: number;
+  /** The calls of a round beyond the limit: not run. */
+  dropped: string[];
   /** The lines the tools wrote for the author, once each. */
   notes: string[];
   /** The tools the model called that the scope does not have. */
@@ -83,6 +90,8 @@ export async function runToolLoop(input: {
   run(call: { tool: string; args: unknown }): Promise<ToolLoopOutcome>;
   /** How a reply is read back (the prompt's escaping undone). */
   unescape?: (text: string) => string;
+  /** Called just before each call runs: what the progress text of the turn says (the model's reply of the round and the call). */
+  onCall?: (call: { tool: string; args: unknown }, reply: string) => void;
   maxRounds?: number;
   maxCalls?: number;
 }): Promise<ToolLoopResult> {
@@ -91,7 +100,9 @@ export async function runToolLoop(input: {
   const notes: string[] = [];
   const refused = new Set<string>();
   let proposal: AssistantMessage | null = null;
-  let final: AssistantMessage | null = null;
+  const finals: AssistantMessage[] = [];
+  const dropped: string[] = [];
+  let ran = 0;
   let answer = "";
   for (let round = 0; round < maxRounds; round += 1) {
     const last = round === maxRounds - 1;
@@ -99,11 +110,17 @@ export async function runToolLoop(input: {
     answer = (input.unescape ? input.unescape(turn.reply) : turn.reply) || answer;
     if (!turn.calls.length || last) break;
     let read = false;
-    for (const call of turn.calls.slice(0, input.maxCalls ?? MAX_TOOL_CALLS)) {
+    const limit = input.maxCalls ?? MAX_TOOL_CALLS;
+    for (const call of turn.calls.slice(limit)) dropped.push(call.tool);
+    for (const call of turn.calls.slice(0, limit)) {
+      input.onCall?.(call, answer);
       const outcome = await input.run(call);
+      ran += 1;
+      // A tool that answers the author itself ends the turn, but not the round: the other calls of the round are run too, and what each answered is said.
       if (outcome.kind === "answer") {
-        final = outcome.message;
-        break;
+        finals.push(outcome.message);
+        results.push(`${outcome.tool}: ${outcome.message.text}`);
+        continue;
       }
       if (outcome.kind === "proposal") {
         if (proposal) {
@@ -120,11 +137,41 @@ export async function runToolLoop(input: {
       if (outcome.kind === "data" && outcome.note) notes.push(outcome.note);
     }
     // A proposal waits for the author, a tool that answered has answered, and a round that only refused what it asked has nothing new to read.
-    if (final || proposal || !read) break;
+    if (finals.length || proposal || !read) break;
   }
-  return { answer, proposal, final, notes: [...new Set(notes)], refused: [...refused] };
+  return { answer, proposal, final: finals.length ? joinAnswers(finals) : null, answered: finals.length, ran, dropped, notes: [...new Set(notes)], refused: [...refused] };
 }
 
 export function clipToolResults(text: string, max = TOOL_RESULTS_CHARS): string {
   return text.length > max ? `${text.slice(0, max)}\n… (cut)` : text;
+}
+
+/**
+ * The messages of the tools that answered in one turn, as one: their texts in order, the paths they changed together, and one action: the Undo of every write
+ * of the turn in one (what each took back, once), else the first action that is not a plain navigation, else the first.
+ */
+export function joinAnswers(messages: readonly AssistantMessage[]): AssistantMessage {
+  if (messages.length === 1) return messages[0];
+  const text = messages.map((message) => message.text).filter(Boolean).join("\n\n");
+  const paths = [...new Set(messages.flatMap((message) => message.mutation?.changedPaths ?? []))];
+  const actions = messages.flatMap((message) => (message.action ? [message.action] : []));
+  const undos = actions.filter((action): action is Extract<AssistantAction, { kind: "undo-file-updates" }> => action.kind === "undo-file-updates");
+  let action: AssistantAction | undefined;
+  if (undos.length > 1 && undos.length === actions.length) {
+    const byPath = new Map<string, AssistantFileUpdate>();
+    // What a path was before the turn is what its first write found; where it ended is where its last one left it.
+    for (const update of undos.flatMap((entry) => entry.updates)) byPath.set(update.path, byPath.has(update.path) ? { ...byPath.get(update.path)!, appliedHash: update.appliedHash } : update);
+    const updates = [...byPath.values()];
+    const sourceRevisions = Object.fromEntries(updates.map((update) => [update.path, update.appliedHash ?? null]));
+    action = { ...undos[0], updates, sourceRevisions, sourceRevision: sourceRevisionFromFiles(sourceRevisions) };
+  } else {
+    action = actions.find((entry) => entry.kind !== "navigate") ?? actions[0];
+  }
+  return {
+    ...messages[0],
+    id: crypto.randomUUID(),
+    text,
+    ...(paths.length ? { mutation: { changedPaths: paths, refresh: "book-structure-and-context" as const } } : {}),
+    ...(action ? { action } : {}),
+  };
 }

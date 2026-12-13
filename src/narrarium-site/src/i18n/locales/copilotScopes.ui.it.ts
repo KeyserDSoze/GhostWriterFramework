@@ -1,6 +1,7 @@
 /** Testi degli ambiti del Copilot: il pannello (pulsante info, stato vuoto, riga «Sto lavorando su»), caricati con il pannello del Copilot (vedi `@/i18n/copilotScopes`). */
 const copilotScopesUiIt = {
   copilotScopes: {
+    shortcut: "Apri il Copilot (Ctrl+/ o ⌘/)",
     info: {
       label: "Cosa può fare il Copilot in {{page}}",
       capabilities: "Cosa posso fare qui",

@@ -37,6 +37,10 @@ The menu is available **everywhere on the site**:
 
 **Special paste**: keeps a history of the last 20 copies/cuts made in the site (also saved to Drive), so you can re-paste something you copied earlier.
 
+## The Copilot on each page
+
+Every page has its own scope: the line above the box says what the Copilot is working on, the **ⓘ** button lists what it can do on the page (and **What can I do here?** answers at once, with no model and no cost), and **Ctrl+/** (or **⌘/**) opens the Copilot or puts the focus in its box. Where a page has its own tools (the team and its **squads**, the canon entries, the chapter, the Synopsis and the Bible, annotations, research files, the book's settings), every change is a proposal you review, apply and can undo; the other pages are read or explained, or run through a card that asks first. On the Planning pages the Copilot is **Copilot · Brainstorm**, with a **Brainstorm | Copilot** switch remembered for each book. Brainstormer is the team member; Brainstorm is the mode. The in-app guides *Copilot, Fantasmino and tools* and *The Synopsis* describe it in full.
+
 ## Copilot and voice
 
 - The **Copilot** is the assistant: it knows the page context (book/chapter/paragraph) and can create, edit, summarize, search, handle branches, etc. It replies in the app's language.

@@ -146,7 +146,7 @@ describe("the filters and the totals of the dashboard", () => {
   it("filters by the task, Brainstorming among them, by the model, the integration, the currency and the period", () => {
     renderCosts();
     const task = screen.getByLabelText(t("costs.dashboard.filters.capability")) as HTMLSelectElement;
-    expect([...task.options].map((option) => option.textContent), "what the rows have, whatever the period").toEqual(["All", "Autopilot", "Brainstorming", "Deep Research", "Director"]);
+    expect([...task.options].map((option) => option.textContent), "what the rows have, whatever the period").toEqual(["All", "Autopilot", "Brainstorm", "Deep Research", "Director"]);
     choose(t("costs.dashboard.filters.capability"), "brainstorming");
     expect(words(totals())).toContain("Spend $0.16");
     choose(t("costs.dashboard.filters.capability"), "");

@@ -817,8 +817,8 @@ describe("R7 — accessibility and texts", () => {
 
 describe("R8 — Brainstorming: a row of its own, which follows the Copilot while it has no route", () => {
   const brainstormingHelp = {
-    en: "Brainstorming of the Synopsis: it reasons on the big design of the book; without a route of its own it follows the Copilot, then Default.",
-    it: "Brainstorming della Sinossi: ragiona sul grande disegno del libro; senza una rotta propria segue il Copilot, poi Predefinito.",
+    en: "Brainstorm, the Copilot's mode on the Planning pages (Synopsis, Bible, Studio, Network, Memory): it reasons on the big design of the book; without a route of its own it follows the Copilot, then Default.",
+    it: "Brainstorm, la modalità del Copilot nelle pagine di Pianificazione (Sinossi, Bibbia, Studio, Rete, Memoria): ragiona sul grande disegno del libro; senza una rotta propria segue il Copilot, poi Predefinito.",
   };
   const follows = (value: string) => t("routing.cell.follows", { task: t("routing.task.copilot"), value });
   const visibleTasks = () => within(section().getByRole("table")).queryAllByRole("checkbox").map((box) => box.getAttribute("aria-label"));
@@ -826,8 +826,8 @@ describe("R8 — Brainstorming: a row of its own, which follows the Copilot whil
   it.each(LANGUAGES)("has its row right after the Copilot, with its name and its description, under the chip of the Copilot and of no other group (%s)", async (language) => {
     await show(language);
     const header = within(rowOf("brainstorming")).getByRole("rowheader");
-    expect(t("routing.task.brainstorming")).toBe("Brainstorming");
-    expect(header).toHaveTextContent("Brainstorming");
+    expect(t("routing.task.brainstorming")).toBe("Brainstorm");
+    expect(header).toHaveTextContent("Brainstorm");
     expect(t("routing.taskHelp.brainstorming")).toBe(brainstormingHelp[language]);
     expect(header).toHaveTextContent(brainstormingHelp[language]);
     const order = TEXT_TASK_ORDER.indexOf("brainstorming");
