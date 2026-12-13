@@ -46,6 +46,9 @@ const cases = [
   ["merge-versions", "merge the proposal with the current version", "fondi la proposta con la versione attuale", "which versions were merged?", "do not merge the proposal with the current version"],
   ["ask-readers", "ask the readers about the proposal", "chiedi ai lettori della proposta", "what did the readers say about the proposal?", "non chiedere ai lettori della proposta"],
   ["ask-director", "let the director choose between the versions", "lascia scegliere al direttore tra le versioni", "what did the director choose?", "do not let the director choose between the versions"],
+  ["control-run", "cancel the run of chapter 3", "annulla il run del capitolo 3", "which run was cancelled?", "do not cancel the run of chapter 3"],
+  ["restore-design-version", "restore the synopsis version of yesterday", "ripristina la versione di ieri della sinossi", "which versions of the synopsis are saved?", "do not restore the synopsis version of yesterday"],
+  ["propose-memory-change", "forget the idea about the lighthouse", "dimentica l'idea sul faro", "which ideas were forgotten?", "do not forget the idea about the lighthouse"],
 ];
 
 test("the mutation policy covers every mutating built-in tool", () => {

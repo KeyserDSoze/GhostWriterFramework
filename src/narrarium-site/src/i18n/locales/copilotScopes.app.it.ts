@@ -24,16 +24,18 @@ const copilotScopesAppIt = {
       },
       settings: {
         title: "Impostazioni",
-        summary: "Impostazioni: leggo ciò che è impostato (mai chiavi, token o password) e spiego ogni scheda. Non cambio io le impostazioni.",
+        summary: "Impostazioni: leggo ciò che è impostato (mai chiavi, token o password) e spiego ogni scheda. Cambio solo la rotta di un task AI, verso un modello che hai configurato, se confermi.",
         cap: {
           "read-config": "Dirti cosa è configurato: integrazioni e modelli AI, quale task ha una rotta, i limiti, gli strumenti del Copilot spenti. Le chiavi solo come impostate o no.",
           "read-sync": "Dirti lo stato della sincronizzazione di questo libro con GitHub: cosa non è ancora pubblicato, quando è stato controllato GitHub l'ultima volta.",
-          "explain-settings": "Spiegare ogni scheda delle Impostazioni (integrazioni AI, router, strumenti, GitHub, voce…) e dove cambiare ciò che vuoi."
+          "explain-settings": "Spiegare ogni scheda delle Impostazioni (integrazioni AI, router, strumenti, GitHub, voce…) e dove cambiare ciò che vuoi.",
+          "change-route": "Cambiare il modello che usa un task AI, tra le integrazioni e i modelli che hai già configurato: ti mostro la differenza di prezzo, confermi tu e puoi rimettere com'era. Mai chiavi, nuove integrazioni, limiti o strumenti."
         },
         ex: {
           "read-config": "Quale modello serve il Copilot?",
           "read-sync": "Il mio libro è pubblicato su GitHub?",
-          "explain-settings": "Quale scheda imposta il modello del Copilot?"
+          "explain-settings": "Quale scheda imposta il modello del Copilot?",
+          "change-route": "Usa il modello più economico per i Provocatori."
         },
         starter: {
           config: {
@@ -55,14 +57,16 @@ const copilotScopesAppIt = {
       },
       costs: {
         title: "Costi",
-        summary: "Costi: leggo cosa ha speso l'AI e spiego perché, per task, modello, libro e giorno, rispetto ai tuoi budget. Spiego soltanto: budget e limiti li cambi tu.",
+        summary: "Costi: leggo cosa ha speso l'AI e spiego perché, per task, modello, libro e giorno, rispetto ai tuoi budget. Budget e limiti li cambi tu; posso proporre un modello più economico per un task, che confermi tu.",
         cap: {
           "read-costs": "Dirti cosa ha speso l'AI e perché: per origine, task, modello, libro e giorno, e a che punto sono i budget.",
-          "explain-budgets": "Spiegare come funzionano budget, avvisi e limiti, e cosa significa una riga di costo."
+          "explain-budgets": "Spiegare come funzionano budget, avvisi e limiti, e cosa significa una riga di costo.",
+          "change-route": "Cambiare il modello che usa un task AI, tra quelli che hai già configurato, mostrando la differenza di prezzo; confermi tu e puoi rimettere com'era."
         },
         ex: {
           "read-costs": "Perché ho speso così tanto con l'autopilota questo mese?",
-          "explain-budgets": "Cosa succede quando si raggiunge un budget?"
+          "explain-budgets": "Cosa succede quando si raggiunge un budget?",
+          "change-route": "Usa un modello più economico per gli audit."
         },
         starter: {
           month: {
@@ -218,14 +222,16 @@ const copilotScopesAppIt = {
       },
       autopilot: {
         title: "Autopilota",
-        summary: "Il pilota dell'autopilota di questo libro: ne leggo fasi, avanzamento, piano e cosa farà dopo, e li spiego. Non lo avvio, non lo fermo e non lo cambio mai, e non tocco le sue impostazioni di consenso.",
+        summary: "Il pilota dell'autopilota di questo libro: ne leggo fasi, avanzamento, piano e cosa farà dopo, e li spiego. Non lo avvio, non lo metto in pausa e non lo fermo mai, e non tocco le sue impostazioni di consenso; posso proporre una modifica del suo piano, che confermi tu e che l'autopilota può comunque rifiutare.",
         cap: {
           "read-pilot": "Dirti cosa sta facendo l'autopilota: le sei fasi, le loro squadre e l'avanzamento, i limiti del piano, cosa resta e quanto può costare.",
           "read-next": "Dirti cosa farà dopo: cosa fa il pulsante principale e se aspetta te.",
+          "change-plan": "Cambiare il piano: accendere o spegnere una fase, scegliere la squadra di una fase, dove si ferma, come valida, se chiede prima di ogni fase, o i capitoli. Confermi tu; il motore può rifiutare, con il suo motivo. Mai il consenso del Direttore né il budget.",
           "explain-where": "Dire quale pulsante o scheda avvia, mette in pausa o cambia il piano; lo premi tu, non io.",
           "open-pages": "Aprire la pagina di una fase (lo Studio, Scripting o Scrittura)."
         },
         ex: {
+          "change-plan": "Fermati dopo la fase di progetto.",
           "read-pilot": "Cosa sta facendo l'autopilota e cosa farà dopo?",
           "read-next": "Cosa fa il pulsante principale?"
         },

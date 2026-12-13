@@ -27,6 +27,9 @@ import { instructionSchema, proseSchema, runSchema, unitsSchema } from "@/assist
 import { runRequests } from "@/assistant/environment/tools";
 import { executeDecision, executeDirector, type VersionExecution, type VersionExecutionResult } from "@/assistant/environment/versions";
 import { executeMerge, executeReaders, executeRegeneration, executeScriptProposal } from "@/assistant/environment/versionOps";
+import { executeDesignRestore } from "@/assistant/environment/designRestore";
+import { executeMemoryChange } from "@/assistant/environment/memoryChange";
+import { executeRunControl } from "@/assistant/environment/runControl";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { runGhostwriterRequest } from "@/narrarium/writingProposals";
@@ -232,6 +235,19 @@ export async function executeEnvironmentAction(input: EnvironmentExecution): Pro
         return await startRuns(input, t, now);
       case "generate-prose-proposal":
         return await prose(input, t, now);
+      case "control-run": {
+        const done = await executeRunControl({ rawArgs: input.action.args, book: input.book, branch: input.branch, t, now, ...(input.signal ? { signal: input.signal } : {}) });
+        return result(done.status, done.text, done.changedPaths, now);
+      }
+      case "restore-design-version": {
+        const book = await openEnvironmentBook(input.book, input.branch);
+        const done = await executeDesignRestore({ rawArgs: input.action.args, book: input.book, branch: input.branch, t, now, ...(book.snapshot.book.language ? { language: book.snapshot.book.language } : {}) });
+        return result(done.status, done.text, done.changedPaths, now);
+      }
+      case "propose-memory-change": {
+        const done = await executeMemoryChange({ rawArgs: input.action.args, book: input.book, branch: input.branch, t, now, italian: input.italian });
+        return result(done.status, done.text, done.changedPaths, now);
+      }
       case "generate-script-proposal":
       case "decide-proposal":
       case "ask-director":

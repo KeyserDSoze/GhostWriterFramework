@@ -237,6 +237,7 @@ const BrainstormProposal = lazy(() => brainstormParts().then((module) => ({ defa
 const BrainstormCapture = lazy(() => brainstormParts().then((module) => ({ default: module.BrainstormCapture })));
 /** The review of a proposal for a page (the readers' batch…), loaded with the first one. */
 const PageChangesReview = lazy(() => import("@/components/assistant/PageChangesReview"));
+const SettingsActionCard = lazy(() => import("@/components/assistant/SettingsActionCard").then((module) => ({ default: module.SettingsActionCard })));
 /** The choice between the author's version and the proposal's, for a file that changed after the proposal was made. */
 const ApplyConflict = lazy(() => import("@/components/assistant/ApplyConflict"));
 /** The change a locked decision of the book holds back, and the author's choice. */
@@ -3421,6 +3422,7 @@ export function AssistantPanel() {
             {message.action?.kind === "confirm-create-from-research" && <div className="mt-2 flex flex-wrap items-center gap-2"><Button size="sm" onClick={() => void confirmCreateFromResearch(index)} disabled={busy || !isAssistantActionEnabled(message.action)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{t("assistant.confirmCreate")}</Button><Button size="sm" variant="outline" onClick={() => useAssistantStore.getState().updateMessage(message.id, { action: undefined })} disabled={busy}>{t("assistant.cancel")}</Button></div>}
             {message.action?.kind === "confirm-create-pull-request" && <div className="mt-2 flex flex-wrap items-center gap-2"><Badge variant="secondary">Pull request proposal</Badge><Button size="sm" onClick={() => void confirmCreatePullRequest(index)} disabled={busy || !isAssistantActionEnabled(message.action)}><GitBranch className="mr-1.5 h-3.5 w-3.5" />Confirm and create</Button><Button size="sm" variant="outline" onClick={() => useAssistantStore.getState().updateMessage(message.id, { action: undefined, text: `${message.text}\n\nPull request creation cancelled.` })} disabled={busy}>{t("assistant.cancel")}</Button></div>}
             {message.action?.kind === "confirm-environment-action" && <EnvironmentActionCard action={message.action} busy={busy} running={runningEnvironmentAction === message.id} enabled={isAssistantActionEnabled(message.action)} onConfirm={() => void confirmEnvironmentAction(index)} onCancel={() => cancelEnvironmentAction(index)} />}
+            {(message.action?.kind === "confirm-route-change" || message.action?.kind === "confirm-pilot-edit") && <Suspense fallback={null}><SettingsActionCard message={message as typeof message & { action: NonNullable<typeof message.action> & { kind: "confirm-route-change" | "confirm-pilot-edit" } }} busy={busy} enabled={isAssistantActionEnabled(message.action)} branch={branch} /></Suspense>}
           </div>
         </div>
         {(markersAfter.get(message.id) ?? []).map(renderMarker)}

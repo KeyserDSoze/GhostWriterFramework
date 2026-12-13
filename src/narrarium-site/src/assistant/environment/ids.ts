@@ -20,6 +20,9 @@ export const ENVIRONMENT_WRITE_TOOL_IDS = [
   "merge-versions",
   "ask-readers",
   "ask-director",
+  "control-run",
+  "restore-design-version",
+  "propose-memory-change",
 ] as const;
 
 export type EnvironmentReadToolId = (typeof ENVIRONMENT_READ_TOOL_IDS)[number];
@@ -47,8 +50,17 @@ export interface EnvironmentActionPreview {
   instructions?: string[];
   /** What the author should know before confirming (a lock, a unit left out, the AI calls it will make). */
   warnings?: string[];
+  /** What changes, each as it is now and as it will be (a run's status, a file of a version, a record of the memory): shown as two lines, never by colour alone. */
+  changes?: EnvironmentActionChange[];
   /** The label of the button that confirms it. */
   confirm: string;
+}
+
+/** One thing that changes: what it is, how it is now and how it will be. */
+export interface EnvironmentActionChange {
+  label: string;
+  before: string;
+  after: string;
 }
 
 /** What became of a confirmed change: done (with what it did), refused by the engine (with why), or failed. */
@@ -77,7 +89,16 @@ export function isEnvironmentActionPreview(value: unknown): value is Environment
     && lines(preview.lines)
     && (preview.instructions === undefined || lines(preview.instructions))
     && (preview.warnings === undefined || lines(preview.warnings))
+    && (preview.changes === undefined || changes(preview.changes))
     && shortText(preview.confirm, 200) && (preview.confirm as string).trim().length > 0;
+}
+
+function changes(value: unknown): boolean {
+  return Array.isArray(value) && value.length <= MAX_LINES && value.every((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+    const change = item as Record<string, unknown>;
+    return shortText(change.label, 500) && (change.label as string).trim().length > 0 && shortText(change.before, 1_000) && shortText(change.after, 1_000);
+  });
 }
 
 export function isEnvironmentActionOutcome(value: unknown): value is EnvironmentActionOutcome {

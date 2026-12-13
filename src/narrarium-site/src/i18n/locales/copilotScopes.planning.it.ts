@@ -49,11 +49,15 @@ const copilotScopesPlanningIt = {
           "design-instructions": "Aggiungere, modificare o disattivare un'istruzione persistente per il progetto del libro o di un capitolo.",
           "improve-proposals": "Rigenerare una proposta con le tue indicazioni, o unire due versioni (costa crediti AI, mostrati prima della conferma).",
           "ask-judges": "Chiedere ai lettori simulati o al Direttore di giudicare una proposta rispetto alla versione attuale (costa crediti AI, mostrati prima della conferma).",
+          "control-run": "Annullare, continuare o riprendere un'esecuzione dello Studio: la scheda mostra l'esecuzione com'è ora e come sarà, con chiamate e costo quando fa lavorare di nuovo gli agenti.",
+          "restore-design": "Ripristinare una versione della Sinossi e della Bibbia dalla cronologia del design: la scheda elenca ogni file che cambia, prima e dopo; i file attuali vengono prima conservati.",
         },
         ex: {
           "explain-planning-studio": "A che punto è ogni capitolo nello Studio?",
           "start-design-run": "Avvia un giro di ideazione per il capitolo 2",
           "consolidate-design": "Consolida il progetto dei capitoli da 1 a 3",
+          "control-run": "Riprendi l'esecuzione in pausa del capitolo 3",
+          "restore-design": "Ripristina l'ultima versione salvata della Sinossi",
         },
       },
       "planning-network": {
@@ -71,14 +75,16 @@ const copilotScopesPlanningIt = {
       },
       "planning-memory": {
         title: "Pianificazione · Memoria",
-        summary: "La memoria del disegno del libro: cosa si è deciso e perché. La leggo e la spiego; la tiene la macchina, quindi non la modifico mai.",
+        summary: "La memoria del disegno del libro: cosa si è deciso e perché. La leggo e la spiego, e posso proporre di dimenticare un record, promuoverne uno a esecuzione o annullare una modifica applicata, ogni volta con una scheda che confermi. La memoria del libro, tenuta dalla macchina, non la modifico mai.",
         cap: {
           "explain-planning-memory": "Leggere e spiegare cosa si è deciso e perché, dalla memoria del disegno.",
           "read-memory": "Leggere la memoria editoriale: idee e rilievi con ciò che si è deciso e perché.",
+          "change-memory": "Proporre di dimenticare record della memoria editoriale, di trasformarne uno in un'esecuzione editoriale (costo mostrato) o di annullare un insieme di modifiche applicato: ogni volta con una scheda che confermi.",
         },
         ex: {
           "explain-planning-memory": "Perché abbiamo lasciato la seconda sottotrama?",
           "read-memory": "Cosa abbiamo deciso sulla seconda sottotrama?",
+          "change-memory": "Dimentica l'idea sul faro",
         },
       },
     },

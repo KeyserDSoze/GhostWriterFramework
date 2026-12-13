@@ -144,6 +144,7 @@ const pageCopilotIt = {
       annotations: "Annotazioni",
       "book-settings": "Impostazioni del libro",
       audit: "Audit",
+      network: "Rete",
     },
     review: {
       title: {
@@ -160,8 +161,9 @@ const pageCopilotIt = {
         "book-settings": "Modifiche proposte alle impostazioni del libro",
         research: "Modifiche proposte ai file di ricerca",
         audit: "Cambio di stato proposto per i rilievi dell'audit",
+        network: "Modifiche proposte ai punti dei fili",
       },
-      item: { default: "Elemento", readers: "Lettore", provocateurs: "Provocatore", guardians: "Guardiano", ghostwriters: "Ghostwriter", director: "Campo", "evaluation-style": "Criterio", canon: "Campo", outline: "Capitolo", annotations: "Annotazione", "book-settings": "Campo", research: "File di ricerca", audit: "Rilievo" },
+      item: { default: "Elemento", readers: "Lettore", provocateurs: "Provocatore", guardians: "Guardiano", ghostwriters: "Ghostwriter", director: "Campo", "evaluation-style": "Criterio", canon: "Campo", outline: "Capitolo", annotations: "Annotazione", "book-settings": "Campo", research: "File di ricerca", audit: "Rilievo", network: "Punto del filo" },
       kinds: { default: "predefinito del libro", own: "tua: non sostituita", provocateur: "Provocatore", guardian: "Guardiano" },
       names: {
         director: {

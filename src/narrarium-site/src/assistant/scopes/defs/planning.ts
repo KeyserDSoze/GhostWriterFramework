@@ -10,7 +10,7 @@ import type { ScopeDefinition, ScopeId } from "../types.ts";
  */
 export const BRAINSTORM_CATALOGUE: readonly string[] = [
   "unit-status", "consolidate-units", "reopen-units", "set-instruction", "decide-proposal", "start-editorial-run", "compare-versions", "merge-versions", "regenerate-with-prompt",
-  "ask-readers", "ask-director", "query-network", "query-memory",
+  "ask-readers", "ask-director", "query-network", "query-memory", "control-run", "restore-design-version", "propose-memory-change",
 ];
 
 type View = "bible" | "studio" | "network" | "memory";
@@ -54,6 +54,8 @@ export const planningScopes: readonly ScopeDefinition[] = [
     { id: "design-instructions", kind: "propose", tools: ["set-instruction"] },
     { id: "improve-proposals", kind: "run", tools: ["regenerate-with-prompt", "merge-versions"] },
     { id: "ask-judges", kind: "run", tools: ["ask-readers", "ask-director"] },
+    { id: "control-run", kind: "propose", tools: ["control-run"], example: true },
+    { id: "restore-design", kind: "propose", tools: ["restore-design-version"], example: true },
   ]),
   view("planning-network", "network", [
     { id: "explain-planning-network", kind: "explain", example: true },
@@ -63,5 +65,6 @@ export const planningScopes: readonly ScopeDefinition[] = [
   view("planning-memory", "memory", [
     { id: "explain-planning-memory", kind: "explain", example: true },
     { id: "read-memory", kind: "read", tools: ["query-memory"], example: true },
+    { id: "change-memory", kind: "propose", tools: ["propose-memory-change"], example: true },
   ]),
 ];

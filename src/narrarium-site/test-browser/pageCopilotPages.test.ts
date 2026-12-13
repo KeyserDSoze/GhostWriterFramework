@@ -99,7 +99,7 @@ afterEach(() => {
 
 describe("the pages of a book that work with the Copilot", () => {
   it("are found from the address: ghostwriters, director, evaluation style, autopilot configuration, assets, the Provocateurs and the Guardians, and the canon but its secrets and its timeline", () => {
-    expect(pageIds()).toEqual(["readers", "ghostwriters", "director", "evaluation-style", "autopilot-settings", "canon", "chapter", "environments", "assets", "provocateurs", "guardians", "squads", "brainstormer", "researchers", "auditors", "autopilot", "research", "app-state", "team-hub", "annotations", "book-settings", "audit"]);
+    expect(pageIds()).toEqual(["readers", "ghostwriters", "director", "evaluation-style", "autopilot-settings", "canon", "chapter", "environments", "assets", "provocateurs", "guardians", "squads", "brainstormer", "researchers", "auditors", "autopilot", "research", "app-state", "team-hub", "annotations", "book-settings", "audit", "network"]);
     expect(pageIdForRoute(parseAppRoute("/app/books/book-1/provocateurs"))).toBe("provocateurs");
     expect(pageIdForRoute(parseAppRoute("/app/books/book-1/guardians"))).toBe("guardians");
     expect(pageIdForRoute(parseAppRoute("/app/books/book-1/ghostwriters"))).toBe("ghostwriters");

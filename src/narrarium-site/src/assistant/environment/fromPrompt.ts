@@ -121,6 +121,21 @@ export function environmentArgsFromPrompt(id: EnvironmentToolId, prompt: string,
       const query = id === "query-memory" ? quotedText(prompt) : undefined;
       return { ...(named.length ? { chapter: named[0] } : here !== undefined ? { chapter: here } : {}), ...(query ? { query } : {}) };
     }
+    case "control-run": {
+      const run = /\brun-[0-9a-z][0-9a-z-]{3,80}\b/i.exec(prompt)?.[0];
+      const action = /\b(riprendi|riprendere|resume)\b/i.test(prompt) ? "resume" : /\b(continua|continuare|continue|carry on)\b/i.test(prompt) ? "continue" : /\b(annulla|annullare|cancel|ferma|fermare|stop|abort|interrompi)\b/i.test(prompt) ? "cancel" : undefined;
+      return { ...(run ? { run } : {}), ...(action ? { action } : {}) };
+    }
+    case "restore-design-version": {
+      const version = /\b\d{4}-\d{2}-\d{2}T[\d:.-]+Z?\b/.exec(prompt)?.[0];
+      return version ? { version } : {};
+    }
+    case "propose-memory-change": {
+      const changeSet = /\bcs-[0-9a-z][0-9a-z._-]{2,80}\b/i.exec(prompt)?.[0];
+      const id = /\b(?:idea|i)-[0-9a-z][0-9a-z-]{2,60}\b/i.exec(prompt)?.[0];
+      if (changeSet) return { action: "undo-change-set", changeSet };
+      return id ? { action: /\b(promuovi|promuovere|promote)\b/i.test(prompt) ? "promote" : "forget", ids: [id] } : {};
+    }
     default: {
       const proposal = /\b(?:cand|run)-[0-9a-z][0-9a-z-]{5,60}\b|\b[0-9a-f]{8,}(?:-[0-9a-f]{4,}){0,4}\b/i.exec(prompt)?.[0];
       const kind = level === "design" ? "synopsis" : level === "scripting" ? "script" : "prose";

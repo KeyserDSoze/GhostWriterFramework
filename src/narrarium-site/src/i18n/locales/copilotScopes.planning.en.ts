@@ -49,11 +49,15 @@ const copilotScopesPlanningEn = {
           "design-instructions": "Add, edit or switch off a persistent instruction for the design of the book or a chapter.",
           "improve-proposals": "Regenerate a proposal with your prompt, or merge two versions (it costs AI credits, shown before you confirm).",
           "ask-judges": "Ask the simulated readers or the Director to judge a proposal against the current version (it costs AI credits, shown before you confirm).",
+          "control-run": "Cancel, carry on or resume a Studio run: the card shows the run as it is now and as it will be, with the calls and money when it makes the agents work again.",
+          "restore-design": "Restore a version of the Synopsis and the Bible from the Design history: the card lists every file that changes, before and after; the files as they are now are kept first.",
         },
         ex: {
           "explain-planning-studio": "Where does each chapter stand in the Studio?",
           "start-design-run": "Start a design run for chapter 2",
           "consolidate-design": "Consolidate the design of chapters 1 to 3",
+          "control-run": "Resume the paused run of chapter 3",
+          "restore-design": "Restore the last saved version of the Synopsis",
         },
       },
       "planning-network": {
@@ -71,14 +75,16 @@ const copilotScopesPlanningEn = {
       },
       "planning-memory": {
         title: "Planning · Memory",
-        summary: "The memory of the book's design: what was decided and why. I read and explain it; it is kept by the machine, so I never edit it.",
+        summary: "The memory of the book's design: what was decided and why. I read and explain it, and I can propose to forget a record, promote one to a run or undo an applied change, each on a card you confirm. The book memory itself, kept by the machine, I never edit.",
         cap: {
           "explain-planning-memory": "Read and explain what was decided and why, from the memory of the design.",
           "read-memory": "Read the editorial memory: the ideas and findings with what was decided about them and why.",
+          "change-memory": "Propose to forget records of the editorial memory, to turn one into an editorial run (cost shown) or to undo an applied change-set: each on a card you confirm.",
         },
         ex: {
           "explain-planning-memory": "Why did we drop the second subplot?",
           "read-memory": "What did we decide about the second subplot?",
+          "change-memory": "Forget the idea about the lighthouse",
         },
       },
     },

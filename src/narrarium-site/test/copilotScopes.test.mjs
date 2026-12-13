@@ -216,7 +216,11 @@ test("the pages that hold keys, money, sync, the plan of the pilot or secrets ne
   for (const id of /** @type {import("../src/assistant/scopes/types.ts").ScopeId[]} */ (["app", "books", "settings", "costs", "autopilot-hub", "autopilot", "autopilot-settings", "memory", "secrets", "timeline", "planning-memory"])) {
     const scope = scopeById(id);
     assert.ok(scope, id);
-    assert.deepEqual(capabilitiesOf(scope).filter((capability) => capability.kind === "propose" || capability.kind === "run").map((capability) => capability.id), [], `${id} is read and explain only`);
+    // The two proposals of the author's own configuration (WP-F): the route of one task (settings, costs) and the pilot's plan (autopilot), each a confirm card and nothing else.
+    const allowed = { settings: ["propose_route_change"], costs: ["propose_route_change"], autopilot: ["propose_pilot_edit"], "planning-memory": ["propose-memory-change"] }[id] ?? [];
+    const writing = capabilitiesOf(scope).filter((capability) => capability.kind === "propose" || capability.kind === "run");
+    assert.deepEqual(writing.flatMap((capability) => capability.tools), allowed, `${id} proposes only ${allowed.join(", ") || "nothing"}`);
+    assert.equal(writing.some((capability) => capability.kind === "run"), false, `${id} runs nothing`);
   }
 });
 

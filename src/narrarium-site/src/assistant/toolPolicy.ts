@@ -70,6 +70,10 @@ export function canonicalAssistantActionToolIds(action: AssistantAction): string
       // «Edit Multiple Files». The Undo of a write the chat made at once belongs to the tool that wrote it (and what that Undo becomes once taken, a proposal
       // that puts the write back, with it).
       return ["multi-file-edit", "edit-outline", "edit-page", ...IMMEDIATE_WRITER_IDS];
+    case "confirm-route-change":
+    case "confirm-pilot-edit":
+      // A change of the author's own configuration the Copilot proposed: it follows the switch of «Change This Page», the one of the pages' proposing tool.
+      return ["edit-page"];
     case "confirm-environment-action":
       // A change of the environments is run by the tool that proposed it, and follows its switch in Settings.
       return isEnvironmentWriteToolId(action.tool) ? [action.tool] : [];

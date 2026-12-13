@@ -1,29 +1,38 @@
 import { z } from "zod";
-import { environmentSelectionPending, estimatePilot, loadPilotView, parseAutopilotState, pendingPlanningGate, pilotNext, pilotProgress, type AutopilotState, type BookStore, type PilotInput, type PilotStageId, type PilotSummary, type StageProgress } from "narrarium-engine";
+import { applyPilotEdit, environmentSelectionPending, environmentStageInProgress, estimatePilot, loadPilotView, loadSquads, parseAutopilotState, pendingPlanningGate, pilotNext, pilotProgress, type AutopilotState, type BookStore, type PilotEdit, type PilotInput, type PilotPlan, type PilotStageId, type PilotSummary, type StageProgress } from "narrarium-engine";
+import i18n from "@/i18n";
+import "@/i18n/settingsCopilot";
 import { pilotEffect, pilotText, pilotWaitsOnAuthor, PILOT_STAGE_ORDER } from "@/autopilot/pilotModel";
-import { toolData, type ScopedToolOutcome } from "@/assistant/scopedTools";
-import { readPageFiles } from "@/assistant/pages/proposal";
+import { toolData, toolRefused, type ScopedToolOutcome } from "@/assistant/scopedTools";
+import { fingerprint, isPilotEditShape, PILOT_STAGE_IDS, type ProposedPilotEdit, type SettingsActionOutcome, type SettingsActionPreview } from "@/assistant/settingsActions";
+import { pageEditsRefusal, readPageFiles } from "@/assistant/pages/proposal";
+import { PAGE_TOOL } from "@/assistant/pages/registry";
 import type { PageCapability, PageEnv, PageTool } from "@/assistant/pages/types";
+import type { AssistantAction } from "@/assistant/store";
+import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTools";
+import { isCopilotToolIdEnabled } from "@/assistant/tools/registry";
+import type { AppSettings, BookEntry } from "@/types/settings";
 
 /**
- * The pilot of the book with the Copilot, read only: what the autopilot is doing (its status, the six stages with their progress, the squad of each, the plan's limits, the
- * budget, what waits for the author) and what it does next (the engine's `pilotNext`, the same words as the primary button). The Copilot never starts, resumes, stops or changes
- * it, never answers its questions and never writes `autopilot/*`. The author's consent that the Director's approvals stand for theirs (`directorMayApprove`) is not part of
- * anything it sees or says: it is the author's alone, set only in the plan dialog.
+ * The pilot of the book with the Copilot: what the autopilot is doing (its status, the six stages with their progress, the squad of each, the plan's limits, the budget, what waits
+ * for the author) and what it does next (the engine's `pilotNext`, the same words as the primary button). The Copilot never starts, resumes, stops it, never answers its questions and
+ * never writes `autopilot/*`. The one thing it changes is the pilot's plan (`propose_pilot_edit`): a card the author confirms, applied by the engine's own `applyPilotEdit` through the
+ * runtime's `updatePilot`, with every refusal of the engine said as it is. The author's consent that the Director's approvals stand for theirs is not part of anything it sees, says or
+ * proposes: it is the author's alone, set only in the plan dialog, and no schema of the Copilot has a field for it.
  */
 
 const STATE_FILE = "autopilot/state.json";
 
 const PROMPT = [
   "The author is looking at the pilot of the book's autopilot: its six stages (Design, Scripts and Writing, each created and then validated), the squad each uses, its progress, its budget and what it does next.",
-  "You only read and explain it. You never start, resume, pause, stop or change the autopilot, never answer its questions for the author and never edit its files: when the author wants that, say which button of the page does it (the primary button says what comes next; «Change the plan» opens the plan).",
-  "Do not say or guess whether the author allowed the Director to approve alone; that is the author's own setting in the plan dialog.",
+  "You read and explain it, and you can propose a change of its plan with propose_pilot_edit (a stage on or off, a stage's squad, where it stops, validating each unit or all at the end, asking before each stage, the chapters): the author sees the change and confirms it, and the engine may refuse it, with its reason. You never start, resume, pause or stop the autopilot, never answer its questions for the author and never edit its files: for those say which button of the page does it (the primary button says what comes next).",
+  "Do not say, guess or change whether the author allowed the Director to approve alone; that is the author's own setting in the plan dialog, and you have no way to set it. The budget is not changed from here.",
 ].join(" ");
 
 const say = (italian: boolean, en: string, it: string): string => (italian ? it : en);
 
 /** The state of the book's autopilot, as the saved file says it: the working copy of this device first (where the autopilot commits), else the repository. `null`: never started. */
-async function readState(env: PageEnv): Promise<AutopilotState | null> {
+async function readState(env: Pick<PageEnv, "book" | "branch" | "token">): Promise<AutopilotState | null> {
   try {
     const { createBrowserBookStore } = await import("@/autopilot/browserStore");
     const file = await createBrowserBookStore(env.book, env.branch).read(STATE_FILE);
@@ -226,9 +235,169 @@ const readPilotNext: PageTool = {
   },
 };
 
+// ─── A change of the plan ───────────────────────────────────────────────────
+
+const stageEdit = z.object({ on: z.boolean().optional(), squad: z.string().trim().min(1).max(80).optional() }).strict();
+const stagesEdit = z.object(Object.fromEntries(PILOT_STAGE_IDS.map((stage) => [stage, stageEdit.optional()]))).strict();
+
+/** The plan edit the Copilot may propose: no consent and no budget field exists (`z.strict` refuses any other key). */
+const pilotEditSchema = z.object({
+  stages: stagesEdit.optional(),
+  stopAfter: z.enum(PILOT_STAGE_IDS).nullable().optional(),
+  validate: z.enum(["end", "each"]).optional(),
+  confirmEach: z.boolean().optional(),
+  chapters: z.union([z.literal("all"), z.array(z.number().int().min(1)).max(1000)]).optional(),
+}).strict();
+
+export type PilotEditArgs = z.infer<typeof pilotEditSchema>;
+
+const t = (italian: boolean) => {
+  const fixed = i18n.getFixedT(italian ? "it" : "en");
+  return (key: string, options?: Record<string, unknown>): string => fixed(key, options ?? {}) as string;
+};
+
+/** The engine's edit from what the Copilot proposed: only the fields the Copilot may propose, copied one by one (a consent or a budget never gets through). */
+export function pilotEditOf(edit: ProposedPilotEdit): PilotEdit {
+  return {
+    ...(edit.stages ? { stages: Object.fromEntries(Object.entries(edit.stages).map(([stage, change]) => [stage, { ...(change?.on !== undefined ? { on: change.on } : {}), ...(change?.squad !== undefined ? { squad: change.squad } : {}) }])) } : {}),
+    ...(edit.stopAfter !== undefined ? { stopAfter: edit.stopAfter } : {}),
+    ...(edit.validate !== undefined ? { validate: edit.validate } : {}),
+    ...(edit.confirmEach !== undefined ? { confirmEach: edit.confirmEach } : {}),
+    ...(edit.chapters !== undefined ? { chapters: edit.chapters } : {}),
+  } as PilotEdit;
+}
+
+interface PilotDryRun { plan: PilotPlan; result: ReturnType<typeof applyPilotEdit> }
+
+/** What the engine's `applyPilotEdit` says of an edit over the plan and the book as they are now: the same call the autopilot's session makes when the edit is applied. */
+async function dryRun(env: Pick<PageEnv, "book" | "branch">, state: AutopilotState, edit: PilotEdit): Promise<PilotDryRun | null> {
+  const plan = state.options.pilot;
+  if (!plan) return null;
+  const { createBrowserBookStore } = await import("@/autopilot/browserStore");
+  const store = createBrowserBookStore(env.book, env.branch);
+  const running = state.status === "running" ? environmentStageInProgress(state.editorial?.selection) ?? null : null;
+  const view = await loadPilotView(store, plan);
+  const progress = pilotProgress(view, plan, { running });
+  const squads = (await loadSquads(store, { language: plan.roster.language })).squads;
+  return { plan, result: applyPilotEdit(plan, edit, progress, running, squads) };
+}
+
+const withoutPreset = (plan: PilotPlan): string => JSON.stringify({ ...plan, preset: undefined });
+
+const problemsText = (problems: ReadonlyArray<{ message: string }>): string => problems.map((problem) => problem.message).join(" ");
+
+function editLines(edit: ProposedPilotEdit, italian: boolean): string[] {
+  const say = t(italian);
+  const language = italian ? "it" : "en";
+  const lines: string[] = [];
+  for (const [stage, change] of Object.entries(edit.stages ?? {})) {
+    const name = pilotText(STAGE_NAMES[stage as PilotStageId], language);
+    if (change?.on !== undefined) lines.push(say(change.on ? "settingsCopilot.pilot.stageOn" : "settingsCopilot.pilot.stageOff", { stage: name }));
+    if (change?.squad !== undefined) lines.push(say("settingsCopilot.pilot.stageSquad", { stage: name, squad: change.squad }));
+  }
+  if (edit.stopAfter !== undefined) lines.push(edit.stopAfter === null ? say("settingsCopilot.pilot.stopNever") : say("settingsCopilot.pilot.stopAfter", { stage: pilotText(STAGE_NAMES[edit.stopAfter], language) }));
+  if (edit.validate !== undefined) lines.push(say(edit.validate === "each" ? "settingsCopilot.pilot.validateEach" : "settingsCopilot.pilot.validateEnd"));
+  if (edit.confirmEach !== undefined) lines.push(say(edit.confirmEach ? "settingsCopilot.pilot.confirmEachOn" : "settingsCopilot.pilot.confirmEachOff"));
+  if (edit.chapters !== undefined) lines.push(edit.chapters === "all" ? say("settingsCopilot.pilot.chaptersAll") : say("settingsCopilot.pilot.chapters", { list: edit.chapters.join(", ") }));
+  return lines;
+}
+
+const proposePilotEdit: PageTool = {
+  id: "propose_pilot_edit",
+  description: "propose a change of the autopilot's pilot plan: a stage on or off, a stage's squad, where it stops, validating each unit or all at the end, asking before each stage, the chapters. The engine checks it first (a stage that is done or running cannot change) and the author confirms it; the budget and the author's consent are not part of it",
+  args: '{ stages?: { "design-create"|"design-validate"|"scripting-create"|"scripting-validate"|"writing-create"|"writing-validate": { on?: boolean, squad?: "squad id" } }, stopAfter?: "stage"|null, validate?: "end"|"each", confirmEach?: boolean, chapters?: "all"|[3,4] }',
+  schema: pilotEditSchema as never,
+  writes: true,
+  async run(raw: PilotEditArgs, env: PageEnv): Promise<ScopedToolOutcome> {
+    const say = t(env.italian);
+    const refused = pageEditsRefusal(env.settings);
+    if (refused) return toolRefused("propose_pilot_edit", refused);
+    const edit = raw as ProposedPilotEdit;
+    const state = await readState(env);
+    if (!state?.options.pilot) return toolRefused("propose_pilot_edit", say("settingsCopilot.pilot.refusal.noPlan"));
+    let run: PilotDryRun | null;
+    try {
+      run = await dryRun(env, state, pilotEditOf(edit));
+    } catch {
+      return toolRefused("propose_pilot_edit", say("settingsCopilot.pilot.refusal.unreadable"));
+    }
+    if (!run) return toolRefused("propose_pilot_edit", say("settingsCopilot.pilot.refusal.noPlan"));
+    if (run.result.problems.length) return toolRefused("propose_pilot_edit", say("settingsCopilot.pilot.refusal.engine", { problems: problemsText(run.result.problems) }));
+    if (withoutPreset(run.result.plan) === withoutPreset(run.plan)) return toolRefused("propose_pilot_edit", say("settingsCopilot.pilot.refusal.nothing"));
+    const language = env.italian ? "it" : "en";
+    const lines = editLines(edit, env.italian);
+    const warnings = [
+      ...(edit.confirmEach === false && run.plan.confirmEach ? [say("settingsCopilot.pilot.warnConfirmEachOff")] : []),
+      ...run.result.effect.map((entry) => say("settingsCopilot.pilot.effect", { stage: pilotText(STAGE_NAMES[entry.stage], language), when: say(`settingsCopilot.pilot.when.${entry.from}`) })),
+    ];
+    const preview: SettingsActionPreview = {
+      title: say("settingsCopilot.pilot.title", { count: lines.length }),
+      lines,
+      ...(warnings.length ? { warnings } : {}),
+      undo: say("settingsCopilot.pilot.undo"),
+      confirm: say("settingsCopilot.pilot.confirm"),
+    };
+    const message = {
+      id: crypto.randomUUID(),
+      role: "assistant" as const,
+      text: [`**${preview.title}**`, lines.map((line) => `- ${line}`).join("\n"), ...warnings.map((line) => `- ${line}`)].filter(Boolean).join("\n\n"),
+      action: {
+        kind: "confirm-pilot-edit" as const,
+        bookId: env.book.id,
+        edit,
+        preview,
+        toolId: PAGE_TOOL,
+        owner: env.book.owner,
+        repo: env.book.repo,
+        branch: env.branch,
+        sourceRevision: fingerprint(run.plan),
+        sourceRevisions: {},
+        generatedAt: new Date().toISOString(),
+      },
+    };
+    return { tool: "propose_pilot_edit", kind: "proposal", message, text: `${preview.title}: ${lines.join("; ")}. Shown to the author, who confirms it or not: nothing is changed before.` };
+  },
+};
+
+export type PilotEditAction = Extract<AssistantAction, { kind: "confirm-pilot-edit" }>;
+
+export interface PilotEditExecution {
+  action: PilotEditAction;
+  book: BookEntry | undefined;
+  branch: string;
+  token: string;
+  settings: AppSettings;
+  italian: boolean;
+  /** The autopilot's runtime (`loadAutopilotRuntime()`): its `updatePilot` is the engine's `applyPilotEdit` plus the saving of the plan. */
+  runtime: { updatePilot(bookId: string, edit: PilotEdit): Promise<{ plan: PilotPlan; problems: Array<{ message: string }>; effect: Array<{ stage: PilotStageId; from: string }> }> };
+  now?: () => Date;
+}
+
+/** Applies a confirmed pilot edit: checked again (shape, the switch of «Change This Page», the plan as it was proposed on), then the runtime's `updatePilot`, whose refusals are said as the engine says them. */
+export async function executePilotEdit(input: PilotEditExecution): Promise<SettingsActionOutcome> {
+  const { action, italian } = input;
+  const say = t(italian);
+  const outcome = (status: SettingsActionOutcome["status"], text: string): SettingsActionOutcome => ({ status, text, at: (input.now?.() ?? new Date()).toISOString() });
+  ensureBuiltinCopilotToolsRegistered();
+  if (!isPilotEditShape(action)) return outcome("refused", say("settingsCopilot.route.refusal.other"));
+  if (!isCopilotToolIdEnabled(input.settings, PAGE_TOOL)) return outcome("refused", say("settingsCopilot.pilot.result.disabled"));
+  if (!input.book) return outcome("refused", say("settingsCopilot.pilot.result.noBook"));
+  try {
+    const state = await readState({ book: input.book, branch: input.branch, token: input.token });
+    if (!state?.options.pilot || fingerprint(state.options.pilot) !== action.sourceRevision) return outcome("refused", say("settingsCopilot.pilot.result.changedMeanwhile"));
+    const result = await input.runtime.updatePilot(input.book.id, pilotEditOf(action.edit));
+    if (result.problems.length) return outcome("refused", say("settingsCopilot.pilot.result.refused", { problems: problemsText(result.problems) }));
+    const language = italian ? "it" : "en";
+    const effects = result.effect.map((entry) => say("settingsCopilot.pilot.effect", { stage: pilotText(STAGE_NAMES[entry.stage], language), when: say(`settingsCopilot.pilot.when.${entry.from}`) }));
+    return outcome("done", [say("settingsCopilot.pilot.result.done"), ...effects].join(" "));
+  } catch (error) {
+    return outcome("failed", error instanceof Error ? error.message : String(error));
+  }
+}
+
 export const autopilotPage: PageCapability = {
   id: "autopilot",
   prompt: PROMPT,
   state: load,
-  tools: [readPilot, readPilotNext],
+  tools: [readPilot, readPilotNext, proposePilotEdit],
 };

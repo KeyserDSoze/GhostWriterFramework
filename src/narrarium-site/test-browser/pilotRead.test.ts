@@ -44,13 +44,15 @@ describe("the pilot read by the Copilot", () => {
     expect(pilotReadText(null, summary, false)).toContain("never started");
   });
 
-  it("has only read tools: no write flag, no proposal, no consent field in any schema", () => {
-    expect(autopilotPage.tools.map((tool) => tool.id)).toEqual(["read_pilot", "read_pilot_next"]);
+  it("has two read tools and one reviewed proposal; no schema has a consent field", () => {
+    expect(autopilotPage.tools.map((tool) => tool.id)).toEqual(["read_pilot", "read_pilot_next", "propose_pilot_edit"]);
     for (const tool of autopilotPage.tools) {
-      expect(tool.writes).toBeUndefined();
-      expect(tool.id).toMatch(/^read_/);
       expect(tool.schema.safeParse({ directorMayApprove: true }).success).toBe(false);
+      expect(tool.schema.safeParse({ stages: { "design-create": { on: true } }, directorMayApprove: true }).success).toBe(false);
       expect(tool.args).not.toMatch(/mayApprove/i);
+      expect(tool.description).not.toMatch(/mayApprove/i);
+      if (tool.id.startsWith("read_")) expect(tool.writes).toBeUndefined();
+      else expect(tool.writes).toBe(true);
     }
   });
 });

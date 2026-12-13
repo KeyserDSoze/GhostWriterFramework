@@ -144,6 +144,7 @@ const pageCopilotEn = {
       annotations: "Annotations",
       "book-settings": "Book settings",
       audit: "Audit",
+      network: "Network",
     },
     review: {
       title: {
@@ -160,8 +161,9 @@ const pageCopilotEn = {
         "book-settings": "Proposed changes to the book's settings",
         research: "Proposed changes to the research files",
         audit: "Proposed change of status of audit findings",
+        network: "Proposed changes to the points of the threads",
       },
-      item: { default: "Item", readers: "Reader", provocateurs: "Provocateur", guardians: "Guardian", ghostwriters: "Ghostwriter", director: "Field", "evaluation-style": "Criterion", canon: "Field", outline: "Chapter", annotations: "Annotation", "book-settings": "Field", research: "Research file", audit: "Finding" },
+      item: { default: "Item", readers: "Reader", provocateurs: "Provocateur", guardians: "Guardian", ghostwriters: "Ghostwriter", director: "Field", "evaluation-style": "Criterion", canon: "Field", outline: "Chapter", annotations: "Annotation", "book-settings": "Field", research: "Research file", audit: "Finding", network: "Thread point" },
       kinds: { default: "the book's default", own: "yours: not replaced", provocateur: "Provocateur", guardian: "Guardian" },
       includeOptional_one: "Also replace my entry",
       includeOptional_other: "Also replace my {{count}} entries",

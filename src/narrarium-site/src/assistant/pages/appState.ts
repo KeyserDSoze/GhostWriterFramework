@@ -4,20 +4,22 @@ import { inMonth, summarize, summarizeBy, totalTokens, type UsageSummary } from 
 import { keyCurrency } from "@/costs/money";
 import type { UsageRow } from "@/costs/ledger";
 import { toolData, type ScopedToolOutcome } from "@/assistant/scopedTools";
+import { ROUTE_CHANGE_ARGS, ROUTE_CHANGE_DESCRIPTION, routeChangeSchema, runRouteChange, type RouteArgs } from "@/assistant/pages/routeChanges";
 import type { PageCapability, PageEnv, PageTool } from "@/assistant/pages/types";
 import type { AppSettings, BookEntry, RoutingTarget } from "@/types/settings";
 
 /**
  * The pages of the app that hold keys, money and sync (Settings, AI integrations, AI router, Costs, GitHub and repository) with the Copilot, read only: what is configured (which
  * integrations and models exist, which task has a route, the limits, which tools of the Copilot are off), what the AI spent and why (by source, task, model, book and day, against the
- * budgets), and the state of the book's repository (branch, what is not published, when it was last checked). The Copilot never changes any of it and never sees a secret: every
+ * budgets), and the state of the book's repository (branch, what is not published, when it was last checked). The only thing it changes is the route of one task of the router, to a model the author
+ * configured already, on the author's confirmation (`routeChanges.ts`); it never sees a secret: every
  * text here is built from a list of the fields that are safe to say, so a key, a token, a password or the address of a server with credentials in it cannot reach a state string,
  * a tool result or a proposal (`appStateRedaction.test.mjs` fills every secret field of the settings with a marker and looks for it).
  */
 
 const PROMPT = [
   "The author is on a page of the app that holds settings, AI integrations, the AI router, costs or the GitHub and repository sync.",
-  "You only read and explain it. You never change a setting, a route, a budget, a limit, an integration or a sync yourself, and you never ask for, read, repeat or guess a key, a token, a password or any credential: when the author wants a change, say which tab of Settings does it.",
+  "You read and explain it. You can only propose (propose_route_change) the route of ONE router task to a model of an integration the author already configured; they see the price difference and confirm. Never change any other setting, budget, limit, integration or sync, never turn a Copilot tool on, never ask for, read, repeat or guess a key, token, password or credential: for the rest say which Settings tab does it.",
   "To explain a cost, call read_costs and answer from its figures (what was spent, by which task and model, in which days) and say what you cannot tell (calls whose price is unknown, estimated amounts). The money is the author's: never suggest a change in their budget limits as if you had made it.",
 ].join(" ");
 
@@ -230,6 +232,15 @@ const readSync: PageTool = {
   },
 };
 
+const proposeRoute: PageTool = {
+  id: "propose_route_change",
+  description: ROUTE_CHANGE_DESCRIPTION,
+  args: ROUTE_CHANGE_ARGS,
+  schema: routeChangeSchema as never,
+  writes: true,
+  run: (args: RouteArgs, env: PageEnv): Promise<ScopedToolOutcome> => runRouteChange(args, env),
+};
+
 /** The page the author is on shows what the Copilot reads first: the costs on Costs, the repository on its tabs, the rest of the configuration elsewhere. */
 async function load(env: PageEnv): Promise<string> {
   const route = env.context.route;
@@ -243,5 +254,5 @@ export const appStatePage: PageCapability = {
   id: "app-state",
   prompt: PROMPT,
   state: load,
-  tools: [readSettings, readCosts, readSync],
+  tools: [readSettings, readCosts, readSync, proposeRoute],
 };

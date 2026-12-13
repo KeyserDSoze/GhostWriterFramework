@@ -35,6 +35,8 @@ export const E2E_SECONDS = {
   "e2e/page-copilot.spec.ts": 5,
   "e2e/copilot-scope.spec.ts": 4,
   "e2e/copilot-director.spec.ts": 6,
+  // Estimated before its first run: two requests across pages, two and one rounds of the stub.
+  "e2e/copilot-panel-flows.spec.ts": 5,
   "e2e/copilot-squads.spec.ts": 12,
   "e2e/copilot-book.spec.ts": 5,
   "e2e/copilot-environments.spec.ts": 8,

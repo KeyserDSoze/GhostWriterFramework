@@ -1,7 +1,7 @@
 import { defineScope } from "../define.ts";
 import type { ScopeDefinition } from "../types.ts";
 
-/** The autopilot pages. Owned by the app work package (texts: `copilotScopes.app.*`). The pilot is read only: it explains the plan and what comes next, and never starts, stops or changes it. */
+/** The autopilot pages. Owned by the app work package (texts: `copilotScopes.app.*`). The pilot is read and explained, and its plan can be changed by a proposal the author confirms (the engine's own checks apply); it never starts, stops or pauses it. */
 export const autopilotScopes: readonly ScopeDefinition[] = [
   defineScope({
     id: "autopilot",
@@ -10,6 +10,7 @@ export const autopilotScopes: readonly ScopeDefinition[] = [
     capabilities: [
       { id: "read-pilot", kind: "read", tools: ["read_pilot"], example: true },
       { id: "read-next", kind: "read", tools: ["read_pilot_next"], example: true },
+      { id: "change-plan", kind: "propose", tools: ["propose_pilot_edit"], example: true },
       { id: "explain-where", kind: "explain" },
       { id: "open-pages", kind: "navigate", tools: ["navigate-app"] },
     ],

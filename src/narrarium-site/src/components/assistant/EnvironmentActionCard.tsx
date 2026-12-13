@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Check, CircleAlert, Loader2, NotebookPen, X } from "lucide-react";
+import { ArrowRightLeft, Check, CircleAlert, Loader2, NotebookPen, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AssistantAction } from "@/assistant/store";
 import "@/i18n/environmentCopilot";
@@ -27,6 +27,20 @@ export function EnvironmentActionCard({ action, busy, running, enabled, onConfir
   const { preview, outcome } = action;
   return (
     <section className="mt-2 space-y-2 rounded-lg border p-2.5 text-sm" aria-label={t("environmentCopilot.card.label")} data-environment-action={action.tool} data-environment-outcome={outcome?.status ?? "pending"}>
+      {preview.changes?.length ? (
+        <div>
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />{t("environmentCopilot.card.changes")}</p>
+          <ul className="mt-1 space-y-1.5" data-environment-changes="">
+            {preview.changes.map((change) => (
+              <li key={`${change.label}|${change.before}|${change.after}`} className="rounded-md border border-layer p-2 text-xs" data-environment-change="">
+                <p className="break-all font-medium">{change.label}</p>
+                <p className="break-words"><span className="font-semibold">{t("environmentCopilot.card.before")}:</span> {change.before}</p>
+                <p className="break-words"><span className="font-semibold">{t("environmentCopilot.card.after")}:</span> {change.after}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {preview.instructions?.length ? (
         <div>
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><NotebookPen className="h-3.5 w-3.5" aria-hidden="true" />{t("environmentCopilot.card.instructions")}</p>

@@ -17,6 +17,7 @@
   "e2e/copilot-apply.spec.ts": ["copilot"],
   "e2e/copilot-book.spec.ts": ["copilot", "books"],
   "e2e/copilot-director.spec.ts": ["copilot"],
+  "e2e/copilot-panel-flows.spec.ts": ["copilot"],
   "e2e/copilot-squads.spec.ts": ["copilot", "design"],
   "e2e/copilot-scope.spec.ts": ["copilot"],
   "e2e/copilot-environments.spec.ts": ["copilot", "design"],

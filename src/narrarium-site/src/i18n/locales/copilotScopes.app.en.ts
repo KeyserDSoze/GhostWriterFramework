@@ -24,16 +24,18 @@ const copilotScopesAppEn = {
       },
       settings: {
         title: "Settings",
-        summary: "Settings: I read what is set (never keys, tokens or passwords) and explain each tab. I do not change settings myself.",
+        summary: "Settings: I read what is set (never keys, tokens or passwords) and explain each tab. I only change one AI task's route, to a model you set up, when you confirm.",
         cap: {
           "read-config": "Tell what is configured: the AI integrations and models, which task has a route, the limits, the tools of the Copilot that are off. Keys only as set or not set.",
           "read-sync": "Tell the state of this book's sync with GitHub: what is not published yet, when GitHub was last checked.",
-          "explain-settings": "Explain each Settings tab (AI integrations, router, tools, GitHub, speech…) and where to change what you want."
+          "explain-settings": "Explain each Settings tab (AI integrations, router, tools, GitHub, speech…) and where to change what you want.",
+          "change-route": "Change the model one AI task uses, among the integrations and models you already configured: I show the price difference, you confirm, and you can put it back. Never keys, new integrations, limits or tools."
         },
         ex: {
           "read-config": "Which model serves the Copilot?",
           "read-sync": "Is my book published on GitHub?",
-          "explain-settings": "Which tab sets the model for the Copilot?"
+          "explain-settings": "Which tab sets the model for the Copilot?",
+          "change-route": "Use the cheaper model for the Provocateurs."
         },
         starter: {
           config: {
@@ -55,14 +57,16 @@ const copilotScopesAppEn = {
       },
       costs: {
         title: "Costs",
-        summary: "Costs: I read what the AI spent and explain why, by task, model, book and day, against your budgets. I only explain; budgets and limits are yours to change.",
+        summary: "Costs: I read what the AI spent and explain why, by task, model, book and day, against your budgets. Budgets and limits are yours to change; I can propose a cheaper model for one task, which you confirm.",
         cap: {
           "read-costs": "Tell what the AI spent and why: by source, task, model, book and day, and how the budgets stand.",
-          "explain-budgets": "Explain how budgets, warnings and limits work, and what a cost line means."
+          "explain-budgets": "Explain how budgets, warnings and limits work, and what a cost line means.",
+          "change-route": "Change the model one AI task uses, among the models you already configured, with the price difference shown; you confirm and can put it back."
         },
         ex: {
           "read-costs": "Why did I spend so much on the autopilot this month?",
-          "explain-budgets": "What happens when a budget is reached?"
+          "explain-budgets": "What happens when a budget is reached?",
+          "change-route": "Use a cheaper model for the audits."
         },
         starter: {
           month: {
@@ -218,14 +222,16 @@ const copilotScopesAppEn = {
       },
       autopilot: {
         title: "Autopilot",
-        summary: "The pilot of this book's autopilot: I read its stages, progress, plan and what it does next, and explain them. I never start, stop or change it, and never touch its consent settings.",
+        summary: "The pilot of this book's autopilot: I read its stages, progress, plan and what it does next, and explain them. I never start, pause or stop it and never touch its consent settings; I can propose a change of its plan, which you confirm and the autopilot may still refuse.",
         cap: {
           "read-pilot": "Tell what the autopilot is doing: the six stages, their squads and progress, the plan's limits, what is left and what it may cost.",
           "read-next": "Tell what it does next: what the main button does, and whether it waits on you.",
+          "change-plan": "Change the plan: switch a stage on or off, choose a stage's squad, where it stops, how it validates, whether it asks before each stage, or the chapters. You confirm; the engine may refuse, with its reason. Never the Director's consent or the budget.",
           "explain-where": "Say which button or tab starts, pauses or changes the plan; you press it, not me.",
           "open-pages": "Open the page of a stage (the Studio, Scripting or Writing)."
         },
         ex: {
+          "change-plan": "Stop the autopilot after the design stage.",
           "read-pilot": "What is the autopilot doing and what will it do next?",
           "read-next": "What does the main button do?"
         },

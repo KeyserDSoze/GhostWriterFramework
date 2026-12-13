@@ -2,6 +2,8 @@ import { editorialPreset, type EditorialPresetId } from "narrarium-engine";
 import { toolRefused, type ScopedToolOutcome } from "@/assistant/scopedTools";
 import type { PageTool } from "@/assistant/pages/types";
 import { COPILOT_APPLY_POLICIES } from "@/assistant/environment/shared";
+import { controlRunTool } from "@/assistant/environment/runControl";
+import { memoryChangeTool } from "@/assistant/environment/memoryChange";
 import { ENVIRONMENT_TOOLS } from "@/assistant/environment/registry";
 import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTools";
 import { isCopilotToolIdEnabled } from "@/assistant/tools/registry";
@@ -21,7 +23,14 @@ function refusal(id: string, why: string): ScopedToolOutcome {
   return toolRefused(id, `${id}: Brainstorm works on the design of the book only (${why}), so nothing was run. Prose, Scripts and chapters are written with the Copilot.`);
 }
 
-function designOnly(tool: PageTool): PageTool {
+/** The tools whose own check is the design (a run of Scripts or prose is not controlled from here, a change-set that touched prose is not undone from here). */
+const DESIGN_VARIANTS: Readonly<Record<string, PageTool>> = {
+  "control-run": controlRunTool(true) as unknown as PageTool,
+  "propose-memory-change": memoryChangeTool(true) as unknown as PageTool,
+};
+
+function designOnly(original: PageTool): PageTool {
+  const tool = DESIGN_VARIANTS[original.id] ?? original;
   return {
     ...tool,
     async run(args, env) {

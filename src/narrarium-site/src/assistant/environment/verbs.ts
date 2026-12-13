@@ -17,4 +17,7 @@ export const ENVIRONMENT_MUTATION_VERBS: Readonly<Record<EnvironmentWriteToolId,
   "merge-versions": /\b(merge|combine|blend|fondi|fondere|unisci|unire|combina|combinare)\b/i,
   "ask-readers": /\b(ask|have|let|chiedi|chiedere|fai|fare|lascia|lasciare)\b/i,
   "ask-director": /\b(ask|have|let|chiedi|chiedere|fai|fare|lascia|lasciare)\b/i,
+  "control-run": /\b(cancel|stop|abort|continue|carry on|resume|annulla|annullare|ferma|fermare|interrompi|continua|continuare|riprendi|riprendere)\b/i,
+  "restore-design-version": /\b(restore|roll back|revert|ripristina|ripristinare|ripristini|ripristino|ritorna|torna)\b/i,
+  "propose-memory-change": /\b(forget|promote|undo|dimentica|dimenticare|promuovi|promuovere|annulla|annullare)\b/i,
 };

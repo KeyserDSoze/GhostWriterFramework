@@ -3,6 +3,9 @@ import { consolidationTool, generateProse, setInstruction, startRun, unitStatus 
 import { askReaders, generateScript, mergeVersions, regenerate } from "@/assistant/environment/versionOps";
 import { askDirector, compareVersions, decideProposal } from "@/assistant/environment/versions";
 import { queryMemory, queryNetwork } from "@/assistant/environment/queries";
+import { controlRun } from "@/assistant/environment/runControl";
+import { restoreDesignVersion } from "@/assistant/environment/designRestore";
+import { memoryChange } from "@/assistant/environment/memoryChange";
 
 /** Every tool of the three environments, in the order the model reads them: what reads first, then what proposes changes. */
 export const ENVIRONMENT_TOOLS: readonly EnvironmentTool[] = [
@@ -21,6 +24,9 @@ export const ENVIRONMENT_TOOLS: readonly EnvironmentTool[] = [
   mergeVersions,
   askReaders,
   askDirector,
+  controlRun,
+  restoreDesignVersion,
+  memoryChange,
 ];
 
 export function environmentTool(id: string): EnvironmentTool | undefined {

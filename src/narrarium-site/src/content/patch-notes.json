@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.173.0",
+    "date": "2026-12-13",
+    "en": {
+      "title": "The Copilot controls Studio runs, memory and thread points, and proposes route and pilot changes you confirm",
+      "summary": "More of what the mouse does is now also a Copilot proposal: cancel, continue and resume a Studio run, restore a Design version, forget or promote a memory record, edit thread points, change one task's model route, and edit the autopilot's plan. Every change waits for your confirmation.",
+      "changes": [
+        "In the Studio the Copilot can cancel, continue or resume a run (with the cost shown), restore a saved version of the Design (showing every file that changes) and handle the Memory: forget a record, promote it with a design run, or undo a change-set that no file has changed since. Nothing runs before you confirm, and the memory files are never written directly.",
+        "On the Network the Copilot reads the narrative threads and proposes changes to their points (approve, abandon, chapter, evidence, a new point) as a reviewed proposal.",
+        "On the Settings and Costs pages it can propose the route of one chat task among models you already configured, with the price difference before and after and a button to put the previous route back; it never touches a key, an account or a limit. On the Autopilot page it can propose a change to the plan (stages on or off, squad of a stage, where to stop, validation) with a confirm card, and it never changes the Director's consent."
+      ]
+    },
+    "it": {
+      "title": "Il Copilot controlla i giri dello Studio, la memoria e i punti dei fili, e propone cambi di instradamento e del pilota che confermi",
+      "summary": "Più cose che si fanno con il mouse sono ora anche una proposta del Copilot: annullare, continuare e riprendere un giro dello Studio, ripristinare una versione del progetto, dimenticare o promuovere un record della memoria, modificare i punti dei fili, cambiare il percorso del modello di un compito e modificare il piano dell'autopilot. Ogni modifica aspetta la tua conferma.",
+      "changes": [
+        "Nello Studio il Copilot può annullare, continuare o riprendere un giro (con il costo mostrato), ripristinare una versione salvata del progetto (mostrando ogni file che cambia) e gestire la Memoria: dimenticare un record, promuoverlo con un giro di progetto o annullare un gruppo di modifiche che nessun file ha cambiato da allora. Nulla parte prima della tua conferma e i file della memoria non vengono mai scritti direttamente.",
+        "Nella Rete il Copilot legge i fili narrativi e propone modifiche ai loro punti (approva, abbandona, capitolo, prova, un nuovo punto) come proposta da rivedere.",
+        "Nelle pagine Impostazioni e Costi può proporre il percorso di un compito di chat tra modelli che hai già configurato, con la differenza di prezzo prima e dopo e un pulsante per rimettere il percorso precedente; non tocca mai una chiave, un account o un limite. Nella pagina Autopilot può proporre una modifica al piano (fasi attive o no, squadra di una fase, dove fermarsi, convalida) con una scheda di conferma, e non cambia mai il consenso del Direttore."
+      ]
+    }
+  },
+  {
     "version": "0.172.2",
     "date": "2026-12-13",
     "en": {

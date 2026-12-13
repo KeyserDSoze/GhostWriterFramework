@@ -3,6 +3,7 @@ import { create } from "zustand";
 import type { DecisionConflict } from "narrarium-engine";
 import type { EntityKind } from "@/narrarium/canon";
 import type { EnvironmentActionOutcome, EnvironmentActionPreview, EnvironmentWriteToolId } from "@/assistant/environment/ids";
+import type { ProposedPilotEdit, RouteShape, RouteTargetShape, SettingsActionOutcome, SettingsActionPreview } from "@/assistant/settingsActions";
 
 export interface AssistantAttachment {
   id: string;
@@ -191,6 +192,29 @@ export type AssistantAction = (
       preview: EnvironmentActionPreview;
       /** What became of it once confirmed. */
       outcome?: EnvironmentActionOutcome;
+    }
+  | {
+      /**
+       * The route of ONE task of the AI router, changed to a model of an integration the author already configured: nothing is saved until the author confirms it. `before` is the task's
+       * route as it was (what «Put it back» restores); a target is an integration and a model, never a key.
+       */
+      kind: "confirm-route-change";
+      bookId: string;
+      task: string;
+      /** 0 is the primary, k the fallback k. */
+      level: number;
+      target: RouteTargetShape;
+      before: RouteShape | null;
+      preview: SettingsActionPreview;
+      outcome?: SettingsActionOutcome;
+    }
+  | {
+      /** A change of the autopilot's pilot plan, through the engine's own `applyPilotEdit` once the author confirms it. It has no field for the author's consent. */
+      kind: "confirm-pilot-edit";
+      bookId: string;
+      edit: ProposedPilotEdit;
+      preview: SettingsActionPreview;
+      outcome?: SettingsActionOutcome;
     }
 ) & Partial<AssistantActionProvenance>;
 

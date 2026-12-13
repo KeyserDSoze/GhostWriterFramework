@@ -73,7 +73,10 @@ test("the answer on a page lists that page's capabilities, in the language asked
   const planning = capabilitiesAnswer(scopeById("planning-studio"), en, everything);
   assert.match(planning, /^\*\*Copilot · Brainstorm · Planning · Studio\*\*/);
   const settings = capabilitiesAnswer(scopeById("settings"), en, everything);
-  assert.doesNotMatch(settings, /Proposes|Runs/);
+  // The one thing Settings proposes: the route of one task, with the price difference (a confirm card); it runs nothing.
+  assert.match(settings, /✏️ \*\*Proposes\*\* — Change the model one AI task uses.*price difference/);
+  assert.doesNotMatch(settings, /Runs/);
+  assert.doesNotMatch(capabilitiesAnswer(scopeById("app"), en, everything), /Proposes|Runs/);
 });
 
 test("a capability that is off, or has no book, says why instead of being listed as on", () => {

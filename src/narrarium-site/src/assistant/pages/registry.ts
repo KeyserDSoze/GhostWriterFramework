@@ -39,6 +39,7 @@ const LOADERS: Partial<Record<PageId, () => Promise<PageCapability>>> = {
   annotations: () => import("@/assistant/pages/annotations").then((module) => module.annotationsPage),
   "book-settings": () => import("@/assistant/pages/bookSettings").then((module) => module.bookSettingsPage),
   audit: () => import("@/assistant/pages/audit").then((module) => module.auditPage),
+  network: () => import("@/assistant/pages/network").then((module) => module.networkPage),
 };
 
 /** The words that name what a page is about, in English and in Italian: a request that has them, and changes something, is about that page. */
@@ -58,6 +59,7 @@ const PAGE_SUBJECTS: Partial<Record<PageId, RegExp>> = {
   research: /(?<![\p{L}])(?:research files?|research notes?|file di ricerca|note di ricerca)(?![\p{L}])/iu,
   "book-settings": /(?<![\p{L}])(?:book title|title of (?:the|this) book|titolo del libro|book language|language of (?:the|this) book|lingua del libro|book metadata|metadati del libro)(?![\p{L}])/iu,
   audit: /(?<![\p{L}])(?:audit findings?|findings? of the audit|problemi dell'audit|segnalazioni dell'audit)(?![\p{L}])/iu,
+  network: /(?<![\p{L}])(?:thread points?|points? of (?:the |a )?threads?|punt[oi] (?:del|dei) fil[oi]|narrative threads?|fil[oi] narrativ[oi]|narrative network|rete narrativa)(?![\p{L}])/iu,
 };
 
 /**

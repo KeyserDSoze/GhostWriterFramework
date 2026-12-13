@@ -14,7 +14,7 @@ import type { AppSettings, BookEntry } from "@/types/settings";
  */
 export type PageId =
   | "readers" | "ghostwriters" | "director" | "evaluation-style" | "autopilot-settings" | "canon" | "assets" | "provocateurs" | "guardians"
-  | "squads" | "brainstormer" | "researchers" | "auditors" | "team-hub" | "chapter" | "environments" | "planning" | "autopilot" | "research" | "app-state" | "annotations" | "book-settings" | "audit";
+  | "squads" | "brainstormer" | "researchers" | "auditors" | "team-hub" | "chapter" | "environments" | "planning" | "autopilot" | "research" | "app-state" | "annotations" | "book-settings" | "audit" | "network";
 
 /**
  * What the page shows the author right now that its files do not say (a filter, a selection), as the page publishes it on its root element: `data-copilot-page`

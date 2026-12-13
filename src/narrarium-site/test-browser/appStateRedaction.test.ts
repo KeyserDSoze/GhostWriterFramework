@@ -54,12 +54,12 @@ describe("the app state read by the Copilot", () => {
     expect(syncStateText({ book, branch: "main", settings: settings(), snapshot: null, italian: true })).toContain("copia di lavoro");
   });
 
-  it("has only read tools, and the research page reads besides the one reviewed proposal it makes", () => {
-    for (const tool of appStatePage.tools) {
+  it("has read tools and one reviewed proposal (the route of one task), and the research page reads besides the one reviewed proposal it makes", () => {
+    for (const tool of appStatePage.tools.filter((entry) => entry.id !== "propose_route_change")) {
       expect(tool.id).toMatch(/^read_/);
       expect(tool.writes).toBeUndefined();
     }
     expect(researchPage.tools.map((tool) => [tool.id, Boolean(tool.writes)])).toEqual([["read_research", false], ["propose_research_changes", true]]);
-    expect(appStatePage.tools.map((tool) => tool.id)).toEqual(["read_app_settings", "read_costs", "read_sync_state"]);
+    expect(appStatePage.tools.map((tool) => [tool.id, Boolean(tool.writes)])).toEqual([["read_app_settings", false], ["read_costs", false], ["read_sync_state", false], ["propose_route_change", true]]);
   });
 });

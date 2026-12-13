@@ -112,7 +112,7 @@ const LABELS: Record<string, Label[]> = {
   ],
   "copilot-tools": [
     "copilotTools.areas.environments",
-    ...["unit-status", "compare-versions", "query-network", "query-memory", "consolidate-units", "reopen-units", "set-instruction", "decide-proposal", "start-editorial-run", "generate-script-proposal", "generate-prose-proposal", "merge-versions", "regenerate-with-prompt", "ask-readers", "ask-director"].map((tool) => `copilotTools.tools.${tool}.name`),
+    ...["unit-status", "compare-versions", "query-network", "query-memory", "consolidate-units", "reopen-units", "set-instruction", "decide-proposal", "start-editorial-run", "generate-script-proposal", "generate-prose-proposal", "merge-versions", "regenerate-with-prompt", "ask-readers", "ask-director", "control-run", "restore-design-version", "propose-memory-change"].map((tool) => `copilotTools.tools.${tool}.name`),
     "environmentCopilot.card.label", "environmentCopilot.card.instructions", "environmentCopilot.card.warnings", "environmentCopilot.card.cancel",
     "copilotSelection.group", "copilotSelection.ask", "copilotSelection.explain", "copilotSelection.edit", "copilotSelection.regenerate", "copilotSelection.merge",
     "routing.task.provocateurs", "routing.task.guardians",

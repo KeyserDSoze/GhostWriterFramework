@@ -1,6 +1,7 @@
 import type { AssistantAction, AssistantActionProvenance } from "@/assistant/store";
 import { isValidGitBranchName } from "../github/branchNameParser.ts";
 import { isEnvironmentActionShape } from "./environment/ids.ts";
+import { isPilotEditShape, isRouteChangeShape } from "./settingsActions.ts";
 import { IMMEDIATE_WRITER_IDS } from "./writers/guards.ts";
 
 export const ASSISTANT_ACTION_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
@@ -155,6 +156,8 @@ export function isValidAssistantActionShape(action: AssistantAction): boolean {
   if (action.kind === "raise-routing-limit") return (action.key === "maxTokenAttempts" || action.key === "maxEstimatedCost") && Number.isFinite(action.from) && Number.isFinite(action.to) && action.to > action.from;
   if (action.kind === "read-aloud") return Array.isArray(action.paths) && action.paths.length > 0 && action.paths.every(safePath);
   if (action.kind === "confirm-environment-action") return isEnvironmentActionShape(action);
+  if (action.kind === "confirm-route-change") return isRouteChangeShape(action);
+  if (action.kind === "confirm-pilot-edit") return isPilotEditShape(action);
   return false;
 }
 

@@ -2,6 +2,7 @@ import type { AssistantAction, AssistantFileUpdate, ContextCompaction, ContextLa
 import { emptyAssistantArchiveRollup, emptyAssistantSessionArchive, normalizeAssistantSession } from "./store.ts";
 import { hasAssistantActionProvenance, isDeletableProposalPath } from "./actionValidation.ts";
 import { isEnvironmentActionShape } from "./environment/ids.ts";
+import { isPilotEditShape, isRouteChangeShape } from "./settingsActions.ts";
 
 export const ASSISTANT_SESSION_SCHEMA_VERSION = 1 as const;
 export const MAX_ASSISTANT_SESSION_BYTES = 8 * 1024 * 1024;
@@ -172,6 +173,18 @@ function action(value: unknown, label: string): AssistantAction {
       // A change of the environments keeps its arguments and its card as the tool wrote them: checked again (the tool's own schema) before it runs.
       const kept = { kind, bookId: bookId(), tool: raw.tool, args: raw.args, preview: raw.preview, ...(raw.outcome === undefined ? {} : { outcome: raw.outcome }) };
       if (!isEnvironmentActionShape(kept)) throw new AssistantSessionValidationError(`${label} is not a change of the environments.`);
+      return { ...common, ...kept } as AssistantAction;
+    }
+    case "confirm-route-change": {
+      // The route of one task, as the tool wrote it: an integration and a model, never anything else (a key in it is refused).
+      const kept = { kind, bookId: bookId(), task: raw.task, level: raw.level, target: raw.target, before: raw.before, preview: raw.preview, ...(raw.outcome === undefined ? {} : { outcome: raw.outcome }) };
+      if (!isRouteChangeShape(kept)) throw new AssistantSessionValidationError(`${label} is not a change of a route.`);
+      return { ...common, ...kept } as AssistantAction;
+    }
+    case "confirm-pilot-edit": {
+      // A pilot edit has no field for the author's consent: one that carries it is refused.
+      const kept = { kind, bookId: bookId(), edit: raw.edit, preview: raw.preview, ...(raw.outcome === undefined ? {} : { outcome: raw.outcome }) };
+      if (!isPilotEditShape(kept)) throw new AssistantSessionValidationError(`${label} is not a change of the pilot.`);
       return { ...common, ...kept } as AssistantAction;
     }
     default: throw new AssistantSessionValidationError(`${label}.kind is unknown.`);
