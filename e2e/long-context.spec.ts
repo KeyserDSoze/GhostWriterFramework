@@ -37,8 +37,7 @@ test.beforeAll(async () => {
   ai = await startProvider({
     answers: {
       // A long answer each time: about 3,000 tokens.
-      // (1,000 words, no more: the instructions of every request carry the tools of all the pages, about a quarter of this small window, so longer answers would make the chat compact a second time before `/compact`.)
-      copilot_turn: (user) => ({ reply: `Answer to «${/Turn \d+/.exec(user.slice(user.lastIndexOf("<current_request")))?.[0] ?? "the request"}»: ${words(1_000, user.length)}`, calls: [] }),
+      copilot_turn: (user) => ({ reply: `Answer to «${/Turn \d+/.exec(user.slice(user.lastIndexOf("<current_request")))?.[0] ?? "the request"}»: ${words(1_800, user.length)}`, calls: [] }),
     },
     prose: (_user, system) => (system.startsWith("Merge the previous summary") ? `${SUMMARY}\n- Summary number ${(summaries += 1)}.` : undefined),
     usage: ({ system, user, tool, raw }) => {

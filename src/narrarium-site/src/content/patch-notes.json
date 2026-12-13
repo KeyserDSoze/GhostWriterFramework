@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.171.2",
+    "date": "2026-12-13",
+    "en": {
+      "title": "A lighter Copilot: it carries only the tools of the page you are on",
+      "summary": "Every Copilot request used to carry the description of every tool of every page. Now it carries only the tools of the page you are on, a short line each, so it answers faster and costs less; the tools of other pages are still there, and the Copilot looks them up when a request needs them.",
+      "changes": [
+        "The instructions the Copilot sends with each request are about eight times shorter (a chapter page went from about 34,000 to about 3,600 characters), so replies start sooner and cost less, and a long chat reaches its context limit later.",
+        "From a chapter you can still ask «make the director stricter»: the Copilot asks for the list of tools of the other pages, finds the right one and proposes the change for you to review, exactly as before.",
+        "«What can I do here?» and «What tools do you have?» are still answered at once, without calling the model; the ⓘ in the Copilot header now says that the tools of other pages are found when a request needs them. In Planning, Copilot · Brainstorm lists its Design tools more briefly."
+      ]
+    },
+    "it": {
+      "title": "Un Copilot più leggero: porta solo gli strumenti della pagina in cui sei",
+      "summary": "Ogni richiesta al Copilot portava la descrizione di tutti gli strumenti di tutte le pagine. Ora porta solo quelli della pagina in cui sei, una riga ciascuno, quindi risponde più in fretta e costa meno; gli strumenti delle altre pagine ci sono ancora, e il Copilot li cerca quando una richiesta ne ha bisogno.",
+      "changes": [
+        "Le istruzioni che il Copilot invia con ogni richiesta sono circa otto volte più corte (una pagina di capitolo è passata da circa 34.000 a circa 3.600 caratteri), così le risposte partono prima e costano meno, e una chat lunga raggiunge più tardi il limite di contesto.",
+        "Da un capitolo puoi ancora chiedere «rendi il direttore più severo»: il Copilot chiede l'elenco degli strumenti delle altre pagine, trova quello giusto e propone la modifica da rivedere, esattamente come prima.",
+        "«Cosa posso fare qui?» e «Che strumenti hai?» ricevono ancora risposta subito, senza chiamare il modello; il pulsante ⓘ nell'intestazione del Copilot dice ora che gli strumenti delle altre pagine si trovano quando una richiesta ne ha bisogno. In Progettazione, Copilot · Brainstorm elenca più brevemente i suoi strumenti di progettazione."
+      ]
+    }
+  },
+  {
     "version": "0.171.1",
     "date": "2026-12-13",
     "en": {

@@ -136,5 +136,5 @@ export async function loadPage(input: BookEnvInput, options: { lazyState?: boole
 
 /** What the model is told of the page, in its instructions: the page's own lines, and that the page comes first (its state goes as data). */
 export function pageInstruction(capability: Pick<PageCapability, "prompt">): string {
-  return `CURRENT PAGE. ${capability.prompt}\nWork on this page first: a request that could be about it is about it. Everything else you can do stays available.`;
+  return `CURRENT PAGE. ${capability.prompt}\nWork on this page first: a request that could be about it is about it. The tools of the other pages are found with tools_of.`;
 }

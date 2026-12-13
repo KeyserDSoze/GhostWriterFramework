@@ -8,6 +8,7 @@ const copilotScopesUiIt = {
       try: "Prova",
       tools: "Strumenti per il Copilot (Impostazioni)",
       showAll: "Mostra tutti gli strumenti",
+      elsewhere: "Gli strumenti delle altre pagine non sono elencati qui: li cerco quando una richiesta ne ha bisogno.",
       close: "Chiudi",
       showAllPrompt: "Che strumenti hai?",
     },

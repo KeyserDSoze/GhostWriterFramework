@@ -7,8 +7,8 @@ import { brainstormContextText, loadBrainstormContext } from "@/assistant/brains
 import { brainstormLanguage, brainstormSystemPrompt } from "@/assistant/brainstorm/prompts";
 import { runBrainstormTool } from "@/assistant/brainstorm/tools";
 import type { PageEnv, PageTool } from "@/assistant/pages/types";
-import { runScopedTool, scopedToolLines } from "@/assistant/scopedTools";
-import { scopeInstruction, toolsOfScope } from "@/assistant/scopes/describe";
+import { compactToolLines, runScopedTool } from "@/assistant/scopedTools";
+import { scopeBrief, toolsOfScope } from "@/assistant/scopes/describe";
 import type { ScopeDefinition } from "@/assistant/scopes/types";
 import i18n from "@/i18n";
 import { buildScopeHelpMessage } from "@/assistant/orchestrator";
@@ -125,7 +125,7 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
   // The book first, then the conversation, then the request and what the tools read: each turn of a conversation, and each round of a turn, has in common with the one before everything up to where it differs,
   // which a provider that caches the start of a prompt serves from its cache (with the request first, as it was, they had in common only the instructions). The words are the same as before; only their order is not.
   const messages = (results: readonly string[], last: boolean): LlmMessage[] => [
-    { role: "system", content: `${brainstormSystemPrompt(language, scopedToolLines(design))}${input.scope ? `\n\n${scopeInstruction(input.scope, i18n.getFixedT("en"))}` : ""}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
+    { role: "system", content: `${brainstormSystemPrompt(language, compactToolLines(design))}${input.scope ? `\n\n${scopeBrief(input.scope, i18n.getFixedT("en"))}` : ""}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
     {
       role: "user",
       content: [

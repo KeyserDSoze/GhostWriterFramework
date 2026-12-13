@@ -36,6 +36,23 @@ export function scopedToolLines(tools: ReadonlyArray<Pick<ScopedTool<unknown, un
   return tools.map((tool) => `- ${tool.id} ${tool.args}: ${tool.description}.`);
 }
 
+/** The first `words` words of a text, cut at its first sentence or clause: what a prompt says of a tool before the model asks for more. */
+export function firstWords(text: string, words: number): string {
+  const clause = text.trim().split(/(?<=[.;:])\s|\s[—–]\s/)[0] ?? "";
+  const list = clause.replace(/[.;:]+$/, "").split(/\s+/).filter(Boolean);
+  return list.length > words ? `${list.slice(0, words).join(" ")}…` : list.join(" ");
+}
+
+/** The tools of the page the author is on, as the prompt has them: id, arguments and one short line (the full description comes with `tools_of`). */
+export function compactToolLines(tools: ReadonlyArray<Pick<ScopedTool<unknown, unknown>, "id" | "args" | "description">>, words = 12): string[] {
+  return tools.map((tool) => `- ${tool.id} ${tool.args}: ${firstWords(tool.description, words)}.`);
+}
+
+/** The index of tools: one line each, id and at most eight words. */
+export function indexToolLines(tools: ReadonlyArray<{ id: string; description: string }>): string[] {
+  return tools.map((tool) => `- ${tool.id} — ${firstWords(tool.description, 8)}`);
+}
+
 /** Runs one call of the model: a tool of the scope with valid arguments, or nothing at all (a refusal the model and the author are told). */
 export async function runScopedTool<E>(
   registry: ReadonlyMap<string, ScopedTool<never, E>>,

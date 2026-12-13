@@ -8,6 +8,7 @@ const copilotScopesUiEn = {
       try: "Try",
       tools: "Tools for Copilot (Settings)",
       showAll: "Show all tools",
+      elsewhere: "The tools of the other pages are not listed here: I look them up when a request needs them.",
       close: "Close",
       showAllPrompt: "What tools do you have?",
     },

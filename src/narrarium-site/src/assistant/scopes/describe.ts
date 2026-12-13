@@ -71,6 +71,11 @@ export function capabilitiesAnswer(scope: ScopeDefinition, t: Translate, availab
   ].filter(Boolean).join("\n\n");
 }
 
+/** The short paragraph about the page that every request carries: its name and what the Copilot is there (what it can do is in its tools, in the ⓘ and in «what can I do?»). */
+export function scopeBrief(scope: ScopeDefinition, t: Translate): string {
+  return `THE PAGE. The author is on «${t(scope.title)}» (${t(`copilotScopes.mode.${scope.mode}`)}): ${t(scope.summary)}`;
+}
+
 /** What the model is told of the scope, in its instructions (it answers «can you create a squad?» truthfully): `t` speaks English. */
 export function scopeInstruction(scope: ScopeDefinition, t: Translate): string {
   const caps = capabilitiesOf(scope).map((capability) => `- ${t(capability.text)}${capability.tools.length ? ` (${capability.tools.join(", ")})` : ""}`);

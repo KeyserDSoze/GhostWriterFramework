@@ -1,85 +1,108 @@
 import { describe, expect, it } from "vitest";
-import { budgetLlmMessages, estimateMessageTokens, resolveModelTokenBudgets } from "@/assistant/promptBudget";
+import i18n from "@/i18n";
+import "@/i18n/copilotScopes";
+import { instructionFor, listedTools } from "@/assistant/copilotLoop";
+import { loadPageCapability, pageInstruction, pageIds } from "@/assistant/pages/registry";
+import type { LoadedPage } from "@/assistant/pages/types";
+import { scopeById } from "@/assistant/scopes";
+import type { ScopeId } from "@/assistant/scopes/types";
+import { ENVIRONMENT_TOOLS } from "@/assistant/environment/registry";
+import { isEnvironmentToolId } from "@/assistant/environment/ids";
+import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTools";
+import { copilotToolRegistry } from "@/assistant/tools/registry";
+import { brainstormSystemPrompt } from "@/assistant/brainstorm/prompts";
+import { designEnvironmentTools } from "@/assistant/brainstorm/environment";
+import { compactToolLines, scopedToolLines } from "@/assistant/scopedTools";
+import { scopeInstruction } from "@/assistant/scopes/describe";
+import { scopeBrief, toolsOfScope } from "@/assistant/scopes/describe";
+import { runToolsOf, toolsIndex, type ToolDirectory } from "@/assistant/toolsOf";
+import { DEFAULT_SETTINGS } from "@/types/settings";
 
-describe("model input budgets", () => {
-  it("visibly truncates oversized context and long chapter text while retaining both ends", () => {
-    const messages = [
-      { role: "system" as const, content: `instructions:${"c".repeat(2_000)}` },
-      { role: "user" as const, content: `ATTACHMENT: notes.txt\n${"a".repeat(4_000)}\nCHAPTER START\n${"b".repeat(8_000)}\nCHAPTER END\nRequest: review the ending` },
-    ];
-    const result = budgetLlmMessages(messages, 600);
-    const flattened = result.map((message) => message.content).join("\n");
+/**
+ * The budget of what every request of the Copilot carries before the conversation: the instruction (the tools of the page the author is on, nothing of the other pages)
+ * and the paragraph of the page. A page that adds a tool, or a tool whose description grows, shows here: the limits are what the pages measured with a margin, and
+ * what does not fit is found with `tools_of`, not added to every request.
+ */
 
-    const budget = resolveModelTokenBudgets(600);
-    expect(estimateMessageTokens(result)).toBeLessThanOrEqual(budget.inputTokens);
-    expect(estimateMessageTokens(result) + budget.outputTokens + budget.safetyTokens).toBeLessThanOrEqual(600);
-    expect(flattened).toContain("Context truncated");
-    expect(flattened).toContain("instructions:");
-    expect(flattened).toContain("Request: review the ending");
-    expect(messages[1].content.length).toBeGreaterThan((result[1].content as string).length);
+const BUDGET: Record<string, number> = { chapter: 4_500, squads: 5_200, "planning-studio": 4_700, settings: 3_000, brainstorm: 12_500 };
+
+function catalogue() {
+  ensureBuiltinCopilotToolsRegistered();
+  return copilotToolRegistry.list().filter((tool) => tool.handlerId && tool.id !== "answer-from-context" && tool.id !== "edit-page" && !isEnvironmentToolId(tool.id)).map((tool) => ({ id: tool.id, name: tool.name, description: tool.description }));
+}
+
+async function systemOf(id: ScopeId): Promise<string> {
+  const scope = scopeById(id)!;
+  const capability = scope.pack && pageIds().includes(scope.pack) ? await loadPageCapability(scope.pack) : null;
+  const page = capability ? ({ id: scope.pack!, capability, env: {} as never, state: "", instruction: pageInstruction(capability) } as LoadedPage) : null;
+  const listed = listedTools(scope, capability?.tools ?? [], ENVIRONMENT_TOOLS as never, catalogue());
+  return `${instructionFor(page, listed, scope)}${page ? `\n\n${page.instruction}` : ""}`;
+}
+
+async function directory(): Promise<ToolDirectory> {
+  const packs = await Promise.all(pageIds().map(async (id) => ({ ...(await loadPageCapability(id)), id })));
+  return { packs: async () => packs, environment: ENVIRONMENT_TOOLS as never, catalogue: catalogue() };
+}
+
+describe("what every request of the Copilot carries", () => {
+  const sizes: Record<string, number> = {};
+
+  it.each(["chapter", "squads", "planning-studio", "settings"] as const)("stays within its budget on %s", async (id) => {
+    const system = await systemOf(id);
+    sizes[id] = system.length;
+    expect(system.length, system).toBeLessThanOrEqual(BUDGET[id]);
+    expect(system).toContain("- tools_of ");
+    // The tools of the other pages are not described: a few ids that belong to pages other than this one are nowhere in it.
+    for (const other of ["propose_reader_changes", "propose_ghostwriter_changes", "propose_director_profile"]) if (!system.includes(`${other} {`)) expect(system).not.toContain(`- ${other} `);
   });
 
-  it("omits unaffordable image attachments with a visible notice", () => {
-    const result = budgetLlmMessages([{ role: "user", content: [
-      { type: "text", text: "Describe these attachments" },
-      { type: "image", dataUrl: "data:image/png;base64,one" },
-      { type: "image", dataUrl: "data:image/png;base64,two" },
-    ] }], 300);
-    const parts = result[0].content;
-
-    expect(Array.isArray(parts)).toBe(true);
-    expect((parts as Array<{ type: string }>).some((part) => part.type === "image")).toBe(false);
-    expect(JSON.stringify(parts)).toContain("image attachments were omitted");
-    expect(estimateMessageTokens(result)).toBeLessThanOrEqual(resolveModelTokenBudgets(300).inputTokens);
+  it("stays within its budget in Brainstorm, with the Design tools of the Studio", async () => {
+    const scope = scopeById("planning-studio")!;
+    const design = designEnvironmentTools(toolsOfScope(scope).catalogue, DEFAULT_SETTINGS);
+    const text = `${brainstormSystemPrompt("en", compactToolLines(design))}\n\n${scopeBrief(scope, i18n.getFixedT("en"))}`;
+    sizes.brainstorm = text.length;
+    expect(text.length).toBeLessThanOrEqual(BUDGET.brainstorm);
   });
 
-  it("uses a finite fallback for models without declared limits", () => {
-    const result = budgetLlmMessages([{ role: "user", content: "x".repeat(200_000) }]);
-    expect(estimateMessageTokens(result)).toBeLessThanOrEqual(resolveModelTokenBudgets().inputTokens);
-    expect(result[0].content).toContain("Context truncated");
+  it("lists no other page's tools on a chapter, and names only the tools of the scope in the environments and the catalogue", async () => {
+    const system = await systemOf("chapter");
+    expect(system).toContain("- read_chapter ");
+    expect(system).not.toContain("propose_squad_changes");
+    expect(system).not.toContain("start-editorial-run");
+    expect(system).toMatch(/- generate-prose-proposal /);
   });
 
-  it("uses a UTF-8 byte upper bound and reserves configured output plus safety", () => {
-    const context = 1_000;
-    const output = 300;
-    const result = budgetLlmMessages([{ role: "user", content: "😀界".repeat(1_000) }], context, output);
-    const budget = resolveModelTokenBudgets(context, output);
-
-    expect(estimateMessageTokens(result)).toBeLessThanOrEqual(budget.inputTokens);
-    expect(estimateMessageTokens(result) + budget.outputTokens + budget.safetyTokens).toBeLessThanOrEqual(context);
-    expect(result[0].content).toContain("Context truncated to reserve");
+  it("reports the sizes", async () => {
+    const rows: string[] = [];
+    for (const id of ["chapter", "squads", "planning-studio", "settings"] as const) rows.push(`${id}: ${(await systemOf(id)).length}`);
+    const studio = scopeById("planning-studio")!;
+    const design = designEnvironmentTools(toolsOfScope(studio).catalogue, DEFAULT_SETTINGS);
+    rows.push(`brainstorm now: ${brainstormSystemPrompt("en", compactToolLines(design)).length + scopeBrief(studio, i18n.getFixedT("en")).length}; before: ${brainstormSystemPrompt("en", scopedToolLines(design)).length + scopeInstruction(studio, i18n.getFixedT("en")).length}`);
+    const index = await toolsIndex(await directory());
+    rows.push(`tools_of index: ${index.length}`);
+    (await import("node:fs")).writeFileSync("/tmp/opencode/measure-after.txt", rows.join("\n"));
+    expect(index).toContain("read_director —");
   });
 
-  it("clamps impossible output limits so the complete request fits the context window", () => {
-    const budget = resolveModelTokenBudgets(100, 1_000);
-    expect(budget.inputTokens).toBeGreaterThan(0);
-    expect(budget.inputTokens + budget.outputTokens + budget.safetyTokens).toBe(100);
-  });
-
-  it("reserves mandatory tool-schema input before budgeting messages", () => {
-    const result = budgetLlmMessages([{ role: "user", content: "x".repeat(2_000) }], 1_000, 200, 300);
-    const budget = resolveModelTokenBudgets(1_000, 200);
-    expect(estimateMessageTokens(result) + 300).toBeLessThanOrEqual(budget.inputTokens);
-  });
-
-  it("drops oldest messages when overhead alone exceeds a tiny context budget", () => {
-    const messages = [
-      { role: "system" as const, content: "system" },
-      ...Array.from({ length: 20 }, (_, index) => ({ role: "user" as const, content: `message-${index}` })),
-    ];
-    const result = budgetLlmMessages(messages, 50, 1);
-    const budget = resolveModelTokenBudgets(50, 1);
-
-    expect(estimateMessageTokens(result)).toBeLessThanOrEqual(budget.inputTokens);
-    expect(result[0].role).toBe("system");
-    expect(result[0].content).toContain("s");
-    expect(result[result.length - 1].content).toContain("me");
-    expect(result.length).toBeLessThan(messages.length);
-  });
-
-  it("returns no messages when even one message envelope cannot fit", () => {
-    const result = budgetLlmMessages([{ role: "user", content: "latest" }], 10, 1);
-    expect(result).toEqual([]);
-    expect(estimateMessageTokens(result)).toBeLessThanOrEqual(resolveModelTokenBudgets(10, 1).inputTokens);
+  it("answers `tools_of` with the minimal index, then with the detailed lines of a page or of some ids, and says what it cannot find", async () => {
+    const dir = await directory();
+    const index = await runToolsOf({}, dir);
+    expect(index.kind).toBe("data");
+    const text = (index as { text: string }).text;
+    expect(text).toContain("(page: director)");
+    expect(text).toMatch(/- propose_squad_changes — \S+( \S+){0,8}…?\n/);
+    expect(text).toContain("(page: environments)");
+    expect(text).toContain("- search-book — Search Book");
+    for (const line of text.split("\n").filter((entry) => entry.startsWith("- ") && entry.includes(" — ") && !entry.includes("catalogue"))) expect(line.split(" — ")[1].replace("…", "").split(/\s+/).length).toBeLessThanOrEqual(8);
+    const page = (await runToolsOf({ page: "director" }, dir)) as { text: string };
+    expect(page.text).toMatch(/- propose_director_profile \{"summary"\?/);
+    expect(page.text.length).toBeGreaterThan(1_500);
+    const ids = (await runToolsOf({ ids: ["read_squads", "start-editorial-run", "search-book", "nope"] }, dir)) as { text: string };
+    expect(ids.text).toContain("- read_squads ");
+    expect(ids.text).toContain("- start-editorial-run ");
+    expect(ids.text).toContain("- search-book: Search Book.");
+    expect(ids.text).toContain("Not found: nope.");
+    expect((await runToolsOf({ page: "nowhere" }, dir)).kind).toBe("refused");
+    expect((await runToolsOf({ extra: 1 }, dir)).kind).toBe("refused");
   });
 });

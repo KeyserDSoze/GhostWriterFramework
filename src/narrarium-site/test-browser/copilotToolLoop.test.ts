@@ -65,9 +65,10 @@ describe("the Copilot with a model that calls tools", () => {
     expect(provider.requests[0].tool).toBe("copilot_turn");
     expect(provider.requests[0].system).toContain("YOUR TOOLS. Every round you call the function copilot_turn once");
     expect(provider.requests[0].user).toContain("A harbor town built on glass.");
-    // Every tool of the catalogue that can run is there, but the plain answer, which is the reply.
-    expect(provider.requests[0].enum).toContain("open-reader");
-    expect(provider.requests[0].enum).not.toContain("answer-from-context");
+    // The function takes any id as a string, checked when the call runs; the prompt lists no catalogue beyond the page's and points to tools_of for the rest.
+    expect(provider.requests[0].enum).toBeUndefined();
+    expect(provider.requests[0].system).toContain("- tools_of ");
+    expect(provider.requests[0].system).not.toContain("answer-from-context");
   });
 
   it("runs a tool of the catalogue with the author's own words when the model calls it, and its result answers the author", async () => {
@@ -127,7 +128,7 @@ describe("the tools of a page in the loop", () => {
     expect(readTool.run).toHaveBeenCalledWith({ part: "wall" }, env);
     expect(provider.requests).toHaveLength(2);
     expect(provider.requests[0].system).toMatch(/The tools of this page, first:\n- read_harbor \{"part":"…"\}: what the harbor page shows\./);
-    expect(provider.requests[0].enum?.[0]).toBe("read_harbor");
+    expect(provider.requests[0].enum).toBeUndefined();
     expect(provider.requests[1].user).toContain("TOOL RESULTS:\nread_harbor: The wall of the harbor is made of glass.");
   });
 
@@ -153,9 +154,11 @@ describe("the reply of a turn while it streams", () => {
     expect(turnReplySoFar('{"calls":[]')).toBe("");
   });
 
-  it("has a function whose tools are the ones the Copilot can run, in order", () => {
-    const tool = copilotTurnTool(["read_readers", "open-reader"]);
+  it("has a function whose tool is a plain string, never a list of every id there is", () => {
+    const tool = copilotTurnTool();
     expect(tool.name).toBe("copilot_turn");
-    expect((tool.parameters as { properties: { calls: { items: { properties: { tool: { enum: string[] } } } } } }).properties.calls.items.properties.tool.enum).toEqual(["read_readers", "open-reader"]);
+    const field = (tool.parameters as { properties: { calls: { items: { properties: { tool: { type: string; enum?: string[] } } } } } }).properties.calls.items.properties.tool;
+    expect(field.type).toBe("string");
+    expect(field.enum).toBeUndefined();
   });
 });

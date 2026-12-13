@@ -88,7 +88,7 @@ let book: LocalFirstBook;
 const store = () => createBrowserBookStore(book.book, book.branch);
 const read = async (path: string) => (await store().read(path))?.content ?? null;
 
-function contextOf(route: LoadedWriterContext["route"] = { kind: "book-outline", bookId: book.book.id }): LoadedWriterContext {
+function contextOf(route: LoadedWriterContext["route"] = { kind: "book-outline", bookId: book.book.id, view: "studio" }): LoadedWriterContext {
   return { route, book: book.book, structure: book.structure, chapter: null, paragraph: null, title: "Synopsis", summary: "The Synopsis of the book.", availableFiles: [], relevantFiles: [], loadedFilePaths: [], noteTargetPath: "notes.md", branch: book.branch, branchReady: true };
 }
 
@@ -116,9 +116,8 @@ describe("consolidating from the chat (§10, B03)", () => {
   it("proposes the change with the units and the instructions of the chapter, and writes nothing", async () => {
     provider.turns = [{ reply: "Here is what consolidating chapter 1 does.", calls: [{ tool: "consolidate-units", args: { level: "design", chapters: [1] } }] }];
     const message = await ask("Consolidate chapter 1 of the Synopsis");
-    // The tool is offered to the model, with its arguments, among the tools of the environments.
-    expect(provider.requests[0].enum).toContain("consolidate-units");
-    expect(provider.requests[0].system).toContain("The tools of the book's three environments");
+    // On the Studio the tool is listed for the model, with its arguments, among the tools of the environments that the page names; the others are found with tools_of.
+    expect(provider.requests[0].system).toContain("of the book's environments");
     expect(provider.requests[0].system).toMatch(/- consolidate-units \{"level"/);
     const action = actionOf(message);
     expect(action).toMatchObject({ tool: "consolidate-units", toolId: "consolidate-units", bookId: book.book.id, args: { level: "design", chapters: [1] } });
@@ -192,7 +191,7 @@ describe("the switch of a tool in Settings", () => {
     const off = settingsWith({}, { "consolidate-units": { enabled: false } });
     provider.turns = [{ reply: "Consolidating.", calls: [{ tool: "consolidate-units", args: { level: "design", chapters: [1] } }] }];
     const message = await ask("Consolidate chapter 1", off);
-    expect(provider.requests[provider.requests.length - 1]?.enum).not.toContain("consolidate-units");
+    expect(provider.requests[provider.requests.length - 1]?.system).not.toContain("consolidate-units");
     expect(message.action).toBeUndefined();
     expect(message.text).toContain("There is no «consolidate-units»: nothing of it was run.");
     // A change proposed before it was turned off is refused when the author confirms it.

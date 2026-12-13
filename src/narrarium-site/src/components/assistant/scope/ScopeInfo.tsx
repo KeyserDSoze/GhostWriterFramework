@@ -184,7 +184,8 @@ export function ScopeInfo({ scope, hasBook, onTry, onShowAll, onNavigate }: Scop
           {help.context.length > 0 && (
             <p className="mt-3 text-xs leading-5 text-muted-foreground"><span className="font-medium text-foreground">{t("copilotScopes.info.reads")}: </span>{help.context.join(" · ")}</p>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-layer pt-2 text-xs">
+          <p className="mt-3 text-xs leading-5 text-muted-foreground">{t("copilotScopes.info.elsewhere")}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-layer pt-2 text-xs">
             <Link to="/app/settings/tools" className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8" onClick={() => { setOpen(false); onNavigate?.(); }}>{t("copilotScopes.info.tools")}</Link>
             <button type="button" className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8" onClick={() => { onShowAll(); close(); }}>{t("copilotScopes.info.showAll")}</button>
           </div>

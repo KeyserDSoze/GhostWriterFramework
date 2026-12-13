@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryBookStore } from "narrarium-engine/testing";
 
 // The other pages with the Copilot, through the real AI router and the engine's client, with a fake OpenAI-compatible provider: a model that calls tools
-// proposes the Ghostwriters page's batch from its page, and the director's from a chapter (the tools of every page stay available everywhere); a model that
+// proposes the Ghostwriters page's batch from its page, and the director's from another page (the tools of every page stay callable everywhere, found with `tools_of`); a model that
 // cannot gets to the change of an entry of the canon through the page's keyword rule, for an Italian request. Nothing is written before the author applies it.
 
 const files = vi.hoisted(() => ({ store: null as unknown as InstanceType<typeof import("narrarium-engine/testing").MemoryBookStore> }));
@@ -100,14 +100,32 @@ describe("the Copilot on the other pages of a book", () => {
     expect([...files.store.files.keys()]).not.toContain("ghostwriters/gothic.md");
   });
 
-  it("keeps the tools of every page available elsewhere: the director's batch from a page that has no contract of its own", async () => {
-    provider.answers.copilot_turn = [() => ({ reply: "A stricter director.", calls: [{ tool: "propose_director_changes", args: { set: { strictness: 9 } } }] })];
+  it("keeps the tools of every page available elsewhere, found on request: the director's batch from a page that has no contract of its own", async () => {
+    provider.answers.copilot_turn = [
+      () => ({ reply: "Let me see what exists.", calls: [{ tool: "tools_of", args: { page: "director" } }] }),
+      () => ({ reply: "A stricter director.", calls: [{ tool: "propose_director_changes", args: { set: { strictness: 9 } } }] }),
+    ];
     const message = await ask("make the director stricter", "/app/books/book-1/export");
     expect(provider.requests[0].system).not.toContain("CURRENT PAGE.");
-    expect(provider.requests[0].system).toMatch(/The tools of the other pages of the book, for a request about them:\n[\s\S]*- propose_director_changes/);
+    // The prompt does not describe the tools of other pages; tools_of does, and the model calls the tool in the next round.
+    expect(provider.requests[0].system).not.toContain("propose_director_changes");
+    expect(provider.requests[0].system).toContain("- tools_of ");
+    expect(provider.requests[1].user).toMatch(/tools_of: - read_director[\s\S]*- propose_director_changes \{/);
     const action = message.action as unknown as Proposal;
     expect(action.review.page).toBe("director");
     expect(action.updates.map((update) => update.path)).toEqual(["director.md"]);
+    expect(action.kind).toBe("apply-file-updates");
+  });
+
+  it("calls a tool of another page even before it was described: it is a proposal the author reviews, and an id that does not exist says to ask tools_of", async () => {
+    provider.answers.copilot_turn = [
+      () => ({ reply: "Trying.", calls: [{ tool: "no_such_tool", args: {} }] }),
+      () => ({ reply: "A stricter director.", calls: [{ tool: "propose_director_changes", args: { set: { strictness: 9 } } }] }),
+    ];
+    const message = await ask("make the director stricter", "/app/books/book-1/export");
+    expect(provider.requests[1].user).toContain("no_such_tool (refused): There is no tool «no_such_tool», so nothing was run. Call tools_of to see the tools that exist.");
+    expect((message.action as unknown as Proposal).review.page).toBe("director");
+    expect([...files.store.files.keys()]).not.toContain("director.md");
   });
 
   it("changes the entry of the canon with a model that cannot call tools, for an Italian request, and never shows it what points to a secret", async () => {
