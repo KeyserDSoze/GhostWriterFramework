@@ -97,7 +97,9 @@ describe("proposal mutation contracts", () => {
     expect(message.text).toContain(expectedText);
     expect(message.action).toBeUndefined();
     expect(mocks.completeTextRouted).not.toHaveBeenCalled();
-    expect(mocks.readFileWithSha).not.toHaveBeenCalled();
+    // The paragraph is a page with a contract (the chapter's): the tool loop reads what the page shows (the chapter and its Synopsis entry) as data for the model, but a refused
+    // request never reads the paragraph it was about to rewrite.
+    expect(mocks.readFileWithSha.mock.calls.map((call) => call[4])).not.toContain(paragraph.path);
   });
 
   it("runs an explicit rewrite as a reviewable apply proposal", async () => {

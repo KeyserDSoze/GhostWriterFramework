@@ -183,6 +183,15 @@ export function selectedDirectorBook(content: string | null, id: string): string
   return `---\n${String(doc).trimEnd()}\n---\n\n${match[2].trim()}\n`;
 }
 
+/** The profile `book.md` names in `director_profile`, when it is one of the book's; `null` when the file says none (the caller falls back on what the page loaded). */
+function usedDirectorId(content: string | null, entries: readonly DirectorEntry[]): string | null {
+  const match = content ? FRONTMATTER.exec(content) : null;
+  if (!match) return null;
+  const value = parseDocument(match[1]).get("director_profile");
+  if (typeof value !== "string" || !value.trim()) return null;
+  return entries.some((entry) => entry.id === value) ? value : DEFAULT_DIRECTOR_PROFILE_ID;
+}
+
 const proposeDirectorProfile: PageTool = {
   id: "propose_director_profile",
   description: "the profiles of the book's directors, as one reviewed proposal: \"create\" new profiles (from scratch, or \"from\" an existing one to duplicate it, with \"set\" for the fields that differ; a created profile is not used by the book until \"select\"), \"select\" the profile the book uses (a reviewed change of book.md), \"remove\" profiles of the author's own (alone: never together with create or select; never the default one nor the one the book uses)",
@@ -198,8 +207,9 @@ const proposeDirectorProfile: PageTool = {
     if (!create.length && !args.select && !remove.length) return toolRefused(tool, "Nothing to do: give \"create\", \"select\" or \"remove\".");
     if (remove.length && (create.length || args.select)) return toolRefused(tool, "A profile is deleted alone: propose the deletion in one request, and the creation or the choice in another.");
     const entries = directorEntries(env);
-    const used = selectedDirectorId(env);
     const files = await readPageFiles(env, ["book.md", ...entries.map((entry) => entry.path)]);
+    // The director the book uses is what book.md says now: the book as the page loaded it may be a change behind (a choice just applied).
+    const used = usedDirectorId(files.get("book.md")?.content ?? null, entries) ?? selectedDirectorId(env);
     const problems: string[] = [];
     const rows: PageChangeRow[] = [];
     const updates: AssistantFileUpdate[] = [];

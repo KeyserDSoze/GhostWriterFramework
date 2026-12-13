@@ -187,7 +187,7 @@ export async function runAssistantPrompt(input: {
   const lowered = prompt.toLowerCase();
   // The page the author is on, when it has a contract with the Copilot: what the Copilot sees of it goes with every request made there. The contracts are
   // loaded with the first request: this module is part of the app's shell, they are not.
-  const page = selectedBook && context.route && context.structure ? await (await import("@/assistant/pages/registry")).loadPage({ context, settings, book: selectedBook, branch, token, prompt, accountScope, signal }) : null;
+  const page = selectedBook && context.route && context.structure ? await (await import("@/assistant/pages/registry")).loadPage({ context, settings, book: selectedBook, branch, token, prompt, accountScope, signal }, { lazyState: true }) : null;
   const promptInput: PromptInput = {
     prompt,
     context,
@@ -309,13 +309,18 @@ export async function runAssistantPrompt(input: {
         ? { ...message, action: { kind: "navigate", to: "/app/settings/ai-integrations", label: "AI Integrations" } }
         : message;
     }
+    // What the page shows is read only now that the request is going to be run: a request refused for its words never reads the book.
+    await page?.readState?.();
     const message = await runImmediateHandler(handlers[tool.handlerId as keyof typeof handlers]);
     assertToolExecutionResult(tool, message);
     return message;
   };
   // An explicit shell request (for example repository merge recovery) is a read-only proposal for one turn.
   // It deliberately bypasses keyword/tool selection so the supplied task route and cost label are authoritative.
-  if (capability) return answerFromContext({ ...promptInput, book: selectedBook, token });
+  if (capability) {
+    await page?.readState?.();
+    return answerFromContext({ ...promptInput, book: selectedBook, token });
+  }
   // «What can I do with you?» is answered from the scope of the page, with no model: the same on any route, offline.
   if (isScopeHelpQuestion(prompt)) {
     const scope = (context.route ? scopeForRoute(context.route) : undefined) ?? scopeById("app")!;
@@ -377,6 +382,7 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
   const outlineChapter = input.context.route ? resolveChapterReference(input.prompt, input.context.route)?.target === "outline" : false;
   if (!routeCallsTools(input.settings) || (!outlineChapter && unresolvedTargetMessage(input))) return null;
   ensureBuiltinCopilotToolsRegistered();
+  await input.page?.readState?.();
   // The tools of the three environments take arguments (the units, the preset, the text of an instruction): the model calls them with them, and a tool turned
   // off in Settings, or without what it needs, is not offered.
   const environment = input.book && input.context.structure ? (await import("@/assistant/environment/registry")).ENVIRONMENT_TOOLS.filter((tool) => {

@@ -100,9 +100,9 @@ describe("the Copilot on the other pages of a book", () => {
     expect([...files.store.files.keys()]).not.toContain("ghostwriters/gothic.md");
   });
 
-  it("keeps the tools of every page available elsewhere: the director's batch from a chapter", async () => {
+  it("keeps the tools of every page available elsewhere: the director's batch from a page that has no contract of its own", async () => {
     provider.answers.copilot_turn = [() => ({ reply: "A stricter director.", calls: [{ tool: "propose_director_changes", args: { set: { strictness: 9 } } }] })];
-    const message = await ask("make the director stricter", "/app/books/book-1/chapters/001-dawn");
+    const message = await ask("make the director stricter", "/app/books/book-1/export");
     expect(provider.requests[0].system).not.toContain("CURRENT PAGE.");
     expect(provider.requests[0].system).toMatch(/The tools of the other pages of the book, for a request about them:\n[\s\S]*- propose_director_changes/);
     const action = message.action as unknown as Proposal;

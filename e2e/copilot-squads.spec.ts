@@ -92,7 +92,8 @@ test("on the Squads page the Copilot creates, duplicates, edits, makes default a
   const defaults = (await filesUnder(page, BOOK.repo, "editorial/squads/")).find((file) => file.path.endsWith("_defaults.yml"));
   expect(defaults?.text).toMatch(/writing: sq-[0-9a-f]{8}/);
   await closeCopilot(page);
-  await expect(page.locator("[data-squad-default-badge]")).toContainText(/Default/, { timeout: 20_000 });
+  // Three families each show their default; the renamed squad is the writing one.
+  await expect(page.getByRole("button", { name: "Light v2 Default" }).locator("[data-squad-default-badge]")).toContainText(/Default/, { timeout: 20_000 });
 
   review = await ask(page, "Delete the squad Light v2 and the built-in Complete writing squad", { reply: "Done.", calls: [{ tool: "propose_squad_changes", args: { remove: ["Light v2", "builtin-writing-complete"] } }] });
   await expect(review.locator('tr[data-change="removed"]')).toContainText("Light v2");
@@ -113,7 +114,7 @@ test("a squad file changed elsewhere after the proposal is a conflict the author
   await closeCopilot(page);
   await page.locator('[data-squad-item="builtin-writing-minimal"]').click();
   await page.getByRole("button", { name: /Use as the default for Writing/ }).click();
-  await expect(page.locator("[data-squad-default-badge]")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-squad-item="builtin-writing-minimal"] [data-squad-default-badge]')).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Copilot", exact: true }).click();
   const panel = page.locator('[data-assistant-mode="copilot"]');
   await panel.locator('[data-page-review="squads"]').getByRole("button", { name: "Apply" }).click();

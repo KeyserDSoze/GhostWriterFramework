@@ -68,4 +68,6 @@ export interface LoadedPage {
   state: string;
   /** What the model is told of the page, in its instructions (see `pageInstruction`). */
   instruction: string;
+  /** Present when the state was not read yet (`loadPage` with `lazyState`): reads it into `state`, once. A request that is refused or answered without the book never calls it. */
+  readState?: () => Promise<void>;
 }

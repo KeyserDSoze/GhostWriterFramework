@@ -37,7 +37,8 @@ test.beforeAll(async () => {
   ai = await startProvider({
     answers: {
       // A long answer each time: about 3,000 tokens.
-      copilot_turn: (user) => ({ reply: `Answer to «${/Turn \d+/.exec(user.slice(user.lastIndexOf("<current_request")))?.[0] ?? "the request"}»: ${words(1_800, user.length)}`, calls: [] }),
+      // (1,000 words, no more: the instructions of every request carry the tools of all the pages, about a quarter of this small window, so longer answers would make the chat compact a second time before `/compact`.)
+      copilot_turn: (user) => ({ reply: `Answer to «${/Turn \d+/.exec(user.slice(user.lastIndexOf("<current_request")))?.[0] ?? "the request"}»: ${words(1_000, user.length)}`, calls: [] }),
     },
     prose: (_user, system) => (system.startsWith("Merge the previous summary") ? `${SUMMARY}\n- Summary number ${(summaries += 1)}.` : undefined),
     usage: ({ system, user, tool, raw }) => {
@@ -76,7 +77,9 @@ test("the context ring rises turn after turn, the chat compacts by itself at the
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "Design" })).toBeVisible({ timeout: 30_000 });
 
-  await page.getByRole("button", { name: "Copilot", exact: true }).click();
+  // Planning opens «Copilot · Brainstorm»; this one is about the plain Copilot, one toggle away.
+  await page.locator("[data-assistant-launch]").click();
+  await page.getByRole("radio", { name: "Copilot", exact: true }).click();
   const panel = page.locator('[data-assistant-mode="copilot"]');
   await expect(panel).toBeVisible();
   const ring = panel.locator("[data-context-ring] > button");

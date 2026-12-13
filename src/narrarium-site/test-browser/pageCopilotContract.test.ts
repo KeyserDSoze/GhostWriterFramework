@@ -36,11 +36,12 @@ afterEach(() => {
 });
 
 describe("the contract of a page with the Copilot", () => {
-  it("is found from the address of the page: the simulated readers have one, a chapter or the settings do not", () => {
+  it("is found from the address of the page: the simulated readers and a chapter have one, the settings (read-only state) too, the export does not", () => {
     expect(pageIds()).toContain("readers");
     expect(pageIdForRoute(parseAppRoute("/app/books/book-1/simulated-readers"))).toBe("readers");
-    expect(pageIdForRoute(parseAppRoute("/app/books/book-1/chapters/001-dawn"))).toBeNull();
-    expect(pageIdForRoute(parseAppRoute("/app/settings"))).toBeNull();
+    expect(pageIdForRoute(parseAppRoute("/app/books/book-1/chapters/001-dawn"))).toBe("chapter");
+    expect(pageIdForRoute(parseAppRoute("/app/books/book-1/export"))).toBeNull();
+    expect(pageIdForRoute(parseAppRoute("/app/settings"))).toBe("app-state");
   });
 
   it("reads what the page shows besides its files from its root element: texts, numbers, switches and lists, nothing else", () => {
@@ -83,7 +84,7 @@ describe("the contract of a page with the Copilot", () => {
     const page = await loadPage({ context: context("/app/books/book-1/simulated-readers"), settings: SETTINGS, book: BOOK, branch: "main", token: "local", prompt: "x", accountScope: null });
     expect(page?.state).toBe("");
     expect(pageStateBlock({ page } as never)).toBe("");
-    expect(await loadPage({ context: context("/app/books/book-1/chapters/001-dawn"), settings: SETTINGS, book: BOOK, branch: "main", token: "local", prompt: "x", accountScope: null })).toBeNull();
+    expect(await loadPage({ context: context("/app/books/book-1/export"), settings: SETTINGS, book: BOOK, branch: "main", token: "local", prompt: "x", accountScope: null })).toBeNull();
     expect(await loadPage({ context: context("/app/books/book-1/simulated-readers"), settings: SETTINGS, book: null, branch: "main", token: "", prompt: "x", accountScope: null })).toBeNull();
   });
 

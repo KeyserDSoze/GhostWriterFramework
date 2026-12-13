@@ -81,7 +81,9 @@ test("the Copilot turns a pasted synopsis of 37 chapters into the Synopsis: mate
   await openSynopsis(page, COPILOT_BOOK.id);
   const before = ai.asked.length;
 
-  await page.getByRole("button", { name: "Copilot", exact: true }).click();
+  // Planning opens «Copilot · Brainstorm»; this one is about the plain Copilot, one toggle away.
+  await page.locator("[data-assistant-launch]").click();
+  await page.getByRole("radio", { name: "Copilot", exact: true }).click();
   const panel = page.locator('[data-assistant-mode="copilot"]');
   await expect(panel).toBeVisible();
   const composer = panel.locator("textarea");
@@ -175,7 +177,9 @@ test("a request whose fallback a routing limit keeps out says the limit and its 
   await openSynopsis(page, LIMIT_BOOK.id);
   const asked = { gone: gone.asked.length, ai: ai.asked.length };
 
-  await page.getByRole("button", { name: "Copilot", exact: true }).click();
+  // Planning opens «Copilot · Brainstorm»; this one is about the plain Copilot, one toggle away.
+  await page.locator("[data-assistant-launch]").click();
+  await page.getByRole("radio", { name: "Copilot", exact: true }).click();
   const panel = page.locator('[data-assistant-mode="copilot"]');
   await panel.locator("textarea").fill(`Cosa ne pensi di questo testo?\n\n${DOC}`);
   await panel.getByRole("button", { name: "Send" }).click();

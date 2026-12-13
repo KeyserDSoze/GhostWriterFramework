@@ -230,6 +230,15 @@ export function planSquadChanges(input: SquadPlanInput, batch: SquadBatch): Squa
     throw new Error("could not find a free id for a new squad");
   };
   const skip = (message: string) => problems.push(message);
+  // A reference may name a squad as it was before this batch renamed it («rename A to B and make A the default»): the current names first, then the ones the book had.
+  const resolve = (ref: string): { squad: Squad } | { error: string } => {
+    const current = findSquad(all(), ref, input.selectedId);
+    if (!("error" in current)) return current;
+    const original = findSquad(input.squads, ref, input.selectedId);
+    if ("error" in original) return current;
+    const now = all().find((squad) => squad.id === original.squad.id);
+    return now ? { squad: now } : current;
+  };
 
   // Created from scratch or from another squad of the same family.
   for (const entry of batch.create ?? []) {
@@ -256,7 +265,7 @@ export function planSquadChanges(input: SquadPlanInput, batch: SquadBatch): Squa
   }
 
   for (const entry of batch.update ?? []) {
-    const found = findSquad(all(), entry.squad, input.selectedId);
+    const found = resolve(entry.squad);
     if ("error" in found) { skip(`${found.error}.`); continue; }
     const { squad } = found;
     if (squad.builtin || isBuiltinSquadId(squad.id)) {
@@ -276,14 +285,14 @@ export function planSquadChanges(input: SquadPlanInput, batch: SquadBatch): Squa
   const defaults = { ...input.defaults };
   const defaultRows: PageChangeRow[] = [];
   for (const entry of batch.setDefault ?? []) {
-    const found = findSquad(all(), entry.squad, input.selectedId);
+    const found = resolve(entry.squad);
     if ("error" in found) { skip(`${found.error}.`); continue; }
     if (found.squad.family !== entry.family) { skip(`«${found.squad.name}» is a ${familyLabel(found.squad.family, false)} squad and cannot be the default of ${familyLabel(entry.family, false)}.`); continue; }
     defaults[entry.family] = found.squad.id;
   }
 
   for (const reference of batch.remove ?? []) {
-    const found = findSquad(all(), reference, input.selectedId);
+    const found = resolve(reference);
     if ("error" in found) { skip(`${found.error}.`); continue; }
     const { squad } = found;
     if (squad.builtin || isBuiltinSquadId(squad.id)) {

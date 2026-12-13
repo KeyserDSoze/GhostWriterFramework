@@ -63,8 +63,10 @@ test("a director profile is created, chosen and deleted with the Copilot, each a
 
   // Choose: a reviewed edit of book.md.
   turns = [() => ({ reply: "Marta it is.", calls: [{ tool: "propose_director_profile", args: { select: "Marta" } }] })];
+  let reviews = await panel.locator('[data-page-review="director"]').count();
   await ask(panel, "Use Marta as the director of this book");
-  review = panel.locator('[data-page-review="director"]').last();
+  // The new review is the next one: the last one on screen may still be the one applied before.
+  review = panel.locator('[data-page-review="director"]').nth(reviews);
   await expect(review.locator('tr[data-change="edited"]')).toContainText("Marta", { timeout: 30_000 });
   expect(await bookMd(page)).toBe(before);
   await review.getByRole("button", { name: "Apply" }).click();
@@ -73,14 +75,18 @@ test("a director profile is created, chosen and deleted with the Copilot, each a
 
   // Delete: the profile in use is refused; once the default is chosen again, the profile is removed in a reviewed proposal.
   turns = [() => ({ reply: "Back to the default.", calls: [{ tool: "propose_director_profile", args: { select: "default" } }] })];
+  reviews = await panel.locator('[data-page-review="director"]').count();
   await ask(panel, "Go back to the default director");
-  review = panel.locator('[data-page-review="director"]').last();
+  // The new review is the next one: the last one on screen may still be the one applied before.
+  review = panel.locator('[data-page-review="director"]').nth(reviews);
   await expect(review.locator('tr[data-change="edited"]')).toBeVisible({ timeout: 30_000 });
   await review.getByRole("button", { name: "Apply" }).click();
   await expect(review.getByRole("status")).toContainText("Applied", { timeout: 20_000 });
   turns = [() => ({ reply: "Deleting Marta.", calls: [{ tool: "propose_director_profile", args: { remove: ["Marta"] } }] })];
+  reviews = await panel.locator('[data-page-review="director"]').count();
   await ask(panel, "Delete the director Marta");
-  review = panel.locator('[data-page-review="director"]').last();
+  // The new review is the next one: the last one on screen may still be the one applied before.
+  review = panel.locator('[data-page-review="director"]').nth(reviews);
   await expect(review.locator('tr[data-change="removed"]')).toContainText("Marta", { timeout: 30_000 });
   expect((await filesUnder(page, BOOK.repo, "directors/")).map((file) => file.path), "still there before Apply").toEqual(["directors/marta.md"]);
   await review.getByRole("button", { name: "Apply" }).click();
@@ -101,7 +107,7 @@ test("autonomy «full» is not proposed unless the author asks, and then it carr
   ];
   const panel = await openPanel(page, "director");
   await ask(panel, "Make the director a bit more relaxed");
-  await expect(panel.getByText("I did not propose full autonomy")).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByRole("log").getByRole("paragraph").filter({ hasText: "I did not propose full autonomy" })).toBeVisible({ timeout: 30_000 });
   await expect(panel.locator('[data-page-review="director"]')).toHaveCount(0);
 
   turns = [() => ({ reply: "As you asked.", calls: [{ tool: "propose_director_changes", args: { set: { autonomy: "full" } } }] })];
@@ -125,7 +131,7 @@ test("on the Team page the Copilot reads the team and changes nothing", async ({
   ];
   const panel = await openPanel(page, "team");
   await ask(panel, "Who is on my team?");
-  await expect(panel.getByText(/to change any of them, open its page/)).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByRole("log").getByRole("paragraph").filter({ hasText: /to change any of them, open its page/ })).toBeVisible({ timeout: 30_000 });
   await expect(panel.locator("[data-page-review]")).toHaveCount(0);
   expect((await filesUnder(page, BOOK.repo, "")).map((file) => `${file.path}:${file.text.length}`).sort()).toEqual(before);
 });

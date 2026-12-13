@@ -114,7 +114,8 @@ test("Brainstorming moves a chapter and creates one in the Synopsis of a book ke
   const panel = page.locator('[data-assistant-mode="brainstorming"]');
   await expect(panel).toBeVisible();
   await expect(panel.getByText("Copilot · Brainstorm", { exact: true })).toBeVisible();
-  await expect(panel.locator("svg[data-brainstorm-mark]")).toBeVisible();
+  // The mark of the identity and the one of the toggle: the first is the header's.
+  await expect(panel.locator("svg[data-brainstorm-mark]").first()).toBeVisible();
   await expect(panel.locator("[data-brainstorm-starters]")).toBeVisible();
   expect(await panel.evaluate((element) => getComputedStyle(element).getPropertyValue("--ring").trim()), "the focus ring of the mode").toBe("17 88% 40%");
 

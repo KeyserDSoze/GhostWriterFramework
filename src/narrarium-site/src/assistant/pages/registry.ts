@@ -112,20 +112,26 @@ export function bookEnv(input: BookEnvInput): PageEnv | null {
  * The page of a request, with what the Copilot sees of it: `null` when the route has no contract or no book is open. A state that cannot be read is left out (the
  * request goes on with the rest of the context, as it did before pages had one).
  */
-export async function loadPage(input: BookEnvInput): Promise<LoadedPage | null> {
+export async function loadPage(input: BookEnvInput, options: { lazyState?: boolean } = {}): Promise<LoadedPage | null> {
   const structure = input.context.structure;
   if (!input.context.route || !input.book || !structure) return null;
   const id = pageIdForRoute(input.context.route);
   if (!id) return null;
   const capability = await loadPageCapability(id);
   const env: PageEnv = { ...bookEnv(input)!, view: readPageView(id) };
-  let state = "";
-  try {
-    state = await capability.state(env);
-  } catch (error) {
-    if (input.signal?.aborted) throw error;
-  }
-  return { id, capability, env, state, instruction: pageInstruction(capability) };
+  const read = async (): Promise<string> => {
+    try {
+      return await capability.state(env);
+    } catch (error) {
+      if (input.signal?.aborted) throw error;
+      return "";
+    }
+  };
+  if (!options.lazyState) return { id, capability, env, state: await read(), instruction: pageInstruction(capability) };
+  const page: LoadedPage = { id, capability, env, state: "", instruction: pageInstruction(capability) };
+  let reading: Promise<void> | null = null;
+  page.readState = () => (reading ??= read().then((state) => { page.state = state; }));
+  return page;
 }
 
 /** What the model is told of the page, in its instructions: the page's own lines, and that the page comes first (its state goes as data). */
