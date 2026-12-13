@@ -143,7 +143,7 @@ test("the author locks a decision, and a proposal of Brainstorming that goes aga
   // Brainstorming is told it, and its proposal that touches chapter 2 is flagged to the model and to the author.
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#outline-chapter-2")).toBeVisible();
-  await page.locator("[data-brainstorm-open]").click();
+  await page.locator("[data-assistant-launch]").click();
   const panel = page.locator('[data-assistant-mode="brainstorming"]');
   await expect(panel).toBeVisible();
   await panel.getByPlaceholder("Ask about the big design of the book…").fill("Let chapter 2 open the vault at once.");

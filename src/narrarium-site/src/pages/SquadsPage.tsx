@@ -218,7 +218,7 @@ export function SquadsPage() {
   const isDefaultNow = Boolean(selected && defaults?.[selected.family] === selected.id);
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-6" data-copilot-page="squads" data-copilot-view={JSON.stringify({ ...(selectedId && !creating ? { squad: selectedId } : {}), ...(draft ? { family: draft.family } : {}) })}>
       <BookPageHeader
         icon={<UsersRound className="h-5 w-5" aria-hidden="true" />}
         eyebrow={t("squads.page.eyebrow")}

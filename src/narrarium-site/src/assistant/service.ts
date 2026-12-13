@@ -21,7 +21,8 @@ import {
   type LlmMessage,
 } from "@/assistant/llm";
 import { completeTextRouted, completeToolRouted, NoCompletionCandidatesError, type RoutedLlmRunMetadata } from "@/assistant/router";
-import { buildCapabilitiesMessage, chooseToolMatch, isCapabilityQuestion } from "@/assistant/orchestrator";
+import { buildScopeHelpMessage, chooseToolMatch, isScopeHelpQuestion } from "@/assistant/orchestrator";
+import { scopeById, scopeForRoute } from "@/assistant/scopes";
 import { isEditorialReviewPrompt } from "@/assistant/intentRules";
 import { resolveChapterTarget, resolveParagraphTarget } from "@/assistant/targetRules";
 import { selectMentionedCanonFiles, type CanonContextCandidate } from "@/assistant/canonContext";
@@ -315,8 +316,10 @@ export async function runAssistantPrompt(input: {
   // An explicit shell request (for example repository merge recovery) is a read-only proposal for one turn.
   // It deliberately bypasses keyword/tool selection so the supplied task route and cost label are authoritative.
   if (capability) return answerFromContext({ ...promptInput, book: selectedBook, token });
-  if (isCapabilityQuestion(prompt)) {
-    return buildCapabilitiesMessage(prompt, settings, availableHandlerIds, (tool) => evaluateToolContract(tool, runtime));
+  // «What can I do with you?» is answered from the scope of the page, with no model: the same on any route, offline.
+  if (isScopeHelpQuestion(prompt)) {
+    const scope = (context.route ? scopeForRoute(context.route) : undefined) ?? scopeById("app")!;
+    return buildScopeHelpMessage(prompt, settings, availableHandlerIds, scope, Boolean(selectedBook), (tool) => evaluateToolContract(tool, runtime));
   }
   if (isCreateFromResearchPrompt(prompt)) {
     return executeTool("create-from-research");
@@ -389,6 +392,7 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
       onText: input.onText,
       italian: promptIsItalian(input.prompt, input.settings),
       page: input.page ?? null,
+      scope: input.context.route ? scopeForRoute(input.context.route) ?? null : null,
       env: input.page?.env ?? bookEnv({ ...input, book: input.book }),
       // The plain answer is the turn's reply, and the batch of a page is its own tool's: neither is a tool of the catalogue in the loop. The tools of the
       // environments are there with their arguments (`bookTools`).

@@ -8,8 +8,13 @@ import type { AppSettings, BookEntry } from "@/types/settings";
  * first while the author is there) and a few lines that say what the page is. Every other tool of the Copilot stays available on every page.
  */
 
-/** The pages of a book that have a contract with the Copilot. */
-export type PageId = "readers" | "ghostwriters" | "director" | "evaluation-style" | "autopilot-settings" | "canon" | "assets" | "provocateurs" | "guardians";
+/**
+ * The pages of a book that have a contract with the Copilot. The ids after `guardians` are the packs the scopes already name and that later work packages add:
+ * a pack without a loader in the registry is not loaded (the scope that names it is served by the catalogue alone until then).
+ */
+export type PageId =
+  | "readers" | "ghostwriters" | "director" | "evaluation-style" | "autopilot-settings" | "canon" | "assets" | "provocateurs" | "guardians"
+  | "squads" | "brainstormer" | "researchers" | "auditors" | "team-hub" | "chapter" | "environments" | "planning" | "autopilot" | "research" | "app-state";
 
 /**
  * What the page shows the author right now that its files do not say (a filter, a selection), as the page publishes it on its root element: `data-copilot-page`

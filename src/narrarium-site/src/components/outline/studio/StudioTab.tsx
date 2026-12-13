@@ -12,7 +12,6 @@ import { useBibleFiles } from "@/components/outline/bible/useBibleFiles";
 import { useAutopilotRefresh, useBookAutopilotView } from "@/autopilot/hooks";
 import { composeBible } from "@/outline/bibleModel";
 import type { OutlineSource } from "@/outline/outlineSource";
-import type { BrainstormingTarget } from "@/assistant/store";
 import type { BookStructure } from "@/types/book";
 import type { BookEntry } from "@/types/settings";
 import { writtenChaptersOf } from "@/editorial/chapters";
@@ -94,8 +93,6 @@ export interface StudioTabProps {
   entries: readonly OutlineChapterEntry[];
   refresh: () => Promise<void>;
   refreshKey: string;
-  /** Not read: Brainstorming is opened by the button of the page's header. The Synopsis page still passes it; it goes when the page stops doing so. */
-  brainstormTarget?: BrainstormingTarget | null;
   onShowTab: (tab: string) => void;
 }
 

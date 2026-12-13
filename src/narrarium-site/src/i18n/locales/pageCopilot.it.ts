@@ -131,6 +131,16 @@ const pageCopilotIt = {
       assets: "Asset",
       provocateurs: "Provocatori",
       guardians: "Guardiani",
+      chapter: "Capitolo",
+      environments: "Script e scrittura",
+      squads: "Squadre editoriali",
+      brainstormer: "Il Brainstormer",
+      researchers: "Ricercatori",
+      auditors: "Revisori",
+      autopilot: "Autopilota",
+      research: "Ricerca",
+      "app-state": "Impostazioni",
+      "team-hub": "Squadra",
     },
     review: {
       title: {

@@ -131,6 +131,16 @@ const pageCopilotEn = {
       assets: "Assets",
       provocateurs: "Provocateurs",
       guardians: "Guardians",
+      chapter: "Chapter",
+      environments: "Scripts and writing",
+      squads: "Editorial squads",
+      brainstormer: "Brainstormer",
+      researchers: "Researchers",
+      auditors: "Auditors",
+      autopilot: "Autopilot",
+      research: "Research",
+      "app-state": "Settings",
+      "team-hub": "Team",
     },
     review: {
       title: {

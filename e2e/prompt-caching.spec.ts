@@ -113,7 +113,7 @@ test("a provider that serves the next turn from its cache: the ledger and the Co
   // Four questions to Brainstorming about the same book.
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#outline-chapter-12")).toBeVisible();
-  await page.locator("[data-brainstorm-open]").click();
+  await page.locator("[data-assistant-launch]").click();
   await expect(page.locator('[data-assistant-mode="brainstorming"]')).toBeVisible();
   for (const [index, question] of QUESTIONS.entries()) await ask(page, question, index + 1);
 

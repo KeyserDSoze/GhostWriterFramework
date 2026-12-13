@@ -36,7 +36,6 @@ import { whatChanged } from "@/outline/whatChanged";
 import { useOutlineFocusStore } from "@/store/outlineFocusStore";
 import { triggerCurrentSave, useRegisterPageSave, useSaveStore } from "@/store/saveStore";
 import { useBooksStore } from "@/store/booksStore";
-import { BrainstormPageButton, useBrainstormLauncher } from "@/components/assistant/brainstorm/BrainstormLauncher";
 import { withAutopilotTranslations } from "@/i18n/autopilot";
 import { UnitInstructionsPanel } from "@/components/environment/UnitInstructionsPanel";
 import { ApproveEntriesDialog } from "@/components/environment/ApproveEntriesDialog";
@@ -504,11 +503,6 @@ export function OutlinePage() {
   const editDescription = useCallback((body: string) => editBook({ body }), [editBook]);
   const descriptionDialogs = useOutlineDescriptionAssist({ textareaRef: descriptionRef, value: description, onChange: editDescription, controller: assist, enabled: Boolean(editor.snapshot) });
 
-  // ─── Brainstorming, the Copilot's mode for the big design of this book ─────
-  const bookName = structure?.title || book?.name || "";
-  const brainstormTarget = useMemo(() => (source && bookId ? { bookId, title: t("brainstorm.sessionTitle", { book: bookName }) } : null), [source, bookId, bookName, t]);
-  useBrainstormLauncher(bookId, brainstormTarget);
-
   if (error && !structure) return <BookStructureErrorAlert error={error} reload={reloadStructure} />;
   if (!book) return <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
 
@@ -553,7 +547,6 @@ export function OutlinePage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2 sm:max-w-[50%] sm:justify-end">
-          <BrainstormPageButton target={brainstormTarget} />
           {(editor.dirty || briefEditor.dirty || bibleSave?.dirty || extraSaveDirty) && (
             <Button onClick={() => void triggerCurrentSave()} disabled={busy} className="[@media(pointer:coarse)]:min-h-11">
               {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}{t("outline.actions.saveAll")}
@@ -746,7 +739,6 @@ export function OutlinePage() {
               entries={entries}
               refresh={editor.refresh}
               refreshKey={`${finishedSteps}|${lastSync}|${focusCount}|${structureGeneration}`}
-              brainstormTarget={brainstormTarget}
               onShowTab={showTab}
             />
           </Suspense>

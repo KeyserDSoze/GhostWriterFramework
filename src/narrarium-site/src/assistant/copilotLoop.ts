@@ -1,4 +1,8 @@
 import { unescapePromptData } from "narrarium-engine";
+import i18n from "@/i18n";
+import "@/i18n/copilotScopes";
+import { scopeInstruction } from "@/assistant/scopes/describe";
+import type { ScopeDefinition } from "@/assistant/scopes/types";
 import { completeToolRouted, resolveTaskCandidates } from "@/assistant/router";
 import type { ForcedToolDefinition, LlmMessage } from "@/assistant/llm";
 import { loadPageCapability, pageIds } from "@/assistant/pages/registry";
@@ -93,6 +97,8 @@ export interface CopilotLoopInput {
   italian: boolean;
   /** The page the author is on, when it has a contract. */
   page: LoadedPage | null;
+  /** The scope of the page the author is on: what the Copilot is for there, told to the model in its instructions. */
+  scope?: ScopeDefinition | null;
   /** What the tools of the other pages work on: the book of the request (`null` without one: then only the catalogue is there). */
   env: PageEnv | null;
   /** The tools of the catalogue that can run now (enabled, with what they need), but the plain answer, which is the turn's reply. */
@@ -115,11 +121,12 @@ export interface CopilotLoopInput {
 /** The Copilot's own words, as its plain answer has them: the turn's reply is that answer. */
 const COPILOT_INSTRUCTION = "You are Narrarium's contextual writing copilot. Answer only from the provided repository context and the complete target text supplied below. Do not ask the user to attach or name a repository file when the text has already been loaded.";
 
-function instructionFor(page: LoadedPage | null, others: readonly PageCapability[], catalogue: readonly CatalogueTool[], bookTools: readonly PageTool[] = []): string {
+function instructionFor(page: LoadedPage | null, others: readonly PageCapability[], catalogue: readonly CatalogueTool[], bookTools: readonly PageTool[] = [], scope: ScopeDefinition | null = null): string {
   const pageTools = page?.capability.tools ?? [];
   const otherTools = others.flatMap((capability) => capability.tools);
   return [
     COPILOT_INSTRUCTION,
+    scope ? `\n${scopeInstruction(scope, i18n.getFixedT("en"))}` : "",
     "",
     `YOUR TOOLS. Every round you call the function ${COPILOT_TURN_TOOL} once: "reply" is what you tell the author, "calls" the tools you call (none when you only answer).`,
     "- To answer a question, answer in \"reply\" from the context and call nothing.",
@@ -143,7 +150,7 @@ export async function runCopilotLoop(input: CopilotLoopInput): Promise<Assistant
   const own = new Set(input.page?.capability.tools.map((tool) => tool.id) ?? []);
   const catalogueIds = new Set(input.catalogue.map((tool) => tool.id));
   const tool = copilotTurnTool([...registry.keys(), ...catalogueIds]);
-  const instruction = instructionFor(input.page, others, input.catalogue, bookTools);
+  const instruction = instructionFor(input.page, others, input.catalogue, bookTools, input.scope ?? null);
   const result = await runToolLoop({
     ask: async (results, last) => {
       const request = [

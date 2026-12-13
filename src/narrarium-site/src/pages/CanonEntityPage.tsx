@@ -275,7 +275,7 @@ export function CanonEntityPage() {
   const editableEntries = entries.filter((entry) => !READONLY_KEYS.has(entry.key));
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" data-copilot-page={["characters", "locations", "factions", "items"].includes(section ?? "") ? "canon" : undefined}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
             <Link to={sectionHref}>

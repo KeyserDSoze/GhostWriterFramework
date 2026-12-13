@@ -6,6 +6,15 @@ import type { AssistantMessage } from "@/assistant/store";
 import { brainstormContextText, loadBrainstormContext } from "@/assistant/brainstorm/context";
 import { brainstormLanguage, brainstormSystemPrompt } from "@/assistant/brainstorm/prompts";
 import { runBrainstormTool } from "@/assistant/brainstorm/tools";
+import type { PageEnv, PageTool } from "@/assistant/pages/types";
+import { runScopedTool, scopedToolLines } from "@/assistant/scopedTools";
+import { scopeInstruction, toolsOfScope } from "@/assistant/scopes/describe";
+import type { ScopeDefinition } from "@/assistant/scopes/types";
+import i18n from "@/i18n";
+import { buildScopeHelpMessage } from "@/assistant/orchestrator";
+import { isScopeHelpQuestion } from "@/assistant/scopes/helpQuestion";
+import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTools";
+import { copilotToolRegistry } from "@/assistant/tools/registry";
 import { TOOL_RESULTS_WARNING } from "@/assistant/toolResults";
 import { MAX_TOOL_ROUNDS, clipToolResults, parseToolTurn, runToolLoop, type ToolTurn } from "@/assistant/toolLoop";
 import { splitPrompt } from "@/assistant/promptMaterial";
@@ -20,6 +29,9 @@ import { BRAINSTORMING_CAPABILITY, type AppSettings, type BookEntry } from "@/ty
  * through the AI router like any request of the Copilot, with the same deadlines, retries and costs, but for its own task (`brainstorming`), which has its row
  * in the router and, while it has no route of its own, follows the Copilot's; the model answers with one JSON object, its reply and the tools it calls, which
  * works with any model. The results of the read tools come back to it in the next round; a proposal ends the turn. Loaded with the first request of the mode.
+ *
+ * Its tools are the scope's (`toolsOfScope`): the pack of the Planning pages first, then the Design tools of the Studio that the scope's allowlist names, each with its
+ * confirm card (`@/assistant/brainstorm/environment`). A tool that answered the author itself (an `answer` outcome) ends the turn with its message.
  */
 
 export interface BrainstormPromptInput {
@@ -38,6 +50,10 @@ export interface BrainstormPromptInput {
   onText?: (text: string) => void;
   /** The texts the author set apart as material in the composer («Use this text as material»): read as the text pasted in the message is. */
   material?: string;
+  /** The scope of the page the author is on (Planning's): what it offers besides Brainstorming's own tools (its allowlist) and what it tells the model. */
+  scope?: ScopeDefinition | null;
+  /** What the Design tools of the Studio work on: the book of the request, as the Copilot's tools have it. Without it only Brainstorming's own tools are there. */
+  pageEnv?: PageEnv | null;
 }
 
 /** A request that asks to make the chapters (or the entries of the Synopsis) from what was pasted: «crea i capitoli basandoti su questo testo», «turn this into the synopsis». */
@@ -64,6 +80,12 @@ const reply = (text: string): AssistantMessage => ({ id: crypto.randomUUID(), ro
 export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise<AssistantMessage> {
   const italianApp = input.settings.ui.language === "it";
   if (!input.book) return reply(italianApp ? "Brainstorming ha bisogno di un libro presente su questo dispositivo: riapri la Sinossi di un libro." : "Brainstorming needs a book that this device has: open the Synopsis of a book again.");
+  // «What can I do with you?» is answered from the scope of the page, with no model, as everywhere else.
+  if (input.scope && isScopeHelpQuestion(input.prompt)) {
+    ensureBuiltinCopilotToolsRegistered();
+    const handlers = new Set(copilotToolRegistry.list().flatMap((tool) => (tool.handlerId ? [tool.handlerId] : [])));
+    return buildScopeHelpMessage(input.prompt, input.settings, handlers, input.scope, true);
+  }
   const context = await loadBrainstormContext({ book: input.book, branch: input.branch, structure: input.structure });
   const language = brainstormLanguage(context.language, input.settings.ui.language);
   const italian = language === "it";
@@ -77,6 +99,10 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
   const importer = material ? await import("@/assistant/synopsisImport") : null;
   const sections = importer?.synopsisSections(material) ?? null;
   const onText = input.onText;
+  // The Design tools of the Studio the scope allows (and the author left on), which work on the book of the request.
+  const design: readonly PageTool[] = input.scope && input.pageEnv ? (await import("@/assistant/brainstorm/environment")).designEnvironmentTools(toolsOfScope(input.scope).catalogue, input.settings) : [];
+  const designRegistry = new Map(design.map((tool) => [tool.id, tool] as const));
+  const pageEnv = input.pageEnv ?? null;
   // What the room says in this turn, each consultation as the chat shows it (`ask_the_room`).
   const room: string[] = [];
   const env = {
@@ -99,7 +125,7 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
   // The book first, then the conversation, then the request and what the tools read: each turn of a conversation, and each round of a turn, has in common with the one before everything up to where it differs,
   // which a provider that caches the start of a prompt serves from its cache (with the request first, as it was, they had in common only the instructions). The words are the same as before; only their order is not.
   const messages = (results: readonly string[], last: boolean): LlmMessage[] => [
-    { role: "system", content: `${brainstormSystemPrompt(language)}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
+    { role: "system", content: `${brainstormSystemPrompt(language, scopedToolLines(design))}${input.scope ? `\n\n${scopeInstruction(input.scope, i18n.getFixedT("en"))}` : ""}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
     {
       role: "user",
       content: [
@@ -118,15 +144,17 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
     },
   ];
 
-  const { answer, proposal, notes, refused: refusedTools } = await runToolLoop({
+  const { answer, proposal, final, notes, refused: refusedTools } = await runToolLoop({
     ask: async (results, last) => parseToolTurn(await completeTextRouted(input.settings, messages(results, last), BRAINSTORMING_CAPABILITY, { accountScope: input.accountScope, signal: input.signal, label: BRAINSTORMING_CAPABILITY })),
-    run: (call) => runBrainstormTool(call, env),
+    run: (call) => designRegistry.has(call.tool) && pageEnv ? runScopedTool(designRegistry, call, pageEnv, (name) => `There is no tool «${name}».`) : runBrainstormTool(call, env),
     unescape: unescapePromptData,
   });
 
   const refusal = refusedTools.length
     ? (italian ? `_Brainstorming non ha ${refusedTools.map((tool) => `«${tool}»`).join(", ")}: non è stato eseguito nulla._` : `_Brainstorming has no ${refusedTools.map((tool) => `«${tool}»`).join(", ")}: nothing of it was run._`)
     : "";
+  // A tool that answered the author itself ends the turn with its message, after what the room said.
+  if (final) return { ...final, text: [...room, final.text].filter(Boolean).join("\n\n") };
   // The voices of the room first, each as its own character, then Brainstorming's synthesis of them.
   const text = [...room, answer || (italian ? "Non ho una risposta da darti: riprova con altre parole." : "I have no answer for that: try asking in other words."), ...notes, proposal?.text ?? "", refusal].filter(Boolean).join("\n\n");
   return { ...reply(text), ...(proposal?.action ? { action: proposal.action } : {}) };

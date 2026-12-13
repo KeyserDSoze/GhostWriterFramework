@@ -2,6 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import i18n from "@/i18n";
+import { parseAppRoute } from "@/assistant/context";
+import { scopeForRoute } from "@/assistant/scopes";
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
 import { createEmptyAssistantSession, useAssistantStore } from "@/assistant/store";
 import { useAuthStore } from "@/store/authStore";
@@ -9,7 +11,7 @@ import { useBooksStore } from "@/store/booksStore";
 import { resetAssistantSessionIndex } from "@/assistant/sessionIndex";
 
 // The Copilot says which page it works on first: on a page that has a contract with it, the line above the composer names the page, and the composer is
-// described by it (with what it means), in English and in Italian. On any other page there is no such line.
+// described by it (with what it means), in English and in Italian. A page without a pack of its own has the line too, from its scope.
 
 vi.mock("@/assistant/service", () => ({ appendAssistantNote: vi.fn(), applyParagraphRewrite: vi.fn(), compactAssistantSession: vi.fn(async ({ session }) => session), runAssistantPrompt: vi.fn() }));
 vi.mock("@/assistant/chatCloud", async (original) => ({ ...await original<typeof import("@/assistant/chatCloud")>(), listAssistantSessions: vi.fn(async () => []), saveAssistantSession: vi.fn(async () => ({ fileId: "f", revision: "r" })), loadAssistantSession: vi.fn(), deleteAssistantSession: vi.fn() }));
@@ -58,12 +60,12 @@ describe("the page the Copilot works on", () => {
     }
   });
 
-  it("says nothing on a page without a contract, a secret's among them", async () => {
+  it("names the scope of a page that has no pack of its own too, a secret's among them (the title is the scope's)", async () => {
     for (const path of ["/app/settings", "/app/books/book-1/canon/secrets/the-lie", "/app/books/book-1/chapters/001-dawn"]) {
+      const scope = scopeForRoute(parseAppRoute(path))!;
       panelAt(path);
-      await screen.findByRole("dialog");
-      expect(document.querySelector("[data-copilot-scope]")).toBeNull();
-      expect(document.querySelector("textarea[aria-describedby]")).toBeNull();
+      expect(await screen.findByText(`Working on: ${i18n.t(scope.title)}`)).toBeInTheDocument();
+      expect(document.querySelector("[data-copilot-scope]"), "the page's pack or, without one, its scope").toHaveAttribute("data-copilot-scope", expect.stringMatching(/\S/));
       cleanup();
     }
   });

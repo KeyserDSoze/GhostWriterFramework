@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.171.0",
+    "date": "2026-12-13",
+    "en": {
+      "title": "One Copilot that knows the page it is on, and Brainstorm folded into it",
+      "summary": "The Copilot now has a scope for every page, with tools for that page, an ⓘ button that says what it can do there, and «What can I do with you?» answered on any page. The Brainstorming is now the same Copilot, renamed «Copilot · Brainstorm» in Planning.",
+      "changes": [
+        "Every page has its own Copilot scope: it says what it can do on that page, reads what the page shows and proposes changes you review before anything is saved. The ⓘ button in the Copilot header lists the capabilities of the page you are on, and asking «What can I do with you?» answers from the same list without calling the model; the empty chat shows suggestions for the page.",
+        "On the Editorial squads page the Copilot creates, duplicates, edits and deletes squads, sets the defaults and explains a squad's round; only valid squads are ever proposed and the built-in ones are duplicated, never changed. On the Director page it creates, duplicates, chooses and deletes director profiles, and the Brainstormer, Researchers and Auditors pages have the same for their profiles.",
+        "On Characters, Locations, Factions and Items it creates new entries in a reviewed batch; on a chapter it reads and changes the title, summary and ghostwriter, and helps in paragraphs, with the frozen-chapter notice. The Autopilot, Research, Settings, Costs and sync pages are read-only: it explains the pilot and what it will do next, and why money was spent, without ever showing a key or a token.",
+        "In Planning (the Synopsis, Bible, Studio, Network and Memory views) the Brainstorming is no longer a separate pill: it is the Copilot, named «Copilot · Brainstorm», with a Brainstorm | Copilot switch. In Brainstorm it can also use the Studio's design tools, each with its confirmation and cost, but it never writes prose or chapters. Chats you saved keep opening as before."
+      ]
+    },
+    "it": {
+      "title": "Un solo Copilot che conosce la pagina in cui si trova, con il Brainstorm dentro",
+      "summary": "Il Copilot ha ora un ambito per ogni pagina, con gli strumenti di quella pagina, un pulsante ⓘ che dice cosa sa fare lì e «Che posso fare con te?» che risponde ovunque. Il Brainstorming è lo stesso Copilot, ribattezzato «Copilot · Brainstorm» in Progettazione.",
+      "changes": [
+        "Ogni pagina ha il suo ambito del Copilot: dice cosa sa fare in quella pagina, legge ciò che la pagina mostra e propone modifiche che rivedi prima che qualcosa venga salvato. Il pulsante ⓘ nell'intestazione elenca le capacità della pagina in cui sei, e chiedere «Che posso fare con te?» risponde dallo stesso elenco senza chiamare il modello; la chat vuota propone suggerimenti per la pagina.",
+        "Nella pagina Squadre editoriali il Copilot crea, duplica, modifica ed elimina squadre, imposta le predefinite e spiega il giro di una squadra; vengono proposte solo squadre valide e quelle predefinite si duplicano, non si cambiano. Nella pagina Direttore crea, duplica, sceglie ed elimina profili del Direttore, e le pagine Brainstormer, Ricercatori e Revisori fanno lo stesso per i loro profili.",
+        "In Personaggi, Luoghi, Fazioni e Oggetti crea nuove schede in un lotto da rivedere; in un capitolo legge e cambia titolo, riepilogo e ghostwriter e aiuta nei paragrafi, con l'avviso dei capitoli congelati. Le pagine Autopilot, Ricerca, Impostazioni, Costi e sincronizzazione sono in sola lettura: spiega il pilota e cosa farà dopo, e perché sono stati spesi dei soldi, senza mai mostrare una chiave o un token.",
+        "In Progettazione (viste Sinossi, Bibbia, Studio, Rete e Memoria) il Brainstorming non è più una pillola a parte: è il Copilot, chiamato «Copilot · Brainstorm», con un interruttore Brainstorm | Copilot. In Brainstorm può usare anche gli strumenti di progettazione dello Studio, ciascuno con la sua conferma e il costo, ma non scrive mai prosa né capitoli. Le chat salvate si aprono come prima."
+      ]
+    }
+  },
+  {
     "version": "0.170.7",
     "date": "2026-12-10",
     "en": {

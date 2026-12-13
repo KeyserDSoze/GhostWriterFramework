@@ -1,17 +1,12 @@
 /** Texts of Brainstorming, the Copilot's mode on the Synopsis page, bundled with that page and with Brainstorming's own parts (see `@/i18n/brainstorm`). */
 const brainstormEn = {
   brainstorm: {
-    name: "Brainstorming",
-    tagline: "The Copilot, powered up for the big design of the book",
-    open: "Brainstorming",
-    openHint: "Work on the big design of the book with the Copilot, powered up: the premise, the arcs, the pacing, the stakes and the structure.",
-    back: "Back to Copilot",
-    context: "{{book}} · Synopsis",
-    sessionTitle: "Brainstorming · {{book}}",
-    dialogDescription: "Brainstorming works on the Synopsis and shared Story Bible of this book.",
+    context: "{{book}} · Planning",
+    sessionTitle: "Copilot · Brainstorm · {{book}}",
+    dialogDescription: "Copilot · Brainstorm works on the Synopsis and shared Story Bible of this book.",
     empty: "Brainstorming works on the Synopsis and the shared Story Bible of this book: its idea, chapter entries and designs, the written chapters, canon names, and the agreed themes, audience, world rules, threads and guidelines. Ask a what-if, a new structure or a subplot: every change is a proposal you see before it is applied.",
     placeholder: "Ask about the big design of the book…",
-    noBook: "Brainstorming needs a book that this device has: open the Synopsis of a book again.",
+    noBook: "Copilot · Brainstorm needs a book that this device has: open the Synopsis of a book again.",
     capture: {
       hint: "Settled something?",
       label: "Capture this decision",

@@ -201,7 +201,7 @@ export function ResearchersPage() {
   ];
   const encodedBook = encodeURIComponent(book?.id ?? bookId ?? "");
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-6" data-copilot-page="researchers" data-copilot-view={JSON.stringify(selectedId ? { selected: selectedId } : {})}>
       <BookPageHeader
         icon={<Telescope className="h-5 w-5" />}
         eyebrow={t("researchers.eyebrow")}

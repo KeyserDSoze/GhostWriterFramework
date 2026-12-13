@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/assistant/service", () => ({ appendAssistantNote: vi.fn(), applyParagraphRewrite: vi.fn(), compactAssistantSession: vi.fn(async ({ session }) => session), runAssistantPrompt: mocks.runAssistantPrompt }));
+// The shell's selection menu initializes the app's i18n when it loads, which would turn the keys this file reads into texts.
+vi.mock("@/assistant/selectionMenu", () => ({ registerCopilotSelectionMenu: () => () => undefined }));
 vi.mock("@/assistant/brainstorm/runner", () => ({ runBrainstormPrompt: mocks.runBrainstormPrompt }));
 vi.mock("@/assistant/chatCloud", async (original) => ({ ...await original<typeof import("@/assistant/chatCloud")>(), listAssistantSessions: vi.fn(async () => []), saveAssistantSession: vi.fn(async () => ({ fileId: "f", revision: "r" })), loadAssistantSession: vi.fn(), deleteAssistantSession: vi.fn() }));
 vi.mock("@/assistant/chatLocal", () => ({
@@ -41,7 +43,7 @@ vi.mock("@/assistant/mutationRefresh", async (original) => ({ ...await original<
 
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
 import { AssistantLauncher } from "@/components/assistant/AssistantLauncher";
-import { useBrainstormLauncher } from "@/components/assistant/brainstorm/BrainstormLauncher";
+import { useBrainstormModeSync } from "@/assistant/brainstormMode";
 import { createEmptyAssistantSession, useAssistantStore, type BrainstormingTarget } from "@/assistant/store";
 import { resetAssistantSessionIndex } from "@/assistant/sessionIndex";
 import { useAuthStore } from "@/store/authStore";
@@ -51,8 +53,14 @@ import { DEFAULT_SETTINGS } from "@/types/settings";
 
 const TARGET: BrainstormingTarget = { bookId: "book", title: "Brainstorming · The Glass Harbor" };
 
+// The shell keeps the mode with the route and the toggle (`useBrainstormModeSync`, mounted with the launcher): the panel is rendered with it, as in the app.
+function ModeSync() {
+  useBrainstormModeSync();
+  return null;
+}
+
 function panel() {
-  return render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><ModeSync /><AssistantPanel /></MemoryRouter>);
 }
 
 function chat(title: string, text: string, brainstorm?: { bookId: string }) {
@@ -87,16 +95,16 @@ beforeEach(() => {
   useAuthStore.setState({ user: { provider: "google", providerAccountId: "writer-id", email: "writer@example.com", name: "Writer", picture: "" }, accessToken: "token", accessTokenExpiry: Date.now() + 60_000 });
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [{ id: "book", owner: "", repo: "", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", localRepositoryId: "repo", activeBranch: "local:repo", addedAt: "2026-11-21T00:00:00.000Z" }] } });
   useUiStore.setState({ floatingHidden: false });
-  useAssistantStore.setState({ open: true, busy: false, sessions: [], sessionAccountIdentity: null, sessionsLoading: false, currentSession: chat("Book", "What does chapter 2 say?"), brainstorming: null, copilotSession: null, pageLauncher: null });
+  useAssistantStore.setState({ open: true, busy: false, sessions: [], sessionAccountIdentity: null, sessionsLoading: false, currentSession: chat("Book", "What does chapter 2 say?"), brainstorming: null, copilotSession: null, planningMode: "brainstorm", pageLauncher: null });
 });
 
 afterEach(() => cleanup());
 
-describe("Brainstorming, the Copilot's mode on the Synopsis page", () => {
-  it("has its own name, mark and accent, none of the Copilot's tools, and a way back that brings the Copilot's chat back as it was", async () => {
+describe("Copilot · Brainstorm, the Copilot's mode on the Planning pages", () => {
+  it("has its own mark and accent, none of the Copilot's extras, and a toggle to the Copilot that brings the Copilot's chat back as it was", async () => {
     useAssistantStore.getState().startBrainstorming(TARGET);
     panel();
-    expect(await screen.findByText("brainstorm.name", { selector: "p" })).toBeInTheDocument();
+    expect(await screen.findByText("copilotScopes.mode.brainstorm", { selector: "p" })).toBeInTheDocument();
     const root = document.querySelector<HTMLElement>('[data-assistant-mode="brainstorming"]');
     expect(root, "the panel says its mode").not.toBeNull();
     expect(root!.className).toContain("brainstorm-accent");
@@ -110,12 +118,20 @@ describe("Brainstorming, the Copilot's mode on the Synopsis page", () => {
     expect(screen.queryByRole("tab", { name: /autopilot\.title/ })).toBeNull();
     expect(screen.getByPlaceholderText("brainstorm.placeholder")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "brainstorm.back" }));
+    const toggle = screen.getByRole("radiogroup", { name: "copilotScopes.mode.toggle.label" });
+    expect(within(toggle).getByRole("radio", { name: "copilotScopes.mode.toggle.brainstorm" })).toBeChecked();
+    fireEvent.click(within(toggle).getByRole("radio", { name: "copilotScopes.mode.toggle.copilot" }));
     expect(await screen.findByText("assistant.title", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText("What does chapter 2 say?", { selector: "div.bg-primary" })).toBeInTheDocument();
     expect(document.querySelector('[data-assistant-mode="copilot"]')!.className).not.toContain("brainstorm-accent");
     expect(screen.getByRole("tab", { name: /autopilot\.title/ })).toBeInTheDocument();
     expect(useAssistantStore.getState().brainstorming).toBeNull();
+    // The toggle stays, now on the Copilot, and the other radio brings Brainstorm back with the book's chat.
+    const back = screen.getByRole("radiogroup", { name: "copilotScopes.mode.toggle.label" });
+    expect(within(back).getByRole("radio", { name: "copilotScopes.mode.toggle.copilot" })).toBeChecked();
+    fireEvent.click(within(back).getByRole("radio", { name: "copilotScopes.mode.toggle.brainstorm" }));
+    await waitFor(() => expect(useAssistantStore.getState().brainstorming?.bookId).toBe("book"));
+    expect(await screen.findByText("copilotScopes.mode.brainstorm", { selector: "p" })).toBeInTheDocument();
   });
 
   it("reopens the latest chat of its book, and lists only the chats of its book, while the Copilot lists none of them", async () => {
@@ -136,7 +152,7 @@ describe("Brainstorming, the Copilot's mode on the Synopsis page", () => {
     expect(screen.queryByText("Brainstorming · Another book")).toBeNull();
     expect(screen.queryByText("Copilot chat")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "brainstorm.back" }));
+    fireEvent.click(screen.getByRole("radio", { name: "copilotScopes.mode.toggle.copilot" }));
     await screen.findByText("assistant.title", { selector: "p" });
     fireEvent.mouseDown(screen.getByRole("tab", { name: /assistant\.tabHistory/ }));
     fireEvent.click(screen.getByRole("tab", { name: /assistant\.tabHistory/ }));
@@ -163,32 +179,45 @@ describe("Brainstorming, the Copilot's mode on the Synopsis page", () => {
   });
 });
 
-function SynopsisPage({ target }: { target: BrainstormingTarget | null }) {
-  useBrainstormLauncher("book", target);
-  return null;
-}
+describe("the launcher of the Copilot on the Planning pages", () => {
+  const launcherAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><AssistantLauncher /></MemoryRouter>);
 
-describe("Brainstorming's launcher", () => {
-  it("is in the launcher of the shell while the Synopsis page is open, starts the mode, and leaving the page ends the mode", async () => {
+  it("reads «Copilot · Brainstorm» on every view of Planning, with no second pill, and starts the mode when it opens the panel; elsewhere it is the Copilot", async () => {
+    for (const view of ["", "/bible", "/studio", "/network", "/memory"]) {
+      cleanup();
+      useAssistantStore.setState({ open: false, brainstorming: null, copilotSession: null, planningMode: "brainstorm" });
+      launcherAt(`/app/books/book/planning${view}`);
+      const pill = await screen.findByRole("button", { name: "copilotScopes.mode.brainstorm" });
+      expect(pill.parentElement!.className, view).toContain("brainstorm-accent");
+      expect(screen.queryByRole("button", { name: "brainstorm.open" }), "no second pill").toBeNull();
+      expect(screen.queryByRole("button", { name: "assistant.floatingButton" })).toBeNull();
+      await waitFor(() => expect(useAssistantStore.getState().brainstorming?.bookId).toBe("book"));
+      expect(useAssistantStore.getState().open, "following the page does not open the panel").toBe(false);
+      fireEvent.click(pill);
+      expect(useAssistantStore.getState().open).toBe(true);
+      expect(useAssistantStore.getState().brainstorming?.bookId, "opening it keeps the mode").toBe("book");
+    }
+    cleanup();
     useAssistantStore.setState({ open: false });
-    const page = render(<MemoryRouter><AssistantLauncher /><SynopsisPage target={TARGET} /></MemoryRouter>);
-    const launcher = await screen.findByRole("button", { name: "brainstorm.open" });
-    expect(launcher.className).toContain("brainstorm-accent");
-    expect(within(launcher).queryByText("brainstorm.open")).toBeInTheDocument();
-    // The Copilot's own button keeps its name, and shows only its icon on a narrow screen.
-    expect(screen.getByRole("button", { name: "assistant.floatingButton" })).toBeInTheDocument();
-    fireEvent.click(launcher);
-    expect(useAssistantStore.getState().brainstorming).toEqual(TARGET);
-    expect(useAssistantStore.getState().open).toBe(true);
-    // The book read again after a change: its target is gone for a moment, its button with it, and the mode stays on.
-    page.rerender(<MemoryRouter><AssistantLauncher /><SynopsisPage target={null} /></MemoryRouter>);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "brainstorm.open" })).toBeNull());
-    expect(useAssistantStore.getState().brainstorming).toEqual(TARGET);
-    page.rerender(<MemoryRouter><AssistantLauncher /><SynopsisPage target={TARGET} /></MemoryRouter>);
-    expect(await screen.findByRole("button", { name: "brainstorm.open" })).toBeInTheDocument();
-    page.rerender(<MemoryRouter><AssistantLauncher /></MemoryRouter>);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "brainstorm.open" })).toBeNull());
-    expect(useAssistantStore.getState().brainstorming, "the Copilot is the Copilot again everywhere else").toBeNull();
+    launcherAt("/app/books/book/chapters/c1");
+    expect(await screen.findByRole("button", { name: "assistant.floatingButton" })).toBeInTheDocument();
+    await waitFor(() => expect(useAssistantStore.getState().brainstorming).toBeNull());
+  });
+
+  it("leaving Planning ends the mode and the next visit starts in Brainstorm again, even after the author chose the Copilot", async () => {
+    useAssistantStore.setState({ open: false, brainstorming: null, copilotSession: null, planningMode: "brainstorm" });
+    function Pages({ path }: { path: string }) {
+      return <MemoryRouter key={path} initialEntries={[path]}><AssistantLauncher /></MemoryRouter>;
+    }
+    const page = render(<Pages path="/app/books/book/planning" />);
+    await waitFor(() => expect(useAssistantStore.getState().brainstorming?.bookId).toBe("book"));
+    useAssistantStore.getState().setPlanningMode("copilot");
+    await waitFor(() => expect(useAssistantStore.getState().brainstorming).toBeNull());
+    expect(await screen.findByRole("button", { name: "assistant.floatingButton" }), "the pill says what the panel is").toBeInTheDocument();
+    page.rerender(<Pages path="/app/books/book/chapters/c1" />);
+    await waitFor(() => expect(useAssistantStore.getState().planningMode).toBe("brainstorm"));
+    page.rerender(<Pages path="/app/books/book/planning/studio" />);
+    await waitFor(() => expect(useAssistantStore.getState().brainstorming?.bookId).toBe("book"));
   });
 });
 

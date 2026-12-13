@@ -115,11 +115,10 @@ describe("the Studio, in the order the author works in it", () => {
     expect(overview.querySelector("[data-studio-status]")).toHaveTextContent(t("design.studio.overview.toDecide", { chapters: t("design.studio.overview.chapters", { count: 1 }), drafts: t("design.studio.overview.drafts", { count: 1 }) }));
     expect(drafts.querySelector("[data-drafts-view='pending']")).toHaveTextContent("1");
     expect(overview.querySelector("[data-book-status][data-lives='browser']")).toHaveTextContent(t("bookStatus.lives.browser"));
-    // One «New editorial run», in the overview; one Brainstorming, the page's own.
+    // One «New editorial run», in the overview; no second entry to Brainstorming on the page: it is the Copilot, whose pill says «Copilot · Brainstorm» here.
     expect(document.querySelectorAll("[data-editorial-new]")).toHaveLength(1);
     expect(overview.contains(document.querySelector("[data-editorial-new]"))).toBe(true);
-    expect(document.querySelectorAll("[data-brainstorm-open]")).toHaveLength(1);
-    expect(studio.querySelector("[data-brainstorm-open]")).toBeNull();
+    expect(document.querySelectorAll("[data-brainstorm-open]")).toHaveLength(0);
     // The tools: closed, each saying what it holds, and not read until opened.
     const parts = [...tools.querySelectorAll<HTMLElement>(":scope > div[id]")];
     expect(parts.map((part) => part.id)).toEqual(expect.arrayContaining(["studio-alternatives", "studio-changes", "studio-versions"]));

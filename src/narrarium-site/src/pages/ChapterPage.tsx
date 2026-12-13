@@ -448,7 +448,7 @@ export function ChapterPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-copilot-page="chapter" data-copilot-view={JSON.stringify({ chapter: chapterId ?? "" })}>
       <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
         <Link to={`/app/books/${bookId}#chapters`}>
           <ArrowLeft className="mr-1 h-4 w-4" />

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import en from "../src/i18n/locales/en.ts";
 import brainstormEn from "../src/i18n/locales/brainstorm.en.ts";
@@ -25,20 +25,22 @@ test("Brainstorming speaks both languages, with the same texts and the same plac
 
 test("the Italian of Brainstorming is written in Italian, not copied from English", () => {
   // Its name is the same word in both languages, and so is the title of its chats; «file» is Italian too.
-  const same = new Set(["brainstorm.name", "brainstorm.open", "brainstorm.sessionTitle", "brainstorm.proposal.files_one"]);
+  const same = new Set(["brainstorm.sessionTitle", "brainstorm.proposal.files_one"]);
   const italian = new Map(leaves(brainstormIt));
   assert.deepEqual(leaves(brainstormEn).filter(([key, value]) => !same.has(key) && italian.get(key) === value).map(([key]) => key), []);
-  assert.equal(brainstormIt.brainstorm.back, "Torna al Copilot");
+  // The old pill, its hint and the way back are gone with the second entry: the name and the toggle are the scopes' (`copilotScopes.mode.*`).
+  for (const key of ["name", "open", "openHint", "back", "tagline"]) assert.equal(key in brainstormIt.brainstorm, false, `brainstorm.${key} is not used any more`);
 });
 
-test("the texts of Brainstorming travel with the Synopsis page and Brainstorming's own parts, never with the app entry or the Copilot panel", () => {
+test("the texts of Brainstorming travel with the shell's mode hook and Brainstorming's own parts, never with the app entry or the Copilot panel", () => {
   assert.equal("brainstorm" in en, false, "the always-loaded catalogue has none of them");
-  for (const path of ["../src/components/assistant/brainstorm/BrainstormLauncher.tsx", "../src/components/assistant/brainstorm/BrainstormPanelParts.tsx"]) {
-    assert.match(read(path), /^import "@\/i18n\/brainstorm";$/m, `${path} loads them`);
+  for (const path of ["../src/assistant/brainstormMode.ts", "../src/components/assistant/brainstorm/BrainstormPanelParts.tsx"]) {
+    assert.match(read(path), /^import "@\/i18n\/brainstorm";$|import\("@\/i18n\/brainstorm"\)/m, `${path} loads them`);
   }
   const panel = read("../src/components/assistant/AssistantPanel.tsx");
-  assert.doesNotMatch(panel, /@\/i18n\/brainstorm/, "the panel does not bundle them: only the Synopsis page enters the mode");
+  assert.doesNotMatch(panel, /@\/i18n\/brainstorm/, "the panel does not bundle them: the mode loads them when a Planning page enters it");
   assert.doesNotMatch(panel, /^import [^;]*@\/(?:assistant|components\/assistant)\/brainstorm\//m, "Brainstorming's code is imported lazily by the panel");
+  assert.equal(existsSync(new URL("../src/components/assistant/brainstorm/BrainstormLauncher.tsx", import.meta.url)), false, "no second launcher");
   const page = read("../src/pages/OutlinePage.tsx");
-  assert.match(page, /@\/components\/assistant\/brainstorm\/BrainstormLauncher/);
+  assert.doesNotMatch(page, /brainstorm\/BrainstormLauncher|BrainstormPageButton|useBrainstormLauncher/, "the page has no button of its own: the Copilot's pill is the entry");
 });

@@ -103,17 +103,17 @@ test("Brainstorming moves a chapter and creates one in the Synopsis of a book ke
   await page.goto(`app/books/${BOOK.id}/planning`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "Design" })).toBeVisible();
   await expect(page.locator("#outline-chapter-3")).toBeVisible();
-  // Its button on the page and in the launcher of the shell, in the accent of the mode.
-  const open = page.locator("[data-brainstorm-open]");
+  // One entry: the Copilot's pill, which says «Copilot · Brainstorm» here, in the accent of the mode; the page has no button of its own.
+  const open = page.locator("[data-assistant-launch]");
   await expect(open).toBeEnabled();
-  await expect(page.locator("[data-brainstorm-launcher]")).toBeVisible();
-  expect(await background(page, "[data-brainstorm-open]")).toBe(ACCENT);
-  expect(await background(page, "[data-brainstorm-launcher]")).toBe(ACCENT);
+  await expect(open).toHaveText("Copilot · Brainstorm");
+  await expect(page.locator("[data-brainstorm-open], [data-brainstorm-launcher]")).toHaveCount(0);
+  expect(await background(page, "[data-assistant-launch]")).toBe(ACCENT);
 
   await open.click();
   const panel = page.locator('[data-assistant-mode="brainstorming"]');
   await expect(panel).toBeVisible();
-  await expect(panel.getByText("Brainstorming", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Copilot · Brainstorm", { exact: true })).toBeVisible();
   await expect(panel.locator("svg[data-brainstorm-mark]")).toBeVisible();
   await expect(panel.locator("[data-brainstorm-starters]")).toBeVisible();
   expect(await panel.evaluate((element) => getComputedStyle(element).getPropertyValue("--ring").trim()), "the focus ring of the mode").toBe("17 88% 40%");
@@ -162,8 +162,8 @@ test("Brainstorming moves a chapter and creates one in the Synopsis of a book ke
   const debug = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("narrarium-llm-debug-v2:")).flatMap((key) => JSON.parse(localStorage.getItem(key) ?? "[]") as Array<{ label?: string; task?: string; model?: string }>));
   expect(debug.map((entry) => [entry.task, entry.label, entry.model])).toEqual([["brainstorming", "brainstorming", "fake-model"]]);
 
-  // The way back to the Copilot, and the page shows the new Synopsis.
-  await panel.locator("[data-brainstorm-back]").click();
+  // The toggle to the Copilot, and the page shows the new Synopsis.
+  await panel.getByRole("radio", { name: "Copilot", exact: true }).click();
   await expect(page.locator('[data-assistant-mode="copilot"]')).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#outline-chapter-4")).toBeVisible({ timeout: 20_000 });

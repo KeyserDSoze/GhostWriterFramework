@@ -96,7 +96,7 @@ test("in Brainstorming the author asks the room: four voices answer as their own
     await waitForAiSettings(page, room.url);
 
     await page.goto(`app/books/${brainstormBook.id}/planning`, { waitUntil: "domcontentloaded" });
-    await page.locator("[data-brainstorm-open]").click();
+    await page.locator("[data-assistant-launch]").click();
     const panel = page.locator('[data-assistant-mode="brainstorming"]');
     await expect(panel).toBeVisible();
     await panel.getByRole("button", { name: "Ask the room", exact: true }).click();
@@ -155,7 +155,7 @@ test("Brainstorming asks the room on its own about one chapter: the voices read 
     await page.goto("app/books", { waitUntil: "domcontentloaded" });
     await waitForAiSettings(page, room.url);
     await page.goto(`app/books/${book.id}/planning`, { waitUntil: "domcontentloaded" });
-    await page.locator("[data-brainstorm-open]").click();
+    await page.locator("[data-assistant-launch]").click();
     const panel = page.locator('[data-assistant-mode="brainstorming"]');
     await panel.getByPlaceholder("Ask about the big design of the book…").fill("I am not sure about the middle of the book.");
     await panel.getByRole("button", { name: "Send" }).click();

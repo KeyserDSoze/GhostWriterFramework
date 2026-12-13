@@ -94,8 +94,8 @@ test("the Studio restores a version only once confirmed, and Brainstorming offer
   // Brainstorming: under a conversation, «Capture this decision» fills in the request, and the request reaches the log of decisions once the author applies it.
   await page.getByRole("link", { name: "Synopsis", exact: true }).click();
   await expect(page).toHaveURL(/\/planning$/);
-  // The button in the header of the page: the one way to Brainstorming in Design.
-  const brainstorm = page.locator("[data-brainstorm-open]");
+  // The Copilot's pill, which says «Copilot · Brainstorm» in Design: the one way to Brainstorming.
+  const brainstorm = page.locator("[data-assistant-launch]");
   await expect(brainstorm).toHaveCount(1);
   await expect(brainstorm).toBeVisible();
   await brainstorm.click();

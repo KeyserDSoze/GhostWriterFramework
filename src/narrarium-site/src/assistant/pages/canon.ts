@@ -3,9 +3,10 @@ import { z } from "zod";
 import { unescapePromptDataDeep } from "narrarium-engine";
 import { matchKey } from "@/lib/matchText";
 import { PROTECTED_CANON_FIELDS, canonExtraFields, type CanonEntityKind } from "@/narrarium/canonFrontmatter";
+import { buildCanonEntityDocument } from "@/narrarium/canon";
 import { toolData, toolRefused, type ScopedToolOutcome } from "@/assistant/scopedTools";
 import type { PageChangeRow } from "@/assistant/store";
-import { fieldRow, pageEditsRefusal, pageProposal, proposalHead, readPageFiles } from "@/assistant/pages/proposal";
+import { fieldRow, pageEditsRefusal, pageProposal, proposalHead, readPageFiles, shortValue } from "@/assistant/pages/proposal";
 import type { PageCapability, PageEnv, PageTool } from "@/assistant/pages/types";
 import { CANON_PAGE_SECTIONS, PAGE_TOOL, pageChangeRule } from "@/assistant/pages/registry";
 
@@ -31,6 +32,7 @@ export function writableCanonFields(kind: CanonEntityKind): Set<string> {
 const PROMPT = [
   "The author is on the page of an entry of the canon of the book (a character, a location, a faction or an item): its facts (the fields of its file) and its description (the body).",
   "«This character», «this place» and «here» mean this entry. To change it, call propose_canon_entry_changes with the facts to set (null removes one) and, if asked, the whole new description: the author reviews every field before and after and applies it.",
+  "To add new characters, locations, factions or items to the canon, call propose_canon_entries (a batch of at most 8, each with its name, its facts and its description): the author reviews them and applies them together. Write the names of other entries as plain text, never as links. A secret or a timeline event is never created here: they have their own pages.",
 ].join(" ");
 
 interface Entry {
@@ -153,6 +155,7 @@ const readEntry: PageTool = {
 
 const proposeEntry: PageTool = {
   id: "propose_canon_entry_changes",
+  writes: true,
   description: "changes to an entry of the canon (this page's, or another named in \"entry\"), shown to the author field by field and applied only if the author confirms: \"set\" holds the facts to set (the fields of its kind that the page lists as settable, a text, a number, a yes/no or a list; null removes one), \"body\" the whole new description",
   args: '{"summary"?:"one sentence for the author","entry"?:"name of another entry","set"?:{"story_role":"…","aliases":["…"],"age":"34"},"body"?:"the whole new description"}',
   schema: canonChangesSchema as never,
@@ -173,6 +176,97 @@ const proposeEntry: PageTool = {
   },
 };
 
+const NEW_KINDS = ["character", "location", "faction", "item"] as const;
+const KIND_WORDS: Record<(typeof NEW_KINDS)[number], { en: string; it: string }> = {
+  character: { en: "character", it: "personaggio" },
+  location: { en: "location", it: "luogo" },
+  faction: { en: "faction", it: "fazione" },
+  item: { en: "item", it: "oggetto" },
+};
+export const NEW_ENTRIES_MAX = 8;
+
+export const canonEntriesSchema = z.object({
+  summary: z.string().max(2_000).optional(),
+  entries: z.array(z.object({
+    kind: z.enum(NEW_KINDS),
+    name: z.string().trim().min(1).max(120),
+    description: z.string().max(20_000).optional(),
+    set: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,60}$/), value).optional(),
+  }).strict()).min(1).max(NEW_ENTRIES_MAX),
+}).strict();
+type CanonEntries = z.infer<typeof canonEntriesSchema>;
+
+export interface NewEntryPlan {
+  documents: Array<{ path: string; content: string; name: string }>;
+  rows: PageChangeRow[];
+  problems: string[];
+}
+
+/** The new entries of a batch as files, built by the page's own creator (its slug, its id and its frontmatter): an entry that exists, or is twice in the batch, is not created again. */
+export function planNewEntries(existing: ReadonlyArray<{ path: string; name: string }>, existingPaths: ReadonlySet<string>, changes: CanonEntries, italian: boolean): NewEntryPlan {
+  const plan: NewEntryPlan = { documents: [], rows: [], problems: [] };
+  const names = new Set(existing.map((entry) => matchKey(entry.name)));
+  for (const draft of changes.entries) {
+    const kind = draft.kind;
+    if (names.has(matchKey(draft.name))) {
+      plan.problems.push(italian ? `«${draft.name}» esiste già nel canone: non l'ho creato di nuovo.` : `«${draft.name}» already exists in the canon: it was not created again.`);
+      continue;
+    }
+    const writable = writableCanonFields(kind);
+    const extra: Record<string, unknown> = {};
+    for (const [key, next] of Object.entries(draft.set ?? {})) {
+      if (!writable.has(key)) {
+        plan.problems.push(FILE_KEYS.has(key) || SECRET_CANON_KEYS.has(key) || (PROTECTED_CANON_FIELDS as readonly string[]).includes(key) ? (italian ? `«${key}» non lo imposta il Copilot.` : `«${key}» is not set by the Copilot.`) : (italian ? `«${key}» non è un campo di ${KIND_WORDS[kind].it}.` : `«${key}» is not a field of a ${kind}.`));
+        continue;
+      }
+      if (next === null) continue;
+      extra[key] = Array.isArray(next) ? [...new Set(next.map((item) => item.trim()).filter(Boolean))] : typeof next === "string" ? next.trim() : next;
+    }
+    let document: ReturnType<typeof buildCanonEntityDocument>;
+    try {
+      document = buildCanonEntityDocument({ kind, label: draft.name.trim(), ...(draft.description?.trim() ? { body: draft.description } : {}), extraFrontmatter: extra });
+    } catch (error) {
+      plan.problems.push(`«${draft.name}»: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    if (existingPaths.has(document.path) || plan.documents.some((entry) => entry.path === document.path)) {
+      plan.problems.push(italian ? `Il file ${document.path} esiste già: «${draft.name}» non è stato creato.` : `${document.path} already exists: «${draft.name}» was not created.`);
+      continue;
+    }
+    names.add(matchKey(draft.name));
+    plan.documents.push({ path: document.path, content: document.content, name: draft.name.trim() });
+    plan.rows.push({ id: `${kind}-${document.slug}`, name: draft.name.trim(), change: "created", to: [italian ? KIND_WORDS[kind].it : KIND_WORDS[kind].en, shortValue(draft.description, 100)].filter(Boolean).join(" · ") });
+  }
+  return plan;
+}
+
+const proposeEntries: PageTool = {
+  id: "propose_canon_entries",
+  description: "new entries for the canon (characters, locations, factions, items; never a secret or a timeline event), at most 8, shown to the author and created only if the author confirms: each has its \"name\", its \"kind\", its \"description\" (the body) and \"set\", the facts of its kind (a text, a number, a yes/no or a list, such as aliases, story_role, factions or timeline_ref); an entry that exists is not created again",
+  args: '{"summary"?:"one sentence for the author","entries":[{"kind":"character"|"location"|"faction"|"item","name":"…","description"?:"…","set"?:{"story_role":"…","aliases":["…"]}}]}',
+  schema: canonEntriesSchema as never,
+  writes: true,
+  async run(args: CanonEntries, env: PageEnv): Promise<ScopedToolOutcome> {
+    const off = pageEditsRefusal(env.settings);
+    if (off) return toolRefused("propose_canon_entries", off);
+    const clean = unescapePromptDataDeep(args);
+    const known = entries(env);
+    // The files that exist now: a slug that is taken is never written over.
+    const probe = NEW_KINDS.flatMap((kind) => clean.entries.filter((entry) => entry.kind === kind).map((entry) => buildCanonEntityDocument({ kind, label: entry.name }).path));
+    const current = await readPageFiles(env, probe);
+    const taken = new Set([...current].filter(([, file]) => file).map(([path]) => path));
+    const plan = planNewEntries(known, taken, clean, env.italian);
+    if (!plan.documents.length) return toolRefused("propose_canon_entries", plan.problems.length ? `Nothing to propose: ${plan.problems.join(" ")}` : "Nothing to create.");
+    const message = pageProposal({
+      env, toolId: PAGE_TOOL, page: "canon",
+      updates: plan.documents.map((document) => ({ path: document.path, content: document.content, reason: document.name })),
+      current, rows: plan.rows,
+      text: proposalHead({ en: "Proposed new entries for the canon", it: "Nuove schede proposte per il canone" }, plan.rows, env.italian, plan.problems),
+    });
+    return { tool: "propose_canon_entries", kind: "proposal", message, text: `Proposed to the author: ${plan.documents.length} new canon ${plan.documents.length === 1 ? "entry" : "entries"} (${plan.documents.map((document) => document.path).join(", ")}). Nothing is created until the author confirms.` };
+  },
+};
+
 export const canonPage: PageCapability = {
   id: "canon",
   prompt: PROMPT,
@@ -184,7 +278,7 @@ export const canonPage: PageCapability = {
     const others = env.structure[entry.section].map((file) => file.name ?? file.path).filter((name) => name !== entry.name);
     return [content ? describeEntry(entry, parseEntryFile(content), 3_000) : `${entry.path} cannot be read here.`, others.length ? `The other ${entry.section}: ${others.slice(0, 60).join(", ")}${others.length > 60 ? ", …" : ""}.` : ""].filter(Boolean).join("\n");
   },
-  tools: [readEntry, proposeEntry],
+  tools: [readEntry, proposeEntry, proposeEntries],
   proposeToolId: "propose_canon_entry_changes",
   proposeParameters: { type: "object", properties: { summary: { type: "string" }, entry: { type: "string" }, set: { type: "object" }, body: { type: "string" } } },
   fallbackToolId: pageChangeRule("canon"),

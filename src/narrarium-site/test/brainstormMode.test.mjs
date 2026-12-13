@@ -4,13 +4,13 @@ import { createEmptyAssistantSession, useAssistantStore } from "../src/assistant
 import { parseAssistantSession, serializeAssistantSession } from "../src/assistant/sessionSchema.ts";
 import { upsertAssistantSessionMeta } from "../src/assistant/sessionAutosave.ts";
 
-// Brainstorming is a mode of the Copilot on the Synopsis page: its chats are the Copilot's chats, tagged with the mode and their book, and the
+// Copilot · Brainstorm is a mode of the Copilot on the Planning pages: its chats are the Copilot's chats, tagged with the mode and their book, and the
 // Copilot's own chat waits aside while the mode lasts and comes back as it was.
 
 const target = (bookId = "book-1") => ({ bookId, title: `Brainstorming · ${bookId}` });
 
 function reset() {
-  useAssistantStore.setState({ open: false, launchMode: null, busy: false, currentSession: null, brainstorming: null, copilotSession: null, pageLauncher: null });
+  useAssistantStore.setState({ open: false, launchMode: null, busy: false, currentSession: null, brainstorming: null, copilotSession: null, planningMode: "brainstorm", pageLauncher: null });
 }
 
 test("a chat of Brainstorming keeps its mode and its book through a save and a load", () => {
@@ -61,12 +61,14 @@ test("starting Brainstorming keeps the Copilot's chat aside, and ending it bring
   assert.equal(state.copilotSession, null);
 });
 
-test("the Copilot's launcher ends Brainstorming too, and a Brainstorming of another book never shows the chat of the first", () => {
+test("the mode follows the page: the launcher keeps it, the shell starts it without opening the panel, and a Brainstorming of another book never shows the chat of the first", () => {
   reset();
   const copilot = createEmptyAssistantSession("Book");
   useAssistantStore.setState({ currentSession: copilot });
-  const store = useAssistantStore.getState();
-  store.startBrainstorming(target("book-1"));
+  assert.equal(useAssistantStore.getState().planningMode, "brainstorm", "Brainstorm is the default of the toggle");
+  useAssistantStore.getState().startBrainstorming(target("book-1"), { open: false });
+  assert.equal(useAssistantStore.getState().open, false, "following the route never opens the panel");
+  assert.equal(useAssistantStore.getState().launchMode, null);
   const first = createEmptyAssistantSession(target("book-1").title, undefined, { bookId: "book-1" });
   useAssistantStore.getState().setCurrentSession(first);
   useAssistantStore.getState().startBrainstorming(target("book-1"));
@@ -76,9 +78,11 @@ test("the Copilot's launcher ends Brainstorming too, and a Brainstorming of anot
   assert.equal(useAssistantStore.getState().copilotSession, copilot, "the Copilot's chat is still the one kept aside");
   useAssistantStore.getState().launch("chat");
   const state = useAssistantStore.getState();
-  assert.equal(state.brainstorming, null);
-  assert.equal(state.currentSession, copilot);
+  assert.deepEqual(state.brainstorming, target("book-2"), "the pill opens the panel in the mode of the page");
+  assert.equal(state.copilotSession, copilot);
   assert.equal(state.open, true);
+  state.stopBrainstorming();
+  assert.equal(useAssistantStore.getState().currentSession, copilot, "leaving Planning, or the toggle, brings the Copilot's chat back");
 });
 
 test("ending Brainstorming when it is not on changes nothing", () => {

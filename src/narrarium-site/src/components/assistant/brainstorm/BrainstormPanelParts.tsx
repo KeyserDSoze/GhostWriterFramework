@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, FileText, Loader2, Undo2 } from "lucide-react";
+import { Check, FileText, Loader2, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { OUTLINE_BRAINSTORM_FILE, groupOutlineChanges, type AutopilotState } from "narrarium-engine";
 import "@/i18n/brainstorm";
+import "@/i18n/copilotScopes";
 import "@/i18n/outline";
 import type { AssistantAction } from "@/assistant/store";
 import { formatCount } from "@/autopilot/format";
@@ -17,33 +18,21 @@ import { browserOutlineSource } from "@/outline/outlineSource";
 import type { BookEntry } from "@/types/settings";
 
 /**
- * Brainstorming's own parts of the Copilot panel: loaded the first time the panel is in that mode, which only the Synopsis page opens, so the panel
- * carries none of them.
+ * Brainstorming's own parts of the Copilot panel: loaded the first time the panel is in that mode, which only the Planning pages open, so the panel
+ * carries none of them. The toggle between the two modes is the panel's (`scope/ModeToggle`).
  */
 
-/** Who is speaking: Brainstorming's mark and name, on what. */
+/** Who is speaking: the Copilot, powered up (its mark and name, «Copilot · Brainstorm»), on what book. */
 export function BrainstormIdentity({ book }: { book: string }) {
   const { t } = useTranslation();
   return (
     <div className="flex min-w-0 items-center gap-2">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm"><BrainstormMark className="h-4 w-4" /></div>
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold leading-tight">{t("brainstorm.name")}</p>
-        <p className="truncate text-xs leading-tight text-muted-foreground">{book ? t("brainstorm.context", { book }) : t("brainstorm.tagline")}</p>
+        <p className="truncate text-sm font-semibold leading-tight">{t("copilotScopes.mode.brainstorm")}</p>
+        <p className="truncate text-xs leading-tight text-muted-foreground">{book ? t("brainstorm.context", { book }) : t("copilotScopes.mode.tagline.brainstorm")}</p>
       </div>
     </div>
-  );
-}
-
-/** The way back to the Copilot, always in the header: the Copilot's chat comes back as it was. */
-export function BrainstormBack({ onBack, disabled }: { onBack: () => void; disabled?: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <Button type="button" variant="outline" size="sm" className="h-8 gap-1 px-2" aria-label={t("brainstorm.back")} title={t("brainstorm.back")} onClick={onBack} disabled={disabled} data-brainstorm-back="">
-      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-      <span className="sm:hidden">{t("assistant.floatingButton")}</span>
-      <span className="hidden sm:inline">{t("brainstorm.back")}</span>
-    </Button>
   );
 }
 

@@ -1,7 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { useLocation } from "react-router-dom";
 import { Bot, Ghost } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import "@/i18n/copilotScopes";
+import { parseAppRoute } from "@/assistant/context";
+import { scopeForRoute } from "@/assistant/scopes";
+import { useBrainstormModeSync } from "@/assistant/brainstormMode";
 import { useAssistantStore } from "@/assistant/store";
+import { BrainstormMark } from "@/components/assistant/brainstorm/BrainstormMark";
 import { useUiStore } from "@/store/uiStore";
 import { AutopilotLauncher } from "@/components/autopilot/AutopilotLauncher";
 import { StudioChapterNavigator } from "@/components/outline/studio/StudioChapterNavigator";
@@ -10,7 +16,13 @@ export function AssistantLauncher() {
   const { t } = useTranslation();
   const hidden = useUiStore((state) => state.floatingHidden);
   const launch = useAssistantStore((state) => state.launch);
-  // The page's own launcher (the Synopsis puts Brainstorming's) comes first, and the Copilot's keeps only its icon on a narrow screen.
+  // The pill is named by the scope of the page: «Copilot», or «Copilot · Brainstorm» where the scope is Brainstorm's.
+  const { pathname } = useLocation();
+  const brainstormPage = useMemo(() => scopeForRoute(parseAppRoute(pathname))?.mode === "brainstorm", [pathname]);
+  // The author may have chosen the plain Copilot with the toggle of the panel: then the pill says so.
+  const brainstorm = useAssistantStore((state) => brainstormPage && state.planningMode === "brainstorm");
+  // The mode of the Copilot follows the page (Planning is Brainstorm's), whether the panel is open or not.
+  useBrainstormModeSync();
   const pageLauncher = useAssistantStore((state) => state.pageLauncher);
   // The Copilot's items of the menu of a selection: their code loads once the page is idle, never with the shell.
   useEffect(() => {
@@ -34,9 +46,9 @@ export function AssistantLauncher() {
       <AutopilotLauncher />
       {pageLauncher?.()}
       <StudioChapterNavigator />
-      <div className="flex shrink-0 overflow-hidden rounded-full shadow-lg">
-        <button type="button" className="flex items-center gap-2 bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90" onClick={() => launch("chat")}>
-          <Bot className="h-4 w-4" aria-hidden="true" /><span>{t("assistant.floatingButton")}</span>
+      <div className={brainstorm ? "brainstorm-accent flex shrink-0 overflow-hidden rounded-full shadow-lg" : "flex shrink-0 overflow-hidden rounded-full shadow-lg"}>
+        <button type="button" data-assistant-launch="" className="flex items-center gap-2 bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90" onClick={() => launch("chat")}>
+          {brainstorm ? <BrainstormMark className="h-4 w-4" /> : <Bot className="h-4 w-4" aria-hidden="true" />}<span>{brainstorm ? t("copilotScopes.mode.brainstorm") : t("assistant.floatingButton")}</span>
         </button>
         <span className="w-px self-stretch bg-primary-foreground/20" />
         <button type="button" className="flex items-center justify-center bg-primary px-3 py-2.5 text-primary-foreground transition hover:bg-primary/90" title={t("assistant.liveVoice")} onClick={() => launch("voice")}>

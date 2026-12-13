@@ -22,6 +22,10 @@ export interface ScopedTool<A, E, Id extends string = string> {
   args: string;
   schema: z.ZodType<A>;
   run(args: A, env: E): Promise<ScopedToolOutcome<Id>>;
+  /** The tool proposes a change the author reviews and applies (a tool that reads has neither flag). */
+  writes?: true;
+  /** The tool needs an AI call of its own, on an existing router task. */
+  needs?: "ai";
 }
 
 export const toolData = <Id extends string>(tool: Id, text: string, note?: string): ScopedToolOutcome<Id> => ({ tool, kind: "data", text, ...(note ? { note } : {}) });

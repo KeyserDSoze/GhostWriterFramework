@@ -181,16 +181,22 @@ async function commit(catalog: ResearcherCatalog | { book: BookEntry; branch: st
   await createBrowserBookStore(target.book, target.branch).commit(changes, message);
 }
 
+/** The file change that writes a researcher into the layer (what `saveResearcher` commits): a change of a researcher of the layers below says only what differs from it; the file expected is the one the page read. */
+export function researcherFileChange(catalog: ResearcherCatalog, profile: ResearcherProfile): BookFileChange {
+  const path = researcherPath(profile.id);
+  if (!path) throw new Error(`${profile.id} is not a researcher that can be written to a file.`);
+  const existing = catalog.files[path];
+  const { warnings: _warnings, hash: _hash, fields: _fields, source: _source, ...clean } = profile;
+  const below = catalog.below?.find((entry) => entry.id === profile.id);
+  const content = serializeResearcher({ ...clean, path } as ResearcherProfile, existing?.content ?? null, catalog.below ? { below: below ?? null } : {});
+  return { path, content, expectedHash: existing?.hash ?? null };
+}
+
 /** Writes a researcher into the layer: a change of a researcher of the layers below says only what differs from it; the file expected is the one the page read. */
 export async function saveResearcher(input: { book: BookEntry; branch: string; catalog: ResearcherCatalog; profile: ResearcherProfile; message?: string }): Promise<string> {
-  const path = researcherPath(input.profile.id);
-  if (!path) throw new Error(`${input.profile.id} is not a researcher that can be written to a file.`);
-  const existing = input.catalog.files[path];
-  const { warnings: _warnings, hash: _hash, fields: _fields, source: _source, ...clean } = input.profile;
-  const below = input.catalog.below?.find((entry) => entry.id === input.profile.id);
-  const content = serializeResearcher({ ...clean, path } as ResearcherProfile, existing?.content ?? null, input.catalog.below ? { below: below ?? null } : {});
-  await commit(input.catalog, [{ path, content, expectedHash: existing?.hash ?? null }], input.message ?? `Update researcher ${input.profile.name || input.profile.slug}`, input);
-  return path;
+  const change = researcherFileChange(input.catalog, input.profile);
+  await commit(input.catalog, [change], input.message ?? `Update researcher ${input.profile.name || input.profile.slug}`, input);
+  return change.path;
 }
 
 /** The layer's researcher files read as the engine reads them (with the hash each was read with). */
@@ -234,18 +240,30 @@ export function freeResearcherSlug(catalog: ResearcherCatalog, wanted: string): 
   return `${base}-${Date.now().toString(36)}`;
 }
 
+/** The file of a copy of a researcher as one of the author's own in this layer (every field of its definition), under a free name. */
+export function duplicateResearcherFile(catalog: ResearcherCatalog, profile: ResearcherProfile, name: string): { id: string; change: BookFileChange } {
+  const slug = freeResearcherSlug(catalog, `${profile.slug}-copy`);
+  const copy = { ...cloneResearcher(profile, slug), name };
+  return { id: copy.id, change: { path: `${RESEARCHER_DIRECTORY}/${slug}.md`, content: serializeResearcher(copy, null, { below: null }), expectedHash: null } };
+}
+
 /** Writes a copy of a researcher as one of the author's own in this layer (every field of its definition), under a free name. Returns its id. */
 export async function duplicateResearcher(input: { book: BookEntry; branch: string; catalog: ResearcherCatalog; profile: ResearcherProfile; name: string }): Promise<string> {
-  const slug = freeResearcherSlug(input.catalog, `${input.profile.slug}-copy`);
-  const copy = { ...cloneResearcher(input.profile, slug), name: input.name };
-  await commit(input.catalog, [{ path: `${RESEARCHER_DIRECTORY}/${slug}.md`, content: serializeResearcher(copy, null, { below: null }), expectedHash: null }], `Add researcher ${input.name}`, input);
-  return copy.id;
+  const { id, change } = duplicateResearcherFile(input.catalog, input.profile, input.name);
+  await commit(input.catalog, [change], `Add researcher ${input.name}`, input);
+  return id;
+}
+
+/** The file of a new researcher of the author's own in this layer with the General researcher's tools and limits and the name given. */
+export function newResearcherFile(catalog: ResearcherCatalog, name: string): { id: string; profile: ResearcherProfile; change: BookFileChange } {
+  const slug = freeResearcherSlug(catalog, name);
+  const profile = newResearcher(slug, name, catalog.language);
+  return { id: profile.id, profile, change: { path: `${RESEARCHER_DIRECTORY}/${slug}.md`, content: serializeResearcher(profile, null, { below: null }), expectedHash: null } };
 }
 
 /** Writes a new researcher of the author's own in this layer with the General researcher's tools and limits and the name given. Returns its id. */
 export async function createResearcher(input: { book: BookEntry; branch: string; catalog: ResearcherCatalog; name: string }): Promise<string> {
-  const slug = freeResearcherSlug(input.catalog, input.name);
-  const profile = newResearcher(slug, input.name, input.catalog.language);
-  await commit(input.catalog, [{ path: `${RESEARCHER_DIRECTORY}/${slug}.md`, content: serializeResearcher(profile, null, { below: null }), expectedHash: null }], `Add researcher ${profile.name}`, input);
-  return profile.id;
+  const { id, profile, change } = newResearcherFile(input.catalog, input.name);
+  await commit(input.catalog, [change], `Add researcher ${profile.name}`, input);
+  return id;
 }

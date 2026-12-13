@@ -275,7 +275,7 @@ export function BrainstormerPage() {
           </div>
         </>
       }>
-        <div className="min-w-0 space-y-5">
+        <div className="min-w-0 space-y-5" data-copilot-page="brainstormer" data-copilot-view={JSON.stringify(selectedProfile ? { profile: selectedProfile.id } : {})}>
           {file.changedElsewhere && <FileChangedNotice message={t("brainstormerPage.changedElsewhere")} reloadLabel={t("brainstormerPage.reload")} onReload={file.reload} />}
           {(loading && !structure) || !profile ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />{t("common.loading")}</div>

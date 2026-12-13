@@ -1,3 +1,5 @@
+import i18n from "@/i18n";
+import "@/i18n/copilotScopes";
 import type { AppSettings } from "@/types/settings";
 import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTools";
 import { localizeCopilotToolArea, localizeCopilotToolText, localizeCopilotToolsLabel } from "@/assistant/tools/presentation";
@@ -6,6 +8,11 @@ import type { AssistantMessage } from "@/assistant/store";
 import { isExplicitNavigationPrompt, isReaderEvaluationsNavigationPrompt, matchesToolKeyword } from "@/assistant/orchestratorRules";
 import { classifyMutationIntent, type MutationIntent } from "@/assistant/mutationIntent";
 import type { CopilotToolContractResult } from "@/assistant/tools/runtimeContract";
+import { capabilitiesAnswer, type Translate } from "@/assistant/scopes/describe";
+import { asksForAllTools, helpQuestionLanguage, isScopeHelpQuestion } from "@/assistant/scopes/helpQuestion";
+import type { ScopeDefinition } from "@/assistant/scopes/types";
+
+export { isScopeHelpQuestion };
 
 export interface OrchestratorToolContext {
   prompt: string;
@@ -27,19 +34,19 @@ export interface OrchestratorToolMatch {
 }
 
 
-export function isCapabilityQuestion(prompt: string): boolean {
-  return /\b(cosa puoi fare|che strumenti hai|come mi puoi aiutare|quali funzionalita supporti|quali funzionalità supporti|what can you do|what tools do you have|how can you help)\b/i.test(prompt);
-}
+type CatalogueTools = ReturnType<typeof copilotToolRegistry.list>;
 
-export function buildCapabilitiesMessage(prompt: string, settings: AppSettings, availableHandlerIds: ReadonlySet<string>, evaluateContract?: OrchestratorToolContext["evaluateContract"]): AssistantMessage {
+function availableCatalogueTools(settings: AppSettings, availableHandlerIds: ReadonlySet<string>, evaluateContract?: OrchestratorToolContext["evaluateContract"]): CatalogueTools {
   ensureBuiltinCopilotToolsRegistered();
-  const language = capabilityMessageLanguage(prompt, settings);
-  const tools = copilotToolRegistry.list().filter((tool) => (
+  return copilotToolRegistry.list().filter((tool) => (
     isCopilotToolEnabled(settings, tool)
     && Boolean(tool.handlerId)
     && availableHandlerIds.has(tool.handlerId!)
     && (!evaluateContract || evaluateContract(tool).available)
   ));
+}
+
+function groupedByArea(tools: CatalogueTools, language: "it" | "en"): Map<string, string[]> {
   const grouped = new Map<string, string[]>();
   for (const tool of tools) {
     const area = localizeCopilotToolArea(tool.area, language);
@@ -47,12 +54,39 @@ export function buildCapabilitiesMessage(prompt: string, settings: AppSettings, 
     const description = localizeCopilotToolText(tool, "description", language);
     grouped.set(area, [...(grouped.get(area) ?? []), `- ${name}: ${description}`]);
   }
+  return grouped;
+}
+
+function listOfTools(grouped: Map<string, string[]>, language: "it" | "en"): string {
   const sections = [...grouped.entries()].map(([area, lines]) => `**${area}**\n${lines.join("\n")}`).join("\n\n");
-  return {
-    id: crypto.randomUUID(),
-    role: "assistant",
-    text: `${localizeCopilotToolsLabel("capabilitiesIntro", language, "I can help with these tool groups right now:")}\n\n${sections}`,
+  return `${localizeCopilotToolsLabel("capabilitiesIntro", language, "I can help with these tool groups right now:")}\n\n${sections}`;
+}
+
+/** Every tool of the catalogue that is on now, grouped by area: what the Copilot can do everywhere in the book. */
+export function buildCapabilitiesMessage(prompt: string, settings: AppSettings, availableHandlerIds: ReadonlySet<string>, evaluateContract?: OrchestratorToolContext["evaluateContract"]): AssistantMessage {
+  const language = helpQuestionLanguage(prompt, settings.ui.language === "it" ? "it" : "en");
+  const grouped = groupedByArea(availableCatalogueTools(settings, availableHandlerIds, evaluateContract), language);
+  return { id: crypto.randomUUID(), role: "assistant", text: listOfTools(grouped, language) };
+}
+
+/**
+ * The answer to «what can I do with you?»: what the Copilot is for on this page (its scope), then, last, what it can do everywhere in the book (the tool groups of
+ * the catalogue that are on now; the whole list when the author asked for the tools themselves). No model is called.
+ */
+export function buildScopeHelpMessage(prompt: string, settings: AppSettings, availableHandlerIds: ReadonlySet<string>, scope: ScopeDefinition, hasBook: boolean, evaluateContract?: OrchestratorToolContext["evaluateContract"]): AssistantMessage {
+  const language = helpQuestionLanguage(prompt, settings.ui.language === "it" ? "it" : "en");
+  const t: Translate = (key, vars) => i18n.getFixedT(language)(key, vars) as string;
+  const tools = availableCatalogueTools(settings, availableHandlerIds, evaluateContract);
+  const grouped = groupedByArea(tools, language);
+  const everywhere = hasBook && tools.length ? t("copilotScopes.help.everywhere", { areas: [...grouped.keys()].join(", "), count: tools.length }) : "";
+  const editPage = copilotToolRegistry.get("edit-page");
+  const availability = {
+    hasBook,
+    pageEditsEnabled: Boolean(editPage && isCopilotToolEnabled(settings, editPage)),
+    toolEnabled: (id: string) => tools.some((tool) => tool.id === id),
   };
+  const text = [capabilitiesAnswer(scope, t, availability, everywhere), asksForAllTools(prompt) && tools.length ? listOfTools(grouped, language) : ""].filter(Boolean).join("\n\n");
+  return { id: crypto.randomUUID(), role: "assistant", text };
 }
 
 export function chooseToolHandlerId(context: OrchestratorToolContext, availableHandlerIds: Set<string>): string | null {
@@ -134,8 +168,3 @@ function isBetterTie(
   return false;
 }
 
-function capabilityMessageLanguage(prompt: string, settings: AppSettings): "it" | "en" {
-  if (/\b(cosa puoi fare|che strumenti hai|come mi puoi aiutare|quali funzionalita supporti|quali funzionalità supporti)\b/i.test(prompt)) return "it";
-  if (/\b(what can you do|what tools do you have|how can you help)\b/i.test(prompt)) return "en";
-  return settings.ui.language === "it" ? "it" : "en";
-}

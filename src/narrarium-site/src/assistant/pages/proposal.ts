@@ -1,4 +1,10 @@
+import { AUTOPILOT_STATE_FILE, FROZEN_EDITS_MODES, chapterFilePath, keepChapterFreeze, parseChapterFreeze, parseMarkdown, type FrozenEditsMode } from "narrarium-engine";
+import i18n from "@/i18n";
+import "@/i18n/frozenCopilot";
 import { readFileWithSha, isGitHubFileNotFoundError } from "@/github/githubClient";
+import { chapterTextFile } from "@/frozen/chapterText";
+import { chapterNumberFromSlug } from "@/lib/chapterSlug";
+import { frozenProposalNotices, type FrozenProposalNotice } from "@/frozen/proposal";
 import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTools";
 import { isCopilotToolIdEnabled } from "@/assistant/tools/registry";
@@ -85,4 +91,62 @@ export function proposalHead(what: { en: string; it: string }, rows: readonly Pa
   const counts = changeCounts(rows, italian);
   const head = italian ? `${what.it}: ${counts}. Nulla cambia finché non applichi la proposta.` : `${what.en}: ${counts}. Nothing changes until you apply the proposal.`;
   return problems.length ? `${head}\n\n${italian ? "Non fatto" : "Not done"}: ${problems.join(" ")}` : head;
+}
+
+/** What a proposal does to the frozen chapters it touches, and the files as they should be written. */
+export interface FrozenProposal {
+  /** The files to propose: the chapter.md of a chapter keeps the freeze it holds now (a model never freezes a chapter nor takes its freeze away). */
+  updates: AssistantFileUpdate[];
+  /** The frozen chapters whose text the proposal changes (`changed`, the autopilot will notice it) or whose freeze it takes away (`unfrozen`). */
+  notices: FrozenProposalNotice[];
+  /** The frozen chapters it touches without changing their text (their title, their ghostwriter): the freeze does not track those. */
+  touched: FrozenProposalNotice[];
+  /** `options.frozenEdits` of the book's autopilot: what happens after a change of a frozen chapter's text is applied. */
+  mode: FrozenEditsMode;
+  /** The words for the author, in the language of the request: empty when the proposal touches no frozen chapter. */
+  text: string;
+}
+
+/**
+ * A change of a chapter that was frozen (approved) is never silent: the proposal says that the chapter is frozen and what will happen once it is applied, as
+ * the author chose in the autopilot's Configuration (`ask`, `auto`, `notify`); the author still reviews and applies it, and the freeze record is kept in
+ * chapter.md. The chapters are read as the proposal is made (`current` holds what the pack already read); nothing is written here.
+ */
+export async function withFrozenNotice(env: Pick<PageEnv, "token" | "book" | "branch" | "italian">, updates: readonly AssistantFileUpdate[], current: CurrentFiles = new Map()): Promise<FrozenProposal> {
+  const slugs = [...new Set(updates.map((update) => chapterTextFile(update.path)?.slug).filter((slug): slug is string => Boolean(slug)))];
+  const none: FrozenProposal = { updates: [...updates], notices: [], touched: [], mode: "ask", text: "" };
+  if (!slugs.length) return none;
+  const wanted = [...slugs.map(chapterFilePath), AUTOPILOT_STATE_FILE];
+  const have = new Map<string, { content: string; sha: string } | null>(wanted.filter((path) => current.has(path)).map((path) => [path, current.get(path) ?? null]));
+  const more = await readPageFiles(env, wanted.filter((path) => !have.has(path)));
+  const files = new Map([...have, ...more]);
+  const chapterFiles = slugs.flatMap((slug) => {
+    const file = files.get(chapterFilePath(slug));
+    return file ? [{ path: chapterFilePath(slug), content: file.content }] : [];
+  });
+  const kept = updates.map((update) => (typeof update.content === "string" && chapterTextFile(update.path)?.name === "chapter.md" ? { ...update, content: keepChapterFreeze(update.content, files.get(update.path)?.content ?? null) } : update));
+  const notices = frozenProposalNotices(kept, chapterFiles);
+  const frozen = chapterFiles.flatMap((file) => {
+    try {
+      return parseChapterFreeze(parseMarkdown(file.content).frontmatter.frozen).freeze ? [chapterTextFile(file.path)!.slug] : [];
+    } catch {
+      return [];
+    }
+  });
+  const touched = frozen.filter((slug) => !notices.some((notice) => notice.slug === slug)).map((slug) => ({ slug, number: chapterNumberFromSlug(slug), kind: "changed" as const }));
+  let mode: FrozenEditsMode = "ask";
+  try {
+    const value = (JSON.parse(files.get(AUTOPILOT_STATE_FILE)?.content ?? "null") as { options?: { frozenEdits?: unknown } } | null)?.options?.frozenEdits;
+    if (typeof value === "string" && (FROZEN_EDITS_MODES as readonly string[]).includes(value.trim().toLowerCase())) mode = value.trim().toLowerCase() as FrozenEditsMode;
+  } catch {
+    mode = "ask";
+  }
+  const t = i18n.getFixedT(env.italian ? "it" : "en");
+  const lines = [
+    ...notices.map((notice) => t(notice.kind === "unfrozen" ? "frozen.copilot.unfrozen" : `frozen.copilot.${mode}`, { number: notice.number ?? notice.slug }) as string),
+    ...touched.map((notice) => (env.italian
+      ? `Il capitolo ${notice.number ?? notice.slug} è congelato: questa modifica ne cambia solo titolo, riassunto o ghostwriter, che il congelamento non segue, quindi non ti verrà chiesto di rivederlo.`
+      : `Chapter ${notice.number ?? notice.slug} is frozen: this change only touches its title, summary or ghostwriter, which the freeze does not track, so you will not be asked to review it.`)),
+  ];
+  return { updates: kept, notices, touched, mode, text: lines.join("\n") };
 }

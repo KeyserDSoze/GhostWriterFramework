@@ -395,17 +395,22 @@ interface AssistantState {
   sessionsLoading: boolean;
   currentSession: AssistantSession | null;
   /**
-   * Brainstorming, the mode of the Copilot that the Synopsis page opens for its book, or `null` for the Copilot. While it lasts the Copilot's chat is
-   * kept aside (`copilotSession`) and comes back when the mode ends: «Back to Copilot», the Copilot's own launcher, or leaving the page.
+   * Brainstorming, the mode of the Copilot on the Planning pages, or `null` for the plain Copilot. It is derived, never chosen by a page: the shell follows the
+   * route (the scope of the page is Brainstorm's) and `planningMode` (`useBrainstormModeSync`). While it lasts the Copilot's chat is kept aside
+   * (`copilotSession`) and comes back when the mode ends: the toggle to Copilot, or leaving Planning.
    */
   brainstorming: BrainstormingTarget | null;
   copilotSession: AssistantSession | null;
-  /** What a page adds to the launcher of the shell (the Synopsis adds Brainstorming's), drawn by the page's own code. */
+  /** The author's choice of the toggle «Brainstorm | Copilot» on the Planning pages (Brainstorm by default, and again each time Planning is entered). */
+  planningMode: "brainstorm" | "copilot";
+  /** What a page adds to the launcher of the shell, drawn by the page's own code. */
   pageLauncher: (() => ReactNode) | null;
   setOpen: (open: boolean) => void;
   launch: (mode: "chat" | "voice") => void;
-  startBrainstorming: (target: BrainstormingTarget) => void;
+  /** Enters Brainstorm for a book; `open: false` (the shell following the route) leaves the panel as it is, the default opens it. */
+  startBrainstorming: (target: BrainstormingTarget, options?: { open?: boolean }) => void;
   stopBrainstorming: () => void;
+  setPlanningMode: (mode: "brainstorm" | "copilot") => void;
   setPageLauncher: (launcher: (() => ReactNode) | null) => void;
   consumeLaunchMode: () => void;
   setBusy: (busy: boolean) => void;
@@ -430,22 +435,24 @@ export const useAssistantStore = create<AssistantState>((set) => ({
   currentSession: null,
   brainstorming: null,
   copilotSession: null,
+  planningMode: "brainstorm",
   pageLauncher: null,
   setOpen: (open) => set({ open }),
-  launch: (launchMode) => set((state) => ({ ...withoutBrainstorming(state), open: true, launchMode })),
+  // The mode follows the page, not the launcher: the pill of Planning opens Brainstorm, the pill elsewhere the Copilot.
+  launch: (launchMode) => set({ open: true, launchMode }),
   // The chat of the book's Brainstorming is opened by the panel (its latest, or a new one); the Copilot's waits aside.
-  startBrainstorming: (target) => set((state) => {
+  startBrainstorming: (target, options) => set((state) => {
     const current = state.currentSession;
     const brainstorm = current?.mode === "brainstorming";
     return {
       brainstorming: target,
-      open: true,
-      launchMode: "chat",
+      ...(options?.open === false ? {} : { open: true, launchMode: "chat" as const }),
       copilotSession: brainstorm ? state.copilotSession : current,
       currentSession: brainstorm && current.bookId === target.bookId ? current : null,
     };
   }),
   stopBrainstorming: () => set(withoutBrainstorming),
+  setPlanningMode: (planningMode) => set({ planningMode }),
   setPageLauncher: (pageLauncher) => set({ pageLauncher }),
   consumeLaunchMode: () => set({ launchMode: null }),
   setBusy: (busy) => set({ busy }),

@@ -32,12 +32,13 @@ const IDEATION: Record<BrainstormLanguage, string> = {
 };
 
 /** How to answer and which tools exist: the same for both languages, since the model reads the names and the JSON as they are. */
-function toolsSection(): string {
+function toolsSection(designTools: readonly string[] = []): string {
   return [
     "HOW YOU ANSWER: one JSON object and nothing else, {\"reply\":\"what you tell the author, in Markdown\",\"calls\":[{\"tool\":\"<name>\",\"args\":{…}}]}. \"calls\" may be empty, and most turns need none.",
     "YOUR TOOLS, the only ones that exist:",
     ...brainstormToolLines(),
-    "The result of a read tool or of the check comes back to you in the next turn (TOOL RESULTS): then answer, or call again. Propose a change to the Synopsis or the shared Story Bible only when the author asks for one or agrees to it; to compare alternatives, describe them in the reply and propose the one the author picks. Save notes only when the author asks. Any other tool, or anything outside this book's Synopsis and Bible, is refused and never run.",
+    ...(designTools.length ? [`The Design tools of the Studio, with their arguments (they work on the design of the book only, never on Scripts, prose or chapters): each one that changes the book or spends AI credits proposes it on a card the author confirms, with the cost, and nothing runs before; one proposal per turn:`, ...designTools] : []),
+    "The result of a read tool or of the check comes back to you in the next turn (TOOL RESULTS): then answer, or call again. Propose a change to the Synopsis or the shared Story Bible only when the author asks for one or agrees to it; to compare alternatives, describe them in the reply and propose the one the author picks. Save notes only when the author asks. Any other tool, or anything outside this book's Synopsis and Bible and the design of its chapters, is refused and never run.",
     "Chapter numbers are the numbers of the entries. In a series of edits each edit counts the chapters as the edits before it left them.",
     "The LOCKED DECISIONS in the data are the author's and bind you: never propose what contradicts one; when the author wants to change one, say so plainly and let the author unlock it in the Bible. OPEN QUESTIONS are not yours to settle. When the author settles something in the conversation, offer to capture it with propose_bible_decisions (the author locks it, never you).",
     "The Provocateurs and the Guardians of the editorial team help you think: call ask_the_room when the author asks for the room, the Provocateurs, the Guardians, a pre-mortem or out-of-the-box ideas, and also on your own when a second opinion would really help (the author is stuck, wants alternatives, or you are about to propose a large change of the design): about the whole design, one chapter (target chapter) or one idea of the conversation (target idea). It costs money (the author sees what): at most once in a turn, never for small questions. The voices answer in the chat as their own characters; you weigh them, and nothing they say is applied unless the author chooses it.",
@@ -45,6 +46,6 @@ function toolsSection(): string {
 }
 
 /** Brainstorming's system prompt in its language, with its tools. */
-export function brainstormSystemPrompt(language: BrainstormLanguage): string {
-  return `${IDEATION[language]}\n\n${toolsSection()}`;
+export function brainstormSystemPrompt(language: BrainstormLanguage, designTools: readonly string[] = []): string {
+  return `${IDEATION[language]}\n\n${toolsSection(designTools)}`;
 }

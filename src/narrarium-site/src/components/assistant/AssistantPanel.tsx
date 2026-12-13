@@ -15,10 +15,8 @@ import {
   History,
   Loader2,
   LocateFixed,
-  Maximize2,
   MessageSquarePlus,
   Mic,
-  Minimize2,
   Paperclip,
   Pause,
   Plane,
@@ -67,10 +65,15 @@ import { assistantActionToolId, policyTargetEnabled, quickActionToolId } from "@
 import { hasAssistantActionProvenance, isBibleProposal, isOutlineProposal, isWholeProposal, OUTLINE_FILE, sourceRevisionFromFiles, validateAssistantAction } from "@/assistant/actionValidation";
 import "@/i18n/outlineCopilot";
 import "@/i18n/pageCopilot";
+import "@/i18n/copilotScopes";
 import "@/i18n/copilotApply";
 import "@/i18n/bibleStudio";
 import { conflictsOfChanges } from "@/assistant/decisionHold";
 import { pageIdForRoute } from "@/assistant/pages/registry";
+import { scopeById, scopeForRoute } from "@/assistant/scopes";
+import { ModeToggle } from "@/components/assistant/scope/ModeToggle";
+import { ScopeEmpty } from "@/components/assistant/scope/ScopeEmpty";
+import { HEADER_BUTTON, ScopeHeader } from "@/components/assistant/scope/ScopeHeader";
 import "@/i18n/localFirst";
 import { FrozenProposalNotice } from "@/components/frozen/FrozenProposalNotice";
 import { copilotToolRegistry, isCopilotToolIdEnabled } from "@/assistant/tools/registry";
@@ -226,10 +229,9 @@ async function bibleWorkingCopy(book: BookEntry, branch: string) {
   };
 }
 
-// Brainstorming's own parts (the Copilot's mode on the Synopsis page): loaded the first time the panel is in that mode, and only the Synopsis page enters it.
+// Brainstorming's own parts (the Copilot's mode on the Planning pages): loaded the first time the panel is in that mode, and only the Planning pages enter it.
 const brainstormParts = () => import("@/components/assistant/brainstorm/BrainstormPanelParts");
 const BrainstormIdentity = lazy(() => brainstormParts().then((module) => ({ default: module.BrainstormIdentity })));
-const BrainstormBack = lazy(() => brainstormParts().then((module) => ({ default: module.BrainstormBack })));
 const BrainstormEmpty = lazy(() => brainstormParts().then((module) => ({ default: module.BrainstormEmpty })));
 const BrainstormProposal = lazy(() => brainstormParts().then((module) => ({ default: module.BrainstormProposal })));
 const BrainstormCapture = lazy(() => brainstormParts().then((module) => ({ default: module.BrainstormCapture })));
@@ -293,16 +295,17 @@ export function AssistantPanel() {
   const workingOnId = useId();
   // A request a routing limit refused, to send again once the raised limit is in the settings (see `raiseRoutingLimitAndSend`).
   const [sendAgain, setSendAgain] = useState<{ prompt: string; messageId: string; capability?: ChatCapability } | null>(null);
-  // The page the Copilot works on first, when the author is on one that has a contract with it (see `@/assistant/pages/registry`).
+  // The scope of the page: what the Copilot is for here (see `@/assistant/scopes`); every page has one, the pages that have a pack also name the page it works on first.
+  const scope = useMemo(() => scopeForRoute(route) ?? scopeById("app")!, [route]);
   const workingOn = useMemo(() => {
     const id = pageIdForRoute(route);
-    if (!id) return null;
-    if (route.kind !== "canon") return { id, label: t(`pageCopilot.pages.${id}`) };
+    const title = id ? t(`pageCopilot.pages.${id}`, { defaultValue: t(scope.title) }) : t(scope.title);
+    if (route.kind !== "canon" || !id) return { id: id ?? scope.id, label: title };
     const structure = structures[route.bookId];
     const entries = structure ? [...structure.characters, ...structure.locations, ...structure.factions, ...structure.items] : [];
     const name = entries.find((entry) => entry.path.endsWith(`/${route.slug}.md`))?.name ?? route.slug;
-    return { id, label: `${t("pageCopilot.pages.canon")} · ${name}` };
-  }, [route, structures, t]);
+    return { id, label: `${title} · ${name}` };
+  }, [route, scope, structures, t]);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const speechRecognitionRef = useRef<any>(null);
@@ -377,8 +380,10 @@ export function AssistantPanel() {
     busy,
     setBusy,
   } = useAssistantStore();
-  // Brainstorming, the Copilot's mode on the Synopsis page: its own chats, of its book only, and only its own tools (`@/assistant/brainstorm`).
+  // Brainstorming, the Copilot's mode on the Planning pages: its own chats, of its book only, and its own tools (`@/assistant/brainstorm`). The mode follows the page
+  // (`useBrainstormModeSync`, in the launcher of the shell) and the toggle of the panel (`planningMode`).
   const brainstorming = useAssistantStore((state) => state.brainstorming);
+  const planningMode = useAssistantStore((state) => state.planningMode);
   activeBookIdRef.current = bookId;
   activeBranchRef.current = branch;
   activePathnameRef.current = location.pathname;
@@ -892,11 +897,14 @@ export function AssistantPanel() {
     setOpen(true);
   }
 
-  /** «Back to Copilot»: Brainstorming's chat is saved and stays in the history of its book, and the Copilot's comes back as it was. */
-  async function backToCopilot() {
+  /**
+   * The toggle «Brainstorm | Copilot» of the Planning pages. To the Copilot: Brainstorming's chat is saved and stays in the history of its book, and the Copilot's comes
+   * back as it was. To Brainstorm: the Copilot's chat waits aside and the book's latest chat of Brainstorming opens. The mode itself is started by the shell.
+   */
+  async function switchMode(next: "brainstorm" | "copilot") {
     cancelSessionOperations();
     if (!await flushCurrentSessionBeforeSwitch()) return;
-    useAssistantStore.getState().stopBrainstorming();
+    useAssistantStore.getState().setPlanningMode(next);
     setActiveTab("chat");
   }
 
@@ -2035,6 +2043,8 @@ export function AssistantPanel() {
     if (!ownsRequest() || !latest || latest.id !== session.id) return null;
     const toSend = conversationToSend(latest);
     stream.sent(sentKeysOf(latest, prompt));
+    // What the Design tools of the Studio work on, as the Copilot's tools have it: the book of the request. Without it (no book, an unreadable one) only Brainstorming's own tools are there.
+    const pageEnv = book ? await brainstormPageEnv(book, prompt, accountScope, signal) : null;
     const reply = await runBrainstormPrompt({
       prompt,
       settings,
@@ -2047,6 +2057,8 @@ export function AssistantPanel() {
       accountScope,
       onText: stream.onText,
       ...(attachedMaterial(latest.attachments) ? { material: attachedMaterial(latest.attachments) } : {}),
+      scope,
+      pageEnv,
     });
     if (!ownsRequest()) return null;
     // A turn that said what it was doing (the chapters of a pasted synopsis it read) ends in the same message.
@@ -2056,6 +2068,19 @@ export function AssistantPanel() {
     else useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, updatedAt: new Date().toISOString(), messages: [...current.messages, owned] }));
     setRequestStatus("");
     return owned;
+  }
+
+  async function brainstormPageEnv(book: BookEntry, prompt: string, accountScope: string | null, signal: AbortSignal) {
+    try {
+      const booksState = useBooksStore.getState();
+      const [context, { bookEnv }] = await Promise.all([
+        loadWriterContext(location.pathname, settings, settings.books, booksState.structures, booksState.workingBranches, branch),
+        import("@/assistant/pages/registry"),
+      ]);
+      return bookEnv({ context, settings, book, branch, token: resolveWorkingCopyToken(book, settings), prompt, accountScope, signal });
+    } catch {
+      return null;
+    }
   }
 
   async function tryHandleLocalVoiceTool(
@@ -3246,7 +3271,7 @@ export function AssistantPanel() {
     <div className="space-y-4" role="log" aria-live="polite" aria-relevant="additions" aria-busy={busy} aria-label={t("assistant.chatLog")}>
       {!busy && currentSession?.messages.length ? <span className="sr-only" key={`message-announcement-${currentSession.messages[currentSession.messages.length - 1]?.id}`}>{currentSession.messages[currentSession.messages.length - 1]?.text}</span> : null}
       {currentSession?.messages.length ? null : brainstorming ? <Suspense fallback={null}><BrainstormEmpty onPick={(prompt) => { setDraft(prompt); composerRef.current?.focus(); }} /></Suspense> : (
-        <div className="rounded-2xl border border-dashed p-5 text-sm text-muted-foreground">{t("assistant.empty")}</div>
+        <ScopeEmpty scope={scope} onPick={(prompt) => { setDraft(prompt); composerRef.current?.focus(); }} onAsk={(prompt) => void sendPrompt(prompt)} />
       )}
       {orphanMarkers.map(renderMarker)}
       {(currentSession?.messages ?? []).map((message, index) => (
@@ -3438,26 +3463,21 @@ export function AssistantPanel() {
 
   const panel = (
     <div className={brainstorming ? "brainstorm-accent flex h-full min-h-0 flex-col bg-card" : "flex h-full min-h-0 flex-col bg-card"} data-assistant-mode={brainstorming ? "brainstorming" : "copilot"}>
-      <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
-        {brainstorming ? (
-          <Suspense fallback={<span className="h-8 w-8" />}><BrainstormIdentity book={structures[brainstorming.bookId]?.title ?? bookEntryOf(brainstorming.bookId)?.name ?? ""} /></Suspense>
-        ) : (
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Ghost className="h-4 w-4" /></div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold leading-tight">{t("assistant.title")}</p>
-              <p className="truncate text-xs text-muted-foreground leading-tight">{contextLabel}</p>
-            </div>
-          </div>
-        )}
-        <div className="flex items-center gap-1">
-          {brainstorming
-            ? <Suspense fallback={null}><BrainstormBack onBack={() => void backToCopilot()} /></Suspense>
-            : <Button variant={voiceMode ? "default" : "ghost"} size="icon" className="h-8 w-8" title={t("assistant.liveVoice")} onClick={toggleVoiceMode}><Ghost className="h-4 w-4" /></Button>}
-          <Button variant="ghost" size="icon" className="h-8 w-8" title={fullScreen ? t("assistant.exitFullscreen") : t("assistant.fullscreen")} onClick={() => setFullScreen((value) => !value)}>{fullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" title={t("assistant.close")} onClick={closeAssistant}><X className="h-4 w-4" /></Button>
-        </div>
-      </div>
+      <ScopeHeader
+        scope={scope}
+        contextLabel={contextLabel}
+        hasBook={Boolean(bookId)}
+        identity={brainstorming ? <Suspense fallback={<span className="h-8 w-8" />}><BrainstormIdentity book={structures[brainstorming.bookId]?.title ?? bookEntryOf(brainstorming.bookId)?.name ?? ""} /></Suspense> : undefined}
+        actions={brainstorming
+          ? null
+          : <Button variant={voiceMode ? "default" : "ghost"} size="icon" className={HEADER_BUTTON} title={t("assistant.liveVoice")} aria-label={t("assistant.liveVoice")} onClick={toggleVoiceMode}><Ghost className="h-4 w-4" /></Button>}
+        fullScreen={fullScreen}
+        onToggleFullScreen={() => setFullScreen((value) => !value)}
+        onClose={closeAssistant}
+        onTry={(prompt) => { setDraft(prompt); composerRef.current?.focus(); }}
+        onShowAll={() => void sendPrompt(t("copilotScopes.info.showAllPrompt"))}
+      />
+      {scope.mode === "brainstorm" && bookEntryOf(bookId ?? "") ? <ModeToggle mode={planningMode} onChange={(next) => void switchMode(next)} /> : null}
 
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as "chat" | "history" | "autopilot")} className="flex min-h-0 flex-1 flex-col">
         <div className="border-b px-3 py-2">
@@ -3575,7 +3595,7 @@ export function AssistantPanel() {
             <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(event) => void attachFiles(event.target.files)} accept=".pdf,.docx,.md,.markdown,.txt,image/png,image/jpeg,.jpg,.jpeg" />
             <div className="border-t p-3">
               <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void sendPrompt(draft); }}>
-                {!brainstorming && workingOn && (
+                {workingOn && !brainstorming && (
                   <p data-copilot-scope={workingOn.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <LocateFixed className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                     <span className="min-w-0 truncate font-medium text-foreground">{t("pageCopilot.workingOn", { page: workingOn.label })}</span>
@@ -3757,7 +3777,7 @@ export function AssistantPanel() {
     <>
       <Dialog open={syncOpen} onOpenChange={setSyncOpen}><DialogContent hideCloseButton className="left-1/2 top-1/2 h-[90dvh] max-h-[90dvh] w-[96vw] max-w-none -translate-x-1/2 -translate-y-1/2 p-0 sm:w-[920px]"><DialogTitle className="sr-only">{t("assistant.syncTitle")}</DialogTitle><DialogDescription className="sr-only">{t("assistant.syncSubtitle")}</DialogDescription>{syncPanel}</DialogContent></Dialog>
       <Dialog open={Boolean(pendingDiffRevert)} onOpenChange={(next) => { if (!next && !busy) setPendingDiffRevert(null); }}><DialogContent><DialogTitle>{t("assistant.revertConfirmTitle")}</DialogTitle><DialogDescription>{t("assistant.revertConfirmDescription")}</DialogDescription>{pendingDiffRevert && <div className="space-y-2 text-sm"><p className="break-all font-mono font-medium">{pendingDiffRevert.file.filename}</p><p>{t("assistant.revertSource", { branch: pendingDiffRevert.sourceBranch })}</p><p>{t("assistant.revertDestination", { branch: pendingDiffRevert.destinationBranch })}</p><div className="flex justify-end gap-2 pt-3"><Button variant="outline" onClick={() => setPendingDiffRevert(null)} disabled={busy}>{t("assistant.cancel")}</Button><Button variant="destructive" onClick={() => void confirmDiffFileRevert()} disabled={busy}>{t("assistant.confirmRevert")}</Button></div></div>}</DialogContent></Dialog>
-      <Dialog open={open} onOpenChange={(next) => { if (!next) closeAssistant(); else setOpen(true); }}><DialogContent hideCloseButton bare onPointerDownOutside={(event) => event.preventDefault()} onInteractOutside={(event) => event.preventDefault()} onEscapeKeyDown={(event) => { event.preventDefault(); if (!hasOpenFloatingLayer()) closeAssistant(); }} className={voiceMode || fullScreen || isMobile ? "left-1/2 top-1/2 h-[96dvh] max-h-[96dvh] w-[98vw] max-w-none -translate-x-1/2 -translate-y-1/2 overflow-hidden" : "bottom-6 right-6 h-[80dvh] max-h-[calc(100dvh-3rem)] w-[420px] max-w-[calc(100vw-3rem)] overflow-hidden"}><DialogTitle className="sr-only">{voiceMode ? t("assistant.liveVoice") : brainstorming ? t("brainstorm.name") : t("assistant.title")}</DialogTitle><DialogDescription className="sr-only">{voiceMode ? t("assistant.voiceDialogDescription") : brainstorming ? t("brainstorm.dialogDescription") : t("assistant.copilotDialogDescription")}</DialogDescription><div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{requestStatus}</div>{voiceMode ? liveVoicePanel : panel}</DialogContent></Dialog>
+      <Dialog open={open} onOpenChange={(next) => { if (!next) closeAssistant(); else setOpen(true); }}><DialogContent hideCloseButton bare onPointerDownOutside={(event) => event.preventDefault()} onInteractOutside={(event) => event.preventDefault()} onEscapeKeyDown={(event) => { event.preventDefault(); if (!hasOpenFloatingLayer()) closeAssistant(); }} className={voiceMode || fullScreen || isMobile ? "left-1/2 top-1/2 h-[96dvh] max-h-[96dvh] w-[98vw] max-w-none -translate-x-1/2 -translate-y-1/2 overflow-hidden" : "bottom-6 right-6 h-[80dvh] max-h-[calc(100dvh-3rem)] w-[420px] max-w-[calc(100vw-3rem)] overflow-hidden"}><DialogTitle className="sr-only">{voiceMode ? t("assistant.liveVoice") : brainstorming ? t("copilotScopes.mode.brainstorm") : t("assistant.title")}</DialogTitle><DialogDescription className="sr-only">{voiceMode ? t("assistant.voiceDialogDescription") : brainstorming ? t("brainstorm.dialogDescription") : t("assistant.copilotDialogDescription")}</DialogDescription><div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{requestStatus}</div>{voiceMode ? liveVoicePanel : panel}</DialogContent></Dialog>
     </>
   );
 }

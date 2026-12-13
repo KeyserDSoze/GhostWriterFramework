@@ -179,7 +179,7 @@ export function AuditorsPage() {
   const origin = selected ? auditorOrigin(selected) : null;
   const selectedName = selected ? names.get(selected.id) ?? selected.name : "";
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-6" data-copilot-page="auditors" data-copilot-view={JSON.stringify(selectedId ? { selected: selectedId } : {})}>
       <BookPageHeader
         icon={<ShieldCheck className="h-5 w-5" />}
         eyebrow={t("auditors.eyebrow")}

@@ -130,7 +130,7 @@ test("Brainstorming, given the same paste in its chat, reaches the provider and 
   await openSynopsis(page, BRAINSTORM_BOOK.id);
   const before = ai.asked.length;
 
-  await page.locator("[data-brainstorm-open]").click();
+  await page.locator("[data-assistant-launch]").click();
   const panel = page.locator('[data-assistant-mode="brainstorming"]');
   await expect(panel).toBeVisible();
   await panel.getByPlaceholder("Ask about the big design of the book…").fill(`${ASK}\n\n${DOC}`);

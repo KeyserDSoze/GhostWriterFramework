@@ -1,6 +1,7 @@
 import type { AppRouteContext, LoadedWriterContext } from "@/assistant/context";
 import { classifyMutationIntent } from "@/assistant/mutationIntent";
 import { readPageView } from "@/assistant/pages/view";
+import { scopeForRoute } from "@/assistant/scopes";
 import type { LoadedPage, PageCapability, PageEnv, PageId } from "@/assistant/pages/types";
 import type { AppSettings, BookEntry } from "@/types/settings";
 
@@ -12,18 +13,6 @@ import type { AppSettings, BookEntry } from "@/types/settings";
 /** The tool of the Copilot's catalogue that changes the page the author is on (the batch of its proposing tool): what the author turns on or off in Settings. */
 export const PAGE_TOOL = "edit-page";
 
-const ROUTE_PAGES: Partial<Record<AppRouteContext["kind"], PageId>> = {
-  "book-simulated-readers": "readers",
-  "book-ghostwriters": "ghostwriters",
-  "book-director": "director",
-  "book-evaluation-style": "evaluation-style",
-  "book-autopilot-settings": "autopilot-settings",
-  canon: "canon",
-  "book-assets": "assets",
-  "book-provocateurs": "provocateurs",
-  "book-guardians": "guardians",
-};
-
 /** The sections of the canon whose entries have a page that works with the Copilot: the secrets and the timeline do not. */
 export const CANON_PAGE_SECTIONS = ["characters", "locations", "factions", "items"] as const;
 
@@ -34,9 +23,19 @@ const LOADERS: Partial<Record<PageId, () => Promise<PageCapability>>> = {
   "evaluation-style": () => import("@/assistant/pages/evaluationStyle").then((module) => module.evaluationStylePage),
   "autopilot-settings": () => import("@/assistant/pages/autopilotSettings").then((module) => module.autopilotSettingsPage),
   canon: () => import("@/assistant/pages/canon").then((module) => module.canonPage),
+  chapter: () => import("@/assistant/pages/chapter").then((module) => module.chapterPage),
+  environments: () => import("@/assistant/pages/environments").then((module) => module.environmentsPage),
   assets: () => import("@/assistant/pages/assets").then((module) => module.assetsPage),
   provocateurs: () => import("@/assistant/pages/team").then((module) => module.provocateursPage),
   guardians: () => import("@/assistant/pages/team").then((module) => module.guardiansPage),
+  squads: () => import("@/assistant/pages/squads").then((module) => module.squadsPage),
+  brainstormer: () => import("@/assistant/pages/brainstormer").then((module) => module.brainstormerPage),
+  researchers: () => import("@/assistant/pages/researchers").then((module) => module.researchersPage),
+  auditors: () => import("@/assistant/pages/auditors").then((module) => module.auditorsPage),
+  autopilot: () => import("@/assistant/pages/autopilot").then((module) => module.autopilotPage),
+  research: () => import("@/assistant/pages/research").then((module) => module.researchPage),
+  "app-state": () => import("@/assistant/pages/appState").then((module) => module.appStatePage),
+  "team-hub": () => import("@/assistant/pages/teamHub").then((module) => module.teamHubPage),
 };
 
 /** The words that name what a page is about, in English and in Italian: a request that has them, and changes something, is about that page. */
@@ -48,6 +47,10 @@ const PAGE_SUBJECTS: Partial<Record<PageId, RegExp>> = {
   canon: /(?<![\p{L}])(?:personagg(?:io|i)|characters?|luogh?[io]|locations?|places?|fazion[ei]|factions?|oggett[oi]|items?|scheda|descrizione|description|alias(?:es)?)(?![\p{L}])/iu,
   provocateurs: /(?<![\p{L}])(?:provocat(?:ore|ori|rice|rici)|provocateurs?|devil'?s advocate|avvocato del diavolo)(?![\p{L}])/iu,
   guardians: /(?<![\p{L}])(?:guardian[oi]?|guardians?|sentinell[ae]|sentinels?)(?![\p{L}])/iu,
+  squads: /(?<![\p{L}])(?:squad(?:s|re|ra)?|editorial squads?|squadr[ae] editorial[ei])(?![\p{L}])/iu,
+  brainstormer: /(?<![\p{L}])(?:brainstormers?|brainstormer profiles?|profil[oi] del brainstormer)(?![\p{L}])/iu,
+  researchers: /(?<![\p{L}])(?:researchers?|ricercator[ei]|ricercatrice|ricercatrici)(?![\p{L}])/iu,
+  auditors: /(?<![\p{L}])(?:auditors?|revisor[ei]|revisora|revisore)(?![\p{L}])/iu,
 };
 
 /** The page a request names by its subject: the page the author is on when it does, else the first that it names; `null` when it names none. */
@@ -65,7 +68,7 @@ export function pageChangeRule(id: PageId): (prompt: string) => string | null {
 /** The page of a route that has a contract with the Copilot, or `null`. */
 export function pageIdForRoute(route: AppRouteContext): PageId | null {
   if (route.kind === "canon" && !(CANON_PAGE_SECTIONS as readonly string[]).includes(route.section)) return null;
-  const id = ROUTE_PAGES[route.kind] ?? null;
+  const id = scopeForRoute(route)?.pack ?? null;
   return id && LOADERS[id] ? id : null;
 }
 

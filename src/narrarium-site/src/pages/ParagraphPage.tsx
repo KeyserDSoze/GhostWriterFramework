@@ -650,7 +650,7 @@ export function ParagraphPage() {
   );
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" data-copilot-page="chapter" data-copilot-view={JSON.stringify({ chapter: chapterId ?? "", paragraph: paragraphNum ?? "" })}>
       {/* Top bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2 min-w-0 max-w-[52vw] justify-start sm:max-w-none">

@@ -51,12 +51,26 @@ export const GHOSTWRITER_FILE = /^ghostwriters\/[^/]+\.md$/;
 export const WILDCARD_FILE = /^wildcards\/[^/]+\.md$/;
 /** The files of the Provocateurs and the Guardians: one per profile of the book (a built-in one has one once the book changes it). */
 export const TEAM_FILE = /^(?:provocateurs|guardians)\/[^/]+\.md$/;
+/** The files of the squads: one per squad of the book (`editorial/squads/<id>.yml`) and the file of the defaults of each family (a squad is deleted, the defaults file is only rewritten). */
+export const SQUAD_FILE = /^editorial\/squads\/(?:_defaults|[A-Za-z0-9][A-Za-z0-9-]{0,63})\.yml$/;
+/** The file of the defaults of the squads: written by a proposal, never deleted by one. */
+export const SQUAD_DEFAULTS_FILE = /^editorial\/squads\/_defaults\.yml$/;
+/** The files of the Director's profiles (`directors/<slug>.md`, besides `director.md`), of the Brainstormer's (`brainstormers/<slug>.md`), of the Researchers (`researchers/<slug>.md`) and of the Auditors (`auditors/<slug>.md`): one per profile of the book. */
+export const DIRECTOR_PROFILE_FILE = /^directors\/[^/]+\.md$/;
+export const BRAINSTORMER_PROFILE_FILE = /^brainstormers\/[^/]+\.md$/;
+export const RESEARCHER_FILE = /^researchers\/[^/]+\.md$/;
+export const AUDITOR_FILE = /^auditors\/[^/]+\.md$/;
+
+/** Whether a proposal may delete this file (`content: null`): the files of the pages that propose in batches, except the squads' defaults file. */
+export function isDeletableProposalPath(path: string): boolean {
+  return !SQUAD_DEFAULTS_FILE.test(path) && DELETABLE_WHOLE_PROPOSAL_FILES.some((files) => files.test(path));
+}
 
 /**
  * The files whose proposals are applied whole: the outline (moving an entry rewrites the ones it passes) and the files of a page's batch (readers created,
  * turned off and removed together, as the author reviewed them). Such a proposal may touch up to 100 files, and delete files.
  */
-const DELETABLE_WHOLE_PROPOSAL_FILES = [OUTLINE_FILE, PERSONA_FILE, GHOSTWRITER_FILE, WILDCARD_FILE, TEAM_FILE];
+const DELETABLE_WHOLE_PROPOSAL_FILES = [OUTLINE_FILE, PERSONA_FILE, GHOSTWRITER_FILE, WILDCARD_FILE, TEAM_FILE, SQUAD_FILE, DIRECTOR_PROFILE_FILE, BRAINSTORMER_PROFILE_FILE, RESEARCHER_FILE, AUDITOR_FILE];
 
 function updatesOf(updates: unknown[], files: RegExp): boolean {
   return updates.every((update) => Boolean(update) && typeof update === "object" && typeof (update as { path?: unknown }).path === "string" && files.test((update as { path: string }).path));
@@ -100,7 +114,7 @@ function validUpdates(updates: unknown): boolean {
   return updates.every((update) => (
     update && typeof update === "object"
     && safePath((update as { path?: unknown }).path)
-    && (typeof (update as { content?: unknown }).content === "string" || (deletable && (update as { content?: unknown }).content === null))
+    && (typeof (update as { content?: unknown }).content === "string" || (deletable && (update as { content?: unknown }).content === null && isDeletableProposalPath((update as { path: string }).path)))
   ));
 }
 

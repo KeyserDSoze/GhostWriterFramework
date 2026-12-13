@@ -56,6 +56,16 @@ export type AppRouteContext =
   | { kind: "app-page"; page: string }
   | { kind: "other"; pathname: string };
 
+/** Every route kind the app parses: the scopes of the Copilot cover each (`test/copilotScopes.test.mjs` reads this list and the union above). */
+export const ROUTE_KINDS = {
+  "app-home": true, book: true, "book-dashboard": true, "book-saga": true, "book-auditors": true, "book-researchers": true, "book-memory": true, "book-annotations": true,
+  "book-outline": true, "book-scripting": true, "book-writing": true, "book-autopilot": true, "book-autopilot-settings": true, "book-director": true, "book-brainstormer": true,
+  "book-assets": true, "book-ghostwriters": true, "book-evaluation-style": true, "book-simulated-readers": true, "book-team": true, "book-squads": true, "book-provocateurs": true,
+  "book-guardians": true, reader: true, "book-export": true, "book-settings": true, "book-audit": true, research: true, "research-detail": true, canon: true, chapter: true,
+  "chapter-workspace": true, paragraph: true, "paragraph-workspace": true, "chapter-reader-evaluations": true, "paragraph-reader-evaluations": true, "chapter-audit": true,
+  "paragraph-audit": true, "app-page": true, other: true,
+} as const satisfies Record<AppRouteContext["kind"], true>;
+
 export interface AvailableFile {
   path: string;
   role: string;

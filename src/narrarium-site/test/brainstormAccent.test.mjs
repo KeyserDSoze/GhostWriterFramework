@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 // Brainstorming's accent (`.brainstorm-accent` in src/index.css) replaces the primary colour and the focus ring of what it wraps: the launcher's
-// pill, the button of the Synopsis page and the whole panel in that mode (its header, the author's bubbles, the buttons, the rings). It must keep the
+// pill on the Planning pages and the whole panel in that mode (its header, the author's bubbles, the buttons, the rings). It must keep the
 // contrast WCAG 2.2 AA asks of the theme's own primary, in both themes.
 
 const css = (await readFile(new URL("../src/index.css", import.meta.url), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");

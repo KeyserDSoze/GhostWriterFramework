@@ -92,14 +92,19 @@ async function commit(book: BookEntry, branch: string, changes: BookFileChange[]
   await createBrowserBookStore(book, branch).commit(changes, message);
 }
 
+/** The file change that writes an auditor into the book (what `saveAuditor` commits): a change of a built-in one says only what differs from it; the file expected is the one the page read. */
+export function auditorFileChange(catalog: AuditorCatalog, profile: AuditorProfile): BookFileChange {
+  const written = writable(catalog, profile);
+  const existing = catalog.files[written.path];
+  const { warnings: _warnings, hash: _hash, fields: _fields, source: _source, ...clean } = written.profile;
+  return { path: written.path, content: serializeAuditor({ ...clean, path: written.path } as AuditorProfile, existing?.content ?? null), expectedHash: existing?.hash ?? null };
+}
+
 /** Writes an auditor into the book: a change of a built-in one says only what differs from it; the file expected is the one the page read. */
 export async function saveAuditor(input: { book: BookEntry; branch: string; catalog: AuditorCatalog; profile: AuditorProfile; message?: string }): Promise<string> {
-  const { profile, path } = writable(input.catalog, input.profile);
-  const existing = input.catalog.files[path];
-  const { warnings: _warnings, hash: _hash, fields: _fields, source: _source, ...clean } = profile;
-  const content = serializeAuditor({ ...clean, path } as AuditorProfile, existing?.content ?? null);
-  await commit(input.book, input.branch, [{ path, content, expectedHash: existing?.hash ?? null }], input.message ?? `Update auditor ${profile.name || profile.slug}`);
-  return path;
+  const change = auditorFileChange(input.catalog, input.profile);
+  await commit(input.book, input.branch, [change], input.message ?? `Update auditor ${input.profile.name || input.profile.slug}`);
+  return change.path;
 }
 
 /** Deletes the book's change of a built-in auditor (or the settings of the editorial evaluation): it goes back to what the engine says. */
@@ -139,22 +144,32 @@ export function freeAuditorSlug(catalog: AuditorCatalog, wanted: string): string
   return `${base}-${Date.now().toString(36)}`;
 }
 
+/** The file of a copy of an auditor as one of the author's own (every field of its definition), under a free name. */
+export function duplicateAuditorFile(catalog: AuditorCatalog, profile: AuditorProfile, name: string): { id: string; change: BookFileChange } {
+  const slug = freeAuditorSlug(catalog, `${profile.slug}-copy`);
+  const copy = { ...cloneAuditor(profile, slug), name };
+  return { id: copy.id, change: { path: `${AUDITOR_DIRECTORY}/${slug}.md`, content: serializeAuditor(copy, null, { below: null }), expectedHash: null } };
+}
+
 /** Writes a copy of an auditor as one of the author's own (every field of its definition), under a free name. Returns its id. */
 export async function duplicateAuditor(input: { book: BookEntry; branch: string; catalog: AuditorCatalog; profile: AuditorProfile; name: string }): Promise<string> {
-  const slug = freeAuditorSlug(input.catalog, `${input.profile.slug}-copy`);
-  const copy = { ...cloneAuditor(input.profile, slug), name: input.name };
-  const path = `${AUDITOR_DIRECTORY}/${slug}.md`;
-  await commit(input.book, input.branch, [{ path, content: serializeAuditor(copy, null, { below: null }), expectedHash: null }], `Add auditor ${input.name}`);
-  return copy.id;
+  const { id, change } = duplicateAuditorFile(input.catalog, input.profile, input.name);
+  await commit(input.book, input.branch, [change], `Add auditor ${input.name}`);
+  return id;
+}
+
+/** The file of a new auditor of the author's own with the engine's defaults and the name given. */
+export function newAuditorFile(catalog: AuditorCatalog, name: string): { id: string; profile: AuditorProfile; change: BookFileChange } {
+  const slug = freeAuditorSlug(catalog, name);
+  const id = `auditor:custom:${slug}`;
+  const profile: AuditorProfile = { ...parseAuditor("", { id }), name: name.trim(), language: catalog.language, warnings: [] };
+  delete profile.fields;
+  return { id, profile, change: { path: `${AUDITOR_DIRECTORY}/${slug}.md`, content: serializeAuditor(profile, null, { below: null }), expectedHash: null } };
 }
 
 /** Writes a new auditor of the author's own with the engine's defaults and the name given. Returns its id. */
 export async function createAuditor(input: { book: BookEntry; branch: string; catalog: AuditorCatalog; name: string }): Promise<string> {
-  const slug = freeAuditorSlug(input.catalog, input.name);
-  const id = `auditor:custom:${slug}`;
-  const profile: AuditorProfile = { ...parseAuditor("", { id }), name: input.name.trim(), language: input.catalog.language, warnings: [] };
-  delete profile.fields;
-  const path = `${AUDITOR_DIRECTORY}/${slug}.md`;
-  await commit(input.book, input.branch, [{ path, content: serializeAuditor(profile, null, { below: null }), expectedHash: null }], `Add auditor ${profile.name}`);
+  const { id, profile, change } = newAuditorFile(input.catalog, input.name);
+  await commit(input.book, input.branch, [change], `Add auditor ${profile.name}`);
   return id;
 }
