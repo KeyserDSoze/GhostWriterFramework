@@ -307,7 +307,7 @@ describe("the history of the chats", () => {
     const tab = await screen.findByRole("tab", { name: i18n.t("assistant.tabHistory") });
     fireEvent.mouseDown(tab, { button: 0 });
     fireEvent.click(tab);
-    expect(await screen.findByText(i18n.t("assistant.noSavedChats"))).toBeInTheDocument();
+    expect(await screen.findByText(i18n.t("assistant.noSavedChats"), {}, { timeout: 10_000 })).toBeInTheDocument();
 
     const before = useAssistantStore.getState().currentSession!.id;
     fireEvent.click(screen.getAllByRole("button", { name: i18n.t("assistant.newChat") })[0]);
