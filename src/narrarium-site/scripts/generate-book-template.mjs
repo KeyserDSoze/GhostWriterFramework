@@ -6,15 +6,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * The template of a complete book repository: what the real scaffolder (`create-narrarium-book`: `initializeBookRepo`, the reader scaffold and the
- * root files of its CLI) writes for a new book, as one JSON bundle (`src/narrarium/bookTemplate.generated.json`) that the site loads when it creates a
+ * The template of a complete project repository (schema 2: `project.md`, the first book in `books/book_001/`, the tooling and the reader at the root): what
+ * the real scaffolder (`create-narrarium-book`: `initializeProjectRepo`, the reader scaffold and the root files of its CLI) writes for a new book, as one JSON bundle (`src/narrarium/bookTemplate.generated.json`) that the site loads when it creates a
  * repository on GitHub. Nothing of the scaffolder runs in the browser and nothing is written by hand: this script runs the CLI (no install, no network)
  * into a temporary folder and keeps its files, with the three changes below that are not the CLI's choice.
  *
  *   node scripts/generate-book-template.mjs           writes the bundle
  *   node scripts/generate-book-template.mjs --check   fails when the bundle is not what the scaffolder writes now (CI)
  *
- * The three changes, each asserted (the script stops if the scaffolder no longer writes what it expects) and each repeated by name in the parity test:
+ * The four changes, each asserted (the script stops if the scaffolder no longer writes what it expects) and each repeated by name in the parity test:
+ *  0. `project.md` and `books/book_001/book.md` are not in the bundle: they carry a new uid and a date every run, and the site writes them itself (the
+ *     manifest and the identity of each book it creates, `@/project/projectModel`);
  *  1. the name of the book's package and the reader's package are placeholders, filled with the title of the book when the files are built;
  *  2. the reader's `narrarium` dependency is the published range of this release, never the `file:` path of the checkout that ran the scaffolder
  *     (a path of this machine, and a package that does not exist in a repository made in a browser);
@@ -74,6 +76,11 @@ function replaceOnce(text, from, to, what) {
 }
 
 function applyChanges(files, corePublishedRange) {
+  for (const siteOwned of ["project.md", "books/book_001/book.md"]) {
+    if (!files.has(siteOwned)) throw new Error(`The scaffolder no longer writes ${siteOwned} (a project of schema 2); update scripts/generate-book-template.mjs.`);
+    files.delete(siteOwned);
+  }
+  if (!files.get("README.md")?.startsWith(`# ${PROBE_TITLE}\n`)) throw new Error("The project README no longer starts with the title of the book; update scripts/generate-book-template.mjs and the site's composition.");
   const rootPackage = JSON.parse(files.get("package.json"));
   if (rootPackage.name !== PROBE_PACKAGE) throw new Error(`The scaffolder named the book package «${rootPackage.name}», not «${PROBE_PACKAGE}».`);
   rootPackage.name = PACKAGE_NAME_PLACEHOLDER;
