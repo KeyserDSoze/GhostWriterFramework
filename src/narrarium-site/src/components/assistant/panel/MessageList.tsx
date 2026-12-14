@@ -11,7 +11,7 @@ import { ScopeEmpty } from "@/components/assistant/scope/ScopeEmpty";
 import { isOutlineProposal, isWholeProposal } from "@/assistant/actionValidation";
 import { renderAssistantMarkdownHtml } from "@/assistant/chatArtifacts";
 import { useAssistantStore } from "@/assistant/store";
-import { ApplyConflict, ApplyHold, BrainstormCapture, BrainstormEmpty, BrainstormProposal, PageChangesReview, SettingsActionCard } from "./lazyParts";
+import { ApplyConflict, ApplyHold, BrainstormCapture, BrainstormEmpty, BrainstormProposal, PageChangesReview, SagaActionCard, SettingsActionCard } from "./lazyParts";
 import { QueuedVoiceMessages, StopRequestButton } from "./VoiceRequestParts";
 import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
@@ -178,6 +178,7 @@ export function MessageList({ c }: { c: PanelCtx }) {
             {message.action?.kind === "confirm-create-from-research" && <div className="mt-2 flex flex-wrap items-center gap-2"><Button size="sm" onClick={() => void confirmCreateFromResearch(index)} disabled={busy || !isAssistantActionEnabled(message.action)}><Sparkles className="mr-1.5 h-3.5 w-3.5" />{t("assistant.confirmCreate")}</Button><Button size="sm" variant="outline" onClick={() => useAssistantStore.getState().updateMessage(message.id, { action: undefined })} disabled={busy}>{t("assistant.cancel")}</Button></div>}
             {message.action?.kind === "confirm-create-pull-request" && <div className="mt-2 flex flex-wrap items-center gap-2"><Badge variant="secondary">Pull request proposal</Badge><Button size="sm" onClick={() => void confirmCreatePullRequest(index)} disabled={busy || !isAssistantActionEnabled(message.action)}><GitBranch className="mr-1.5 h-3.5 w-3.5" />Confirm and create</Button><Button size="sm" variant="outline" onClick={() => useAssistantStore.getState().updateMessage(message.id, { action: undefined, text: `${message.text}\n\nPull request creation cancelled.` })} disabled={busy}>{t("assistant.cancel")}</Button></div>}
             {message.action?.kind === "confirm-environment-action" && <EnvironmentActionCard action={message.action} busy={busy} running={runningEnvironmentAction === message.id} enabled={isAssistantActionEnabled(message.action)} onConfirm={() => void confirmEnvironmentAction(index)} onCancel={() => cancelEnvironmentAction(index)} />}
+            {message.action?.kind === "confirm-create-saga" && <Suspense fallback={null}><SagaActionCard message={message as typeof message & { action: NonNullable<typeof message.action> & { kind: "confirm-create-saga" } }} busy={busy} enabled={isAssistantActionEnabled(message.action)} onOpen={(to) => void executeNavigationAction({ kind: "navigate", to })} /></Suspense>}
             {(message.action?.kind === "confirm-route-change" || message.action?.kind === "confirm-pilot-edit") && <Suspense fallback={null}><SettingsActionCard message={message as typeof message & { action: NonNullable<typeof message.action> & { kind: "confirm-route-change" | "confirm-pilot-edit" } }} busy={busy} enabled={isAssistantActionEnabled(message.action)} branch={branch} /></Suspense>}
           </div>
         </div>

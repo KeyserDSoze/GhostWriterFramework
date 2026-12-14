@@ -13,7 +13,7 @@ import localFirstEn from "../src/i18n/locales/localFirst.en.ts";
 const leaves = (tree, prefix = "") => Object.entries(tree).flatMap(([key, value]) => (value && typeof value === "object" ? leaves(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]]));
 const placeholders = (text) => [...String(text).matchAll(/\{\{\s*(\w+)/g)].map((match) => match[1]).sort();
 // The same in both languages: a word that is one in both.
-const SAME = new Set(["copilotWriters.gate.conflictTarget"]);
+const SAME = new Set(["copilotWriters.gate.conflictTarget", "copilotWriters.auditReport.label"]);
 
 test("the writers' texts have the same keys and placeholders in English and Italian, none empty, the Italian in Italian", () => {
   const italian = new Map(leaves(writersIt));
@@ -56,4 +56,25 @@ test("no immediate writer keeps an English sentence of its own for the author", 
     // The writers that only read, or propose for review, keep their own words: only a line of a writer of IMMEDIATE_WRITER_IDS counts, and those were moved.
     assert.deepEqual(offenders.filter(({ line }) => !/(open reader|navigate|Opening)/.test(line)).map(({ number }) => `${file}:${number}`), [], file);
   }
+});
+
+test("no handler of the catalogue returns an English sentence of its own to the author: the navigation, the branches, the pull requests, the reads of the book and the search all speak from the bundle", () => {
+  // A literal that starts a sentence in English: the message of a handler (`makeAssistantMessage`, `mutationMessage`) or the `text` of one. The text of a model (its prompt) is not the author's.
+  const sentence = /(?:makeAssistantMessage\("assistant",|mutationMessage\(|\btext:)\s*[`"][A-Z][a-z]+ [a-z]/;
+  const offenders = [];
+  for (const file of readdirSync(new URL("../src/assistant/writers/", import.meta.url)).filter((name) => name.endsWith(".ts"))) {
+    const source = readFileSync(new URL(`../src/assistant/writers/${file}`, import.meta.url), "utf8");
+    source.split("\n").forEach((line, index) => { if (sentence.test(line) && !/\/\//.test(line.split(sentence)[0] ?? "")) offenders.push(`${file}:${index + 1}`); });
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("the words the navigation, the branches and the reads of the book say exist in Italian as in English, and the fallback of the navigation is not the English sentence", () => {
+  for (const key of ["navigate.none", "navigate.opening", "navigate.reader", "navigate.noRead", "branch.missing", "branch.diff", "branch.prReview", "live.nothing", "info.noChapter", "info.secretHidden", "search.results", "auditReport.noModel", "feedback.found", "edit.noParagraph", "targets.chapterMissing", "noModelFor"]) {
+    const english = key.split(".").reduce((node, part) => node?.[part], writersEn.copilotWriters);
+    const italian = key.split(".").reduce((node, part) => node?.[part], writersIt.copilotWriters);
+    assert.equal(typeof english, "string", key);
+    assert.notEqual(italian, english, key);
+  }
+  assert.equal(writersEn.copilotWriters.navigate.none, "Tell me where to go, for example: open the reader, go to chapter 3, or open research.");
 });

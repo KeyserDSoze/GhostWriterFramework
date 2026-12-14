@@ -8,7 +8,7 @@ import type { PageId } from "@/assistant/pages/types";
 
 /** Stable id of a scope. The list is closed: `test/copilotScopes.test.mjs` enumerates it. */
 export type ScopeId =
-  | "app" | "books" | "settings" | "costs" | "autopilot-hub"
+  | "app" | "books" | "add-book" | "settings" | "costs" | "autopilot-hub"
   | "overview" | "saga" | "memory" | "annotations" | "export" | "reader" | "book-settings" | "audit"
   | "planning-synopsis" | "planning-bible" | "planning-studio" | "planning-network" | "planning-memory"
   | "scripting" | "writing" | "chapter" | "paragraph"

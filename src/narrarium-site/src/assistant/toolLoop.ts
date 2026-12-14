@@ -86,6 +86,8 @@ export interface ToolLoopResult {
   notes: string[];
   /** The tools the model called that the scope does not have. */
   refused: string[];
+  /** The button a tool that read offered (open a guide, a page): it goes under the model's answer when nothing else does. */
+  suggested: AssistantAction | null;
 }
 
 export async function runToolLoop(input: {
@@ -107,6 +109,7 @@ export async function runToolLoop(input: {
   const dropped: string[] = [];
   let ran = 0;
   let answer = "";
+  let suggested: AssistantAction | null = null;
   for (let round = 0; round < maxRounds; round += 1) {
     const last = round === maxRounds - 1;
     const turn = await input.ask(results, last);
@@ -138,11 +141,12 @@ export async function runToolLoop(input: {
       results.push(`${outcome.tool}${outcome.kind === "refused" ? " (refused)" : ""}: ${outcome.text}`);
       if (outcome.kind === "refused" && outcome.unknown) refused.add(outcome.tool);
       if (outcome.kind === "data" && outcome.note) notes.push(outcome.note);
+      if (outcome.kind === "data" && outcome.action && !suggested) suggested = outcome.action;
     }
     // A proposal waits for the author, a tool that answered has answered, and a round that only refused what it asked has nothing new to read.
     if (finals.length || proposal || !read) break;
   }
-  return { answer, proposal, final: finals.length ? joinAnswers(finals) : null, answered: finals.length, ran, dropped, notes: [...new Set(notes)], refused: [...refused] };
+  return { answer, proposal, final: finals.length ? joinAnswers(finals) : null, answered: finals.length, ran, dropped, notes: [...new Set(notes)], refused: [...refused], suggested };
 }
 
 export function clipToolResults(text: string, max = TOOL_RESULTS_CHARS): string {

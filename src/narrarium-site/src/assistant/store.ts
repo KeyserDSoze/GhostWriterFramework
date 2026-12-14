@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { DecisionConflict } from "narrarium-engine";
 import type { EntityKind } from "@/narrarium/canon";
 import type { EnvironmentActionOutcome, EnvironmentActionPreview, EnvironmentWriteToolId } from "@/assistant/environment/ids";
-import type { ProposedPilotEdit, RouteShape, RouteTargetShape, SettingsActionOutcome, SettingsActionPreview } from "@/assistant/settingsActions";
+import type { CreateSagaFields, ProposedPilotEdit, RouteShape, RouteTargetShape, SettingsActionOutcome, SettingsActionPreview } from "@/assistant/settingsActions";
 
 export interface AssistantAttachment {
   id: string;
@@ -227,6 +227,10 @@ export type AssistantAction = (
       preview: SettingsActionPreview;
       outcome?: SettingsActionOutcome;
     }
+  | ({
+      /** A new saga of the library, created through `createSagaProject` (what the «New saga» form runs) once the author confirms it: nothing is created before, and it costs nothing. */
+      kind: "confirm-create-saga";
+    } & CreateSagaFields)
 ) & Partial<AssistantActionProvenance>;
 
 export interface AssistantMessage {
@@ -250,6 +254,8 @@ export interface AssistantMessage {
   awaiting?: "choice";
   /** The voice read this answer's proposal to the author (its spoken part finished playing): only then can a spoken «yes» apply it. */
   narrated?: boolean;
+  /** A tool of the catalogue that did nothing (it found no destination): its text is for the model, which answers the author itself; in the tool loop it goes back as data, never as the answer. */
+  nothingDone?: boolean;
 }
 
 export interface AssistantMutationResult {

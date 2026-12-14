@@ -10,16 +10,18 @@ import { actionProvenance } from "./immediate";
 import { evaluationTargetFromContext } from "./readers";
 import { makeAssistantMessage } from "./messages";
 import { parseMarkdown } from "./markdown";
+import { writerText } from "./writerText";
 
 export async function getBookInfo(input: PromptInput & { book: BookEntry }): Promise<AssistantMessage> {
   const structure = input.context.structure;
-  if (!structure) return makeAssistantMessage("assistant", "Open a book first so I can read its metadata.");
+  const t = writerText(input);
+  if (!structure) return makeAssistantMessage("assistant", t("info.noBookMeta"));
   const lines = [
     `**${structure.title}**`,
     structure.description || "",
-    structure.language ? `Language: ${structure.language}` : "",
-    `Chapters: ${structure.chapters.length}`,
-    `Characters: ${structure.characters.length} · Locations: ${structure.locations.length} · Factions: ${structure.factions.length} · Items: ${structure.items.length} · Secrets: ${structure.secrets.length} · Timeline events: ${structure.timelines.length}`,
+    structure.language ? t("info.language", { language: structure.language }) : "",
+    t("info.chapters", { count: structure.chapters.length }),
+    t("info.canonCounts", { characters: structure.characters.length, locations: structure.locations.length, factions: structure.factions.length, items: structure.items.length, secrets: structure.secrets.length, timelines: structure.timelines.length }),
   ].filter(Boolean);
   return makeAssistantMessage("assistant", lines.join("\n"));
 }
@@ -28,10 +30,11 @@ export async function getChapterInfo(input: PromptInput & { book: BookEntry; tok
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const chapter = resolveChapterFromPrompt(input);
-  if (!chapter) return makeAssistantMessage("assistant", "Open a chapter or tell me a chapter number, e.g. get chapter 3.");
+  const t = writerText(input);
+  if (!chapter) return makeAssistantMessage("assistant", t("info.noChapter"));
   const lines = [
     `**${chapter.title}** (${chapter.slug})`,
-    `Paragraphs: ${chapter.paragraphs.length}${chapter.hasResume ? " · has resume" : ""}${chapter.hasEvaluation ? " · has evaluation" : ""}`,
+    t("info.chapterParagraphs", { count: chapter.paragraphs.length, resume: chapter.hasResume ? t("info.hasResume") : "", evaluation: chapter.hasEvaluation ? t("info.hasEvaluation") : "" }),
     ...chapter.paragraphs.map((paragraph) => `- ${paragraph.number} ${paragraph.title}`),
   ];
   return makeAssistantMessage("assistant", lines.join("\n"));
@@ -41,33 +44,35 @@ export async function getParagraphInfo(input: PromptInput & { book: BookEntry; b
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const target = resolveParagraphFromPrompt(input);
-  if (!target) return makeAssistantMessage("assistant", "Open a paragraph or tell me which one, e.g. get paragraph 2 of chapter 3.");
+  const t = writerText(input);
+  if (!target) return makeAssistantMessage("assistant", t("info.noParagraph"));
   const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, target.paragraph.path, input.branch);
   const { body } = parseMarkdown(raw);
-  if (!body.trim()) return makeAssistantMessage("assistant", `**${target.paragraph.title}** is empty.`);
+  if (!body.trim()) return makeAssistantMessage("assistant", t("info.paragraphEmpty", { title: target.paragraph.title }));
   return makeAssistantMessage("assistant", `**${target.paragraph.title}**\n\n${body.trim()}`);
 }
 
 export async function getCanonEntityInfo(section: CanonSectionKey, input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const structure = input.context.structure;
-  if (!structure) return makeAssistantMessage("assistant", "Open a book first.");
+  const t = writerText(input);
+  if (!structure) return makeAssistantMessage("assistant", t("noBook"));
   const allFiles = canonList(structure, section);
   const explicitlyRequested = section === "secrets" ? findCanonFileByPrompt(allFiles, input.prompt) : null;
   if (explicitlyRequested && secretAccessFromManifest(input.context, explicitlyRequested.path) === "hidden") {
-    return makeAssistantMessage("assistant", "That secret is not available at the current story position. Open its canon page for explicit author access, or move to a chapter at or after its disclosure threshold.");
+    return makeAssistantMessage("assistant", t("info.secretHidden"));
   }
   const files = section === "secrets"
     ? allFiles.filter((file) => secretAccessFromManifest(input.context, file.path) !== "hidden")
     : allFiles;
-  if (section === "secrets" && !files.length) return makeAssistantMessage("assistant", "No secret is available at the current story position. Open the secret's canon page for explicit author access, or move to a chapter at or after its disclosure threshold.");
-  if (!files.length) return makeAssistantMessage("assistant", `There are no ${section} in this book yet.`);
+  if (section === "secrets" && !files.length) return makeAssistantMessage("assistant", t("info.noSecretVisible"));
+  if (!files.length) return makeAssistantMessage("assistant", t("info.noEntries", { section: t(`info.section.${section}`) }));
   const file = explicitlyRequested ?? findCanonFileByPrompt(files, input.prompt) ?? (files.length === 1 ? files[0] : null);
   if (!file) {
     const names = files.slice(0, 20).map((entry) => `- ${entry.name ?? slugToTitle(slugFromPath(entry.path))}`).join("\n");
-    return makeAssistantMessage("assistant", `Which one? Available ${section}:\n${names}`);
+    return makeAssistantMessage("assistant", `${t("info.which", { section: t(`info.section.${section}`) })}\n${names}`);
   }
   if (section === "secrets" && !canDiscloseSecretBody(secretAccessFromManifest(input.context, file.path))) {
-    return makeAssistantMessage("assistant", "That secret is known at the current story position but is not fully revealed yet, so its secret sheet remains hidden.");
+    return makeAssistantMessage("assistant", t("info.secretNotRevealed"));
   }
   const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, file.path, input.branch);
   const { frontmatter, body } = parseMarkdown(raw);
@@ -85,10 +90,11 @@ export async function getBodyInfo(input: PromptInput & { book: BookEntry; branch
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const current = currentFilePath(input);
-  if (!current) return makeAssistantMessage("assistant", "Open a paragraph, chapter or canon entity first, or tell me which file you mean.");
+  const t = writerText(input);
+  if (!current) return makeAssistantMessage("assistant", t("info.noFile"));
   const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, current.path, input.branch);
   const { body } = parseMarkdown(raw);
-  if (!body.trim()) return makeAssistantMessage("assistant", `**${current.title}** has no body text.`);
+  if (!body.trim()) return makeAssistantMessage("assistant", t("info.noBody", { title: current.title }));
   return makeAssistantMessage("assistant", `**${current.title}**\n\n${body.trim()}`);
 }
 
@@ -96,13 +102,14 @@ export async function getFrontmatterInfo(input: PromptInput & { book: BookEntry;
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const current = currentFilePath(input);
-  if (!current) return makeAssistantMessage("assistant", "Open a paragraph, chapter or canon entity first, or tell me which file you mean.");
+  const t = writerText(input);
+  if (!current) return makeAssistantMessage("assistant", t("info.noFile"));
   const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, current.path, input.branch);
   const { frontmatter } = parseMarkdown(raw);
   const entries = Object.entries(frontmatter);
-  if (!entries.length) return makeAssistantMessage("assistant", `**${current.title}** has no frontmatter.`);
+  if (!entries.length) return makeAssistantMessage("assistant", t("info.noFrontmatter", { title: current.title }));
   const lines = entries.map(([key, value]) => `- ${key}: ${formatFrontmatterValue(value)}`);
-  return makeAssistantMessage("assistant", `Frontmatter of **${current.title}**:\n${lines.join("\n")}`);
+  return makeAssistantMessage("assistant", `${t("info.frontmatterOf", { title: current.title })}\n${lines.join("\n")}`);
 }
 
 export function formatFrontmatterValue(value: unknown): string {
@@ -115,12 +122,13 @@ export function formatFrontmatterValue(value: unknown): string {
 
 export async function requestDeleteNote(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const path = input.context.noteTargetPath;
-  if (!path) return makeAssistantMessage("assistant", "There is no note file associated with this page.");
+  const t = writerText(input);
+  if (!path) return makeAssistantMessage("assistant", t("info.noNoteFile"));
   const provenance = await actionProvenance(input, "delete-current-note", [path]);
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    text: `This will delete the note file \`${path}\` (all notes it contains). Confirm to proceed.`,
+    text: t("info.deleteNote", { path }),
     action: { ...provenance, kind: "confirm-delete", bookId: input.book.id, target: "note", path, title: path },
   };
 }
@@ -129,40 +137,43 @@ export async function requestDeleteParagraph(input: PromptInput & { book: BookEn
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const target = resolveParagraphFromPrompt(input);
-  if (!target) return makeAssistantMessage("assistant", "Open the paragraph you want to delete first.");
+  const t = writerText(input);
+  if (!target) return makeAssistantMessage("assistant", t("info.noParagraphDelete"));
   const provenance = await actionProvenance(input, "delete-current-paragraph", [target.paragraph.path]);
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    text: `This will delete paragraph ${target.paragraph.number} “${target.paragraph.title}” and renumber the following paragraphs. Confirm to proceed.`,
+    text: t("info.deleteParagraph", { number: target.paragraph.number, title: target.paragraph.title }),
     action: { ...provenance, kind: "confirm-delete", bookId: input.book.id, target: "paragraph", path: target.paragraph.path, title: target.paragraph.title, chapterSlug: target.chapter.slug },
   };
 }
 
 export async function requestDeleteEntity(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const path = resolveCanonPathFromRoute(input);
-  if (!path) return makeAssistantMessage("assistant", "Open the canon entity you want to delete first.");
+  const t = writerText(input);
+  if (!path) return makeAssistantMessage("assistant", t("info.noEntityDelete"));
   const title = slugToTitle(slugFromPath(path));
   const provenance = await actionProvenance(input, "delete-current-entity", [path]);
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    text: `This will delete the canon entity \`${path}\`. Confirm to proceed.`,
+    text: t("info.deleteEntity", { path }),
     action: { ...provenance, kind: "confirm-delete", bookId: input.book.id, target: "entity", path, title },
   };
 }
 
 export async function requestDeleteReaderEvaluation(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const structure = input.context.structure;
-  if (!structure) return makeAssistantMessage("assistant", "Open a book first.");
+  const t = writerText(input);
+  if (!structure) return makeAssistantMessage("assistant", t("noBook"));
   const [target, readers] = await Promise.all([evaluationTargetFromContext(input), loadReaderPersonas({ token: input.token, book: input.book, branch: input.branch, structure })]);
-  if (!target) return makeAssistantMessage("assistant", "Open or name the evaluated chapter or paragraph first.");
+  if (!target) return makeAssistantMessage("assistant", t("info.noEvalTarget"));
   const lower = input.prompt.toLowerCase();
   const reader = readers.sort((a, b) => b.name.length - a.name.length).find((entry) => lower.includes(entry.name.toLowerCase()) || lower.includes(entry.slug.replace(/-/g, " ")));
-  if (!reader) return makeAssistantMessage("assistant", "Tell me which reader evaluation to delete.");
+  if (!reader) return makeAssistantMessage("assistant", t("info.noReaderToDelete"));
   const path = readerEvaluationPath(target, reader);
   const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path));
-  if (!existing) return makeAssistantMessage("assistant", `No current evaluation by ${reader.name} exists for this target.`);
+  if (!existing) return makeAssistantMessage("assistant", t("info.noEvaluation", { reader: reader.name }));
   const provenance = await actionProvenance(input, "delete-reader-evaluation", [path]);
-  return { id: crypto.randomUUID(), role: "assistant", text: `This will delete the evaluation by **${reader.name}** for **${target.title}**. Confirm to proceed.`, action: { ...provenance, kind: "confirm-delete", bookId: input.book.id, target: "reader-evaluation", path, title: `${reader.name} — ${target.title}` } };
+  return { id: crypto.randomUUID(), role: "assistant", text: t("info.deleteEvaluation", { reader: reader.name, target: target.title }), action: { ...provenance, kind: "confirm-delete", bookId: input.book.id, target: "reader-evaluation", path, title: `${reader.name} — ${target.title}` } };
 }

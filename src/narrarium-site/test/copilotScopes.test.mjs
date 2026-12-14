@@ -86,6 +86,8 @@ test("a refined route is served by exactly one scope", () => {
   const planning = [undefined, "bible", "studio", "network", "memory"].map((view) => scopeForRoute(/** @type {any} */ ({ kind: "book-outline", bookId: "b", view }))?.id);
   assert.deepEqual(planning, ["planning-synopsis", "planning-bible", "planning-studio", "planning-network", "planning-memory"]);
   assert.equal(scopeForRoute({ kind: "app-page", page: "settings/costs" })?.id, "costs");
+  assert.equal(scopeForRoute({ kind: "app-page", page: "books/add" })?.id, "add-book");
+  assert.equal(scopeForRoute({ kind: "app-page", page: "chats" })?.id, "app");
   assert.equal(scopeForRoute({ kind: "app-page", page: "settings/ai-router" })?.id, "settings");
   assert.equal(scopeForRoute({ kind: "canon", bookId: "b", section: "secrets", slug: "x" })?.id, "secrets");
 });
@@ -219,8 +221,8 @@ test("the pages that hold keys, money, sync, the plan of the pilot or secrets ne
   for (const id of /** @type {import("../src/assistant/scopes/types.ts").ScopeId[]} */ (["app", "books", "settings", "costs", "autopilot-hub", "autopilot", "autopilot-settings", "memory", "secrets", "timeline", "planning-memory"])) {
     const scope = scopeById(id);
     assert.ok(scope, id);
-    // The two proposals of the author's own configuration (WP-F): the route of one task (settings, costs) and the pilot's plan (autopilot), each a confirm card and nothing else.
-    const allowed = { settings: ["propose_route_change"], costs: ["propose_route_change"], autopilot: ["propose_pilot_edit"], "planning-memory": ["propose-memory-change"] }[id] ?? [];
+    // The two proposals of the author's own configuration (WP-F): the route of one task (settings, costs) and the pilot's plan (autopilot), each a confirm card and nothing else. The library adds one: a new saga, a card that costs nothing (the same creation as the «New saga» form).
+    const allowed = { settings: ["propose_route_change"], costs: ["propose_route_change"], autopilot: ["propose_pilot_edit"], "planning-memory": ["propose-memory-change"], books: ["propose_create_saga"] }[id] ?? [];
     const writing = capabilitiesOf(scope).filter((capability) => capability.kind === "propose" || capability.kind === "run");
     assert.deepEqual(writing.flatMap((capability) => capability.tools), allowed, `${id} proposes only ${allowed.join(", ") || "nothing"}`);
     assert.equal(writing.some((capability) => capability.kind === "run"), false, `${id} runs nothing`);
@@ -232,7 +234,7 @@ test("the nine pages that have a pack keep it, with the tools they had", () => {
   const nine = { readers: "readers", ghostwriters: "ghostwriters", director: "director", "evaluation-style": "evaluation-style", "autopilot-settings": "autopilot-settings", "canon-entity": "canon", assets: "assets", provocateurs: "provocateurs", guardians: "guardians" };
   assert.deepEqual(Object.fromEntries(Object.entries(packs).filter(([id]) => id in nine)), nine);
   // The packs the later work packages added: each scope that names one has its loader (`packTools` found the file).
-  for (const [id, pack] of Object.entries({ autopilot: "autopilot", research: "research", costs: "app-state", settings: "app-state", overview: "autopilot", chapter: "chapter", paragraph: "chapter", scripting: "environments", writing: "environments", annotations: "annotations", "book-settings": "book-settings", audit: "audit" })) assert.equal(packs[id], pack, `${id} has the pack ${pack}`);
+  for (const [id, pack] of Object.entries({ autopilot: "autopilot", research: "research", costs: "app-state", settings: "app-state", overview: "autopilot", chapter: "chapter", paragraph: "chapter", scripting: "environments", writing: "environments", annotations: "annotations", "book-settings": "book-settings", audit: "audit", books: "saga", "add-book": "saga", saga: "saga" })) assert.equal(packs[id], pack, `${id} has the pack ${pack}`);
 });
 
 test("a paragraph inherits the capabilities of its chapter", () => {

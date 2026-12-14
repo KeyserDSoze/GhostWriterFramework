@@ -8,12 +8,13 @@ import { loadPageCapability, packsNamedBy, pageIds } from "@/assistant/pages/reg
 import { readCatalogueArgs, type CatalogueArgs } from "@/assistant/catalogueArgs";
 import type { LoadedPage, PageCapability, PageEnv, PageId, PageTool } from "@/assistant/pages/types";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
-import { compactToolLines, runScopedTool, toolRefused } from "@/assistant/scopedTools";
+import { compactToolLines, runScopedTool, toolRefused, type ScopedTool } from "@/assistant/scopedTools";
 import { TOOLS_OF_ID, TOOLS_OF_LINE, runToolsOf, type ToolDirectory } from "@/assistant/toolsOf";
 import { capabilitiesOf } from "@/assistant/scopes";
 import { scopeBrief } from "@/assistant/scopes/describe";
 import { isPackToolId } from "@/assistant/scopes/enabled";
 import type { AssistantMessage } from "@/assistant/store";
+import { HELP_HOW_TO_ID, HELP_HOW_TO_LINE, helpHowToTool } from "@/assistant/howTo/tool";
 import { clipToolResults, runToolLoop, toolTurnOf } from "@/assistant/toolLoop";
 import { TOOL_RESULTS_WARNING } from "@/assistant/toolResults";
 import { SPOKEN_FIELD_DESCRIPTION, VOICE_LOOP_INSTRUCTION, type SpokenTurnEvents } from "@/assistant/spokenTurn";
@@ -157,6 +158,7 @@ export function instructionFor(page: LoadedPage | null, listed: ListedTools, sco
     named.packs.length ? `- The request names other pages; their tools, call them directly (no ${TOOLS_OF_ID} needed):\n${named.packs.map((pack) => compactToolLines(pack.tools).join("\n")).join("\n")}` : "",
     named.environment.length ? `- The request names the book's environments; their tools (each that changes the book or spends AI credits proposes a change the author confirms):\n${compactToolLines(named.environment).join("\n")}` : "",
     TOOLS_OF_LINE,
+    HELP_HOW_TO_LINE,
     voice ? VOICE_LOOP_INSTRUCTION : "",
   ].filter(Boolean).join("\n");
 }
@@ -227,6 +229,7 @@ export async function runCopilotLoop(input: CopilotLoopInput): Promise<Assistant
     },
     run: async (call) => {
       if (call.tool === TOOLS_OF_ID) return runToolsOf(call.args, directory);
+      if (call.tool === HELP_HOW_TO_ID) return runScopedTool(new Map([[HELP_HOW_TO_ID, helpHowToTool as ScopedTool<never, { italian: boolean }>]]), call, { italian: input.italian }, (name) => `There is no tool «${name}».`);
       if (registry.has(call.tool)) {
         // A tool of the page the author is on works on what the page shows; one of another page, on the book.
         const env = own.has(call.tool) ? input.page!.env : input.env!;
@@ -236,7 +239,10 @@ export async function runCopilotLoop(input: CopilotLoopInput): Promise<Assistant
         // What the model says of the target only picks which chapter or paragraph: the author's own request decides whether the tool may run at all.
         const args = readCatalogueArgs(call.tool, call.args);
         if (args.ok === false) return toolRefused(call.tool, args.error);
-        return { tool: call.tool, kind: "answer", message: await input.runCatalogueTool(call.tool, args.value) };
+        const message = await input.runCatalogueTool(call.tool, args.value);
+        // A tool that found nothing to do (a destination that is not there) answers nobody: what it says goes back to the model, which answers the author with its own words.
+        if (message.nothingDone) return { tool: call.tool, kind: "data", text: message.text };
+        return { tool: call.tool, kind: "answer", message };
       }
       // A tool of another page: callable as ever (its arguments are checked by its own schema, and a change is still a proposal the author reviews), found only now.
       if (input.env && isPackToolId(call.tool)) {
@@ -265,7 +271,8 @@ export async function runCopilotLoop(input: CopilotLoopInput): Promise<Assistant
     : "";
   const fallback = input.italian ? "Non ho una risposta da darti: riprova con altre parole." : "I have no answer for that: try asking in other words.";
   const text = [result.answer || (result.proposal ? "" : fallback), ...result.notes, result.proposal?.text ?? "", refusal, skipped].filter(Boolean).join("\n\n");
-  return { id: crypto.randomUUID(), role: "assistant", text, ...(result.proposal?.action ? { action: result.proposal.action } : {}), ...(answerSpoken && !result.proposal ? { spoken: answerSpoken } : {}) };
+  const action = result.proposal?.action ?? result.suggested ?? undefined;
+  return { id: crypto.randomUUID(), role: "assistant", text, ...(action ? { action } : {}), ...(answerSpoken && !result.proposal ? { spoken: answerSpoken } : {}) };
 }
 
 /** A reply this long, with a tool that answers, is worth keeping: it is more than «Opening the reader.». */

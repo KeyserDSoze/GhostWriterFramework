@@ -16,6 +16,8 @@ export const PageChangesReview = lazy(() => import("@/components/assistant/PageC
 
 export const SettingsActionCard = lazy(() => import("@/components/assistant/SettingsActionCard").then((module) => ({ default: module.SettingsActionCard })));
 
+export const SagaActionCard = lazy(() => import("@/components/assistant/SagaActionCard").then((module) => ({ default: module.SagaActionCard })));
+
 /** The choice between the author's version and the proposal's, for a file that changed after the proposal was made. */
 export const ApplyConflict = lazy(() => import("@/components/assistant/ApplyConflict"));
 

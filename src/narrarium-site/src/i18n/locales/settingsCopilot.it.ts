@@ -1,6 +1,7 @@
 /** I testi dei due cambiamenti delle impostazioni dell'autore che il Copilot può proporre (la rotta di un task del router AI, una modifica del piano del pilota dell'autopilot). */
 const settingsCopilotIt = {
   settingsCopilot: {
+    sagaCard: { label: "Una nuova saga proposta dal Copilot" },
     card: {
       label: "Una modifica delle tue impostazioni proposta dal Copilot",
       warnings: "Prima di confermare",

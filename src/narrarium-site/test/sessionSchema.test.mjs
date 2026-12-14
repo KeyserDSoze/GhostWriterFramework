@@ -78,3 +78,18 @@ test("legacy compacted sessions are explicitly marked incomplete", () => {
   assert.equal(migrated.losslessArchive.complete, false);
   assert.deepEqual(migrated.losslessArchive.missingRanges, [{ from: 0, to: 3, reason: "Legacy compaction did not preserve original records." }]);
 });
+
+test("a proposal of a new saga survives a reload with what the card showed, and one with a field the form does not ask is quarantined", () => {
+  const preview = { title: "Create the saga «Names»", lines: ["Language: English"], undo: "Nothing is deleted.", confirm: "Create the saga" };
+  const action = { kind: "confirm-create-saga", title: "Names", language: "en", description: "A saga.", preview, toolId: "edit-page", owner: "app", repo: "library", branch: "local", sourceRevision: "fp-1", sourceRevisions: {}, generatedAt: "2026-12-14T10:00:00.000Z" };
+  const session = parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "Proposal", action }] }));
+  assert.equal(session.messages[0].action?.kind, "confirm-create-saga");
+  const done = { ...action, outcome: { status: "done", text: "Created.", at: "2026-12-14T10:01:00.000Z", sagaId: "saga-1", links: [{ label: "Open the saga", to: "/app/books/saga-1/saga" }] } };
+  const kept = parseAssistantSessionJson(serializeAssistantSession(parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "Proposal", action: done }] }))));
+  assert.deepEqual(/** @type {any} */ (kept.messages[0].action)?.outcome?.links, [{ label: "Open the saga", to: "/app/books/saga-1/saga" }]);
+  // The shape: a title, a language of the form, no other repository or path field is kept, and a link outside the app is refused.
+  const bad = [{ ...action, title: " " }, { ...action, language: "fr" }, { ...done, outcome: { ...done.outcome, links: [{ label: "x", to: "https://evil.example" }] } }];
+  for (const candidate of bad) assert.equal(parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "x", action: candidate }] })).messages[0].action, undefined);
+  const stripped = parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "x", action: { ...action, repository: "owner/secret", token: "ghp_x" } }] })).messages[0].action;
+  assert.equal(JSON.stringify(stripped).includes("ghp_x"), false);
+});

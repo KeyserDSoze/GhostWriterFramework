@@ -20,7 +20,19 @@ export const overviewScopes: readonly ScopeDefinition[] = [
     starters: ["core:whatCanIDo", "next", "doing", "core:explain"],
     context: ["core:book", "pilot"],
   }),
-  generic("saga", ["book-saga"], [{ id: "explain-saga", kind: "explain", example: true }, { id: "open-pages", kind: "navigate", tools: ["navigate-app"] }]),
+  defineScope({
+    id: "saga",
+    routes: [{ kind: "book-saga" }],
+    pack: "saga",
+    capabilities: [
+      { id: "explain-saga", kind: "explain", example: true },
+      { id: "read-sagas", kind: "read", tools: ["read_sagas"], example: true },
+      { id: "change-saga", kind: "propose", tools: ["propose_saga_changes"], example: true },
+      { id: "create-saga", kind: "propose", tools: ["propose_create_saga"], example: true },
+      { id: "open-pages", kind: "navigate", tools: ["navigate-app"] },
+    ],
+    starters: ["core:whatCanIDo", "volumes", "constitution", "firstVolume"],
+  }),
   generic("memory", ["book-memory"], [{ id: "explain-memory", kind: "explain", example: true }, { id: "read-memory", kind: "read", tools: ["query-memory"], example: true }]),
   defineScope({
     id: "annotations",

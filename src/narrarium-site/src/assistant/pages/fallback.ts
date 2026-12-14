@@ -11,8 +11,9 @@ import type { LoadedPage, PageCapability, PageEnv } from "@/assistant/pages/type
 const reply = (text: string): AssistantMessage => ({ id: crypto.randomUUID(), role: "assistant", text });
 
 export async function pageChangesFromPrompt(capability: PageCapability, env: PageEnv): Promise<AssistantMessage> {
-  const tool = capability.tools.find((entry) => entry.id === capability.proposeToolId);
-  if (!tool || !capability.proposeParameters) return reply(env.italian ? "Su questa pagina non posso proporre modifiche." : "I cannot propose changes on this page.");
+  const choice = capability.proposeFor?.(env) ?? (capability.proposeToolId && capability.proposeParameters ? { toolId: capability.proposeToolId, parameters: capability.proposeParameters } : null);
+  const tool = choice ? capability.tools.find((entry) => entry.id === choice.toolId) : undefined;
+  if (!tool || !choice) return reply(env.italian ? "Su questa pagina non posso proporre modifiche." : "I cannot propose changes on this page.");
   const state = await capability.state(env).catch(() => "");
   const args = await structuredCall(env, {
     messages: pageMessages(
@@ -23,7 +24,7 @@ export async function pageChangesFromPrompt(capability: PageCapability, env: Pag
     ),
     name: tool.id,
     description: tool.description,
-    parameters: capability.proposeParameters,
+    parameters: choice.parameters,
     schema: tool.schema as never,
     label: `copilot:${capability.id}-changes`,
   });
@@ -36,7 +37,7 @@ export async function pageChangesFromPrompt(capability: PageCapability, env: Pag
  * elsewhere in the book works on the book, without the view of the page.
  */
 export async function pageChanges(page: LoadedPage | null, input: BookEnvInput): Promise<AssistantMessage> {
-  const id = pageIdForPrompt(input.prompt, page?.id) ?? (page?.capability.proposeToolId ? page.id : null);
+  const id = pageIdForPrompt(input.prompt, page?.id) ?? (page?.capability.proposeToolId || page?.capability.proposeFor ? page.id : null);
   if (!id) {
     return reply(promptReadsItalian(input.prompt, input.settings)
       ? "Apri prima la pagina da modificare: Lettori simulati, Ghostwriter, Direttore, Stile di valutazione, o un personaggio, un luogo, una fazione o un oggetto."

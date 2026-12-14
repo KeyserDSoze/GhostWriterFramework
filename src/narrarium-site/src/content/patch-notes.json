@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.178.0",
+    "date": "2026-12-14",
+    "en": {
+      "title": "The Copilot answers «how do I…?» from the guides, plans and creates sagas, and no longer answers with a navigation fallback",
+      "summary": "A how-to question is answered, in your language, from the app's own guides; the Copilot can plan a saga and propose creating it with a confirm card; and the English «Tell me where to go…» answer that replaced the real answer is gone.",
+      "changes": [
+        "A question like «How do I create a saga?» (or «dove cambio il modello?») is no longer taken for a navigation command. The Copilot looks it up in the app's guides and answers in your language, with a button to open the right page or guide; if a model without tools is in use, it gives the guide's answer directly. When a tool finds nothing to do (for example no destination to open), its result goes back to the model, which now answers itself instead of the fixed English line replacing the answer.",
+        "On the All books page and on a saga's page the Copilot knows about sagas: it can list your sagas and volumes, plan a new saga from a description (title, language, audience, how the volumes refer to each other) and propose creating it with a confirm card that uses the same creation as the New saga form; nothing is created before you confirm, and the confirmation also works by voice. On a saga's page it proposes, as a reviewed change, edits to the description, the status or role of a volume, the reading order and new Constitution items. Creating a volume stays in the add-book form: the Copilot offers the button. Deep research for each volume is suggested as the next step and never started on its own.",
+        "The messages the Copilot writes at once — opening a page, branches, differences, commits, pull requests, reading aloud, searches, audit — are now in the language of your request instead of always in English."
+      ]
+    },
+    "it": {
+      "title": "Il Copilot risponde a «come faccio a…?» dalle guide, pianifica e crea saghe, e non risponde più con un ripiego di navigazione",
+      "summary": "Una domanda su come fare qualcosa riceve risposta, nella tua lingua, dalle guide dell'app; il Copilot può pianificare una saga e proporne la creazione con una scheda di conferma; e la risposta inglese «Dimmi dove andare…» che sostituiva la risposta vera non c'è più.",
+      "changes": [
+        "Una domanda come «Come faccio a creare una saga?» (o «where do I change the model?») non è più scambiata per un comando di navigazione. Il Copilot la cerca nelle guide dell'app e risponde nella tua lingua, con un pulsante per aprire la pagina o la guida giusta; se si usa un modello senza strumenti, dà direttamente la risposta della guida. Quando uno strumento non trova nulla da fare (per esempio nessuna destinazione da aprire), il suo risultato torna al modello, che ora risponde da sé invece di lasciare che la frase fissa in inglese prenda il posto della risposta.",
+        "Nella pagina Tutti i libri e nella pagina di una saga il Copilot conosce le saghe: può elencare le tue saghe e i volumi, pianificare una nuova saga da una descrizione (titolo, lingua, pubblico, come i volumi si richiamano) e proporne la creazione con una scheda di conferma che usa la stessa creazione del modulo Nuova saga; nulla viene creato prima della tua conferma, e la conferma funziona anche a voce. Nella pagina di una saga propone, come modifica da rivedere, cambi alla descrizione, allo stato o al ruolo di un volume, all'ordine di lettura e nuove voci della Costituzione. Creare un volume resta nel modulo Aggiungi libro: il Copilot offre il pulsante. La ricerca approfondita per ogni volume è suggerita come passo successivo e non parte mai da sola.",
+        "I messaggi che il Copilot scrive subito — aprire una pagina, rami, differenze, commit, pull request, lettura ad alta voce, ricerche, audit — escono ora nella lingua della tua richiesta invece che sempre in inglese."
+      ]
+    }
+  },
+  {
     "version": "0.177.1",
     "date": "2026-12-14",
     "en": {

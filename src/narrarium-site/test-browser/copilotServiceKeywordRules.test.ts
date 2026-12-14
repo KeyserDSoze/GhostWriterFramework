@@ -241,7 +241,8 @@ describe("the author-intent gate: English and Italian end the same way", () => {
     const message = await ask(prompt, onChapter, "en");
     expect(mocks.commits).toEqual([]);
     expect(message.mutation).toBeUndefined();
-    expect(message.action).toBeUndefined();
+    // A question of how to do it is answered from the guides, with a button that opens the guide (or the page that does it): never an action that writes.
+    expect(message.action === undefined || (message.action.kind === "navigate" && message.action.to.startsWith("/app/"))).toBe(true);
     if (outcome === "refused") {
       expect(message.text).toMatch(REFUSED);
       expect(mocks.complete).not.toHaveBeenCalled();

@@ -11,9 +11,11 @@ import { chapterTargetResolution, paragraphTargetResolution, slugFromPath, unres
 import { makeAssistantMessage } from "./messages";
 import { parseMarkdown } from "./markdown";
 import { readerEvaluationPrefixes } from "./readers";
+import { writerText } from "./writerText";
 
 export async function feedbackRewriteNavigation(input: PromptInput & { book: BookEntry; branch?: string; token?: string }, workflow: "generate" | "restore" | "status"): Promise<AssistantMessage> {
   const lower = input.prompt.toLowerCase();
+  const t = writerText(input);
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const routeTarget = routeChapterTarget(input.context);
@@ -21,13 +23,13 @@ export async function feedbackRewriteNavigation(input: PromptInput & { book: Boo
     const base = routeTarget.paragraphNum
       ? `/app/books/${input.book.id}/chapters/${routeTarget.chapterId}/paragraphs/${routeTarget.paragraphNum}/reader-evaluations`
       : `/app/books/${input.book.id}/chapters/${routeTarget.chapterId}/reader-evaluations`;
-    const label = workflow === "generate" ? "Generate draft from feedback" : workflow === "restore" ? "Restore previous drafts" : "Feedback rewrite status";
+    const label = t(`feedback.${workflow}`);
     const params = new URLSearchParams({ workflow, ...(input.requestOwner ? { ownerSessionId: input.requestOwner.sessionId, ownerRequestId: input.requestOwner.requestId } : {}) });
-    return { id: crypto.randomUUID(), role: "assistant", text: `${label} requires confirmation in Reader Evaluations.`, action: { kind: "navigate", to: `${base}?${params.toString()}`, label } };
+    return { id: crypto.randomUUID(), role: "assistant", text: t("feedback.requires", { label }), action: { kind: "navigate", to: `${base}?${params.toString()}`, label } };
   }
   const chapterResolution = chapterTargetResolution(input);
   const chapter = chapterResolution.value;
-  if (!chapter) return makeAssistantMessage("assistant", "Open or name a chapter first.");
+  if (!chapter) return makeAssistantMessage("assistant", t("readers.noChapter"));
   const paragraphResolution = paragraphTargetResolution(input);
   const paragraph = paragraphResolution.value?.paragraph ?? null;
   const base = paragraph
@@ -56,12 +58,12 @@ export async function feedbackRewriteNavigation(input: PromptInput & { book: Boo
     if (unique.length === 1) {
       const record = unique[0];
       const params = new URLSearchParams({ workflow, feedbackMode: "reader-opinion", feedbackPath: record.path, readerId: record.readerId, readerName: record.readerName, ...ownershipParams });
-      return { id: crypto.randomUUID(), role: "assistant", text: `${label} will use only ${record.readerName}'s current opinion and requires visual confirmation.`, action: { kind: "navigate", to: `${base}?${params.toString()}`, label } };
+      return { id: crypto.randomUUID(), role: "assistant", text: t("feedback.useOnly", { label, reader: record.readerName }), action: { kind: "navigate", to: `${base}?${params.toString()}`, label } };
     }
-    return { id: crypto.randomUUID(), role: "assistant", text: "I could not resolve one unambiguous current reader opinion. Choose the opinion in Reader Evaluations.", action: { kind: "navigate", to: base, label: "Reader evaluations" } };
+    return { id: crypto.randomUUID(), role: "assistant", text: t("feedback.noOpinion"), action: { kind: "navigate", to: base, label: t("readers.openingLabel") } };
   }
   const params = new URLSearchParams({ workflow, ...ownershipParams });
-  return { id: crypto.randomUUID(), role: "assistant", text: `${label} requires confirmation in Reader Evaluations.`, action: { kind: "navigate", to: `${base}?${params.toString()}`, label } };
+  return { id: crypto.randomUUID(), role: "assistant", text: t("feedback.requires", { label }), action: { kind: "navigate", to: `${base}?${params.toString()}`, label } };
 }
 
 async function feedbackTargetForResolvedContext(
@@ -80,8 +82,9 @@ async function feedbackTargetForResolvedContext(
 export async function cancelFeedbackRewrite(input: PromptInput & { book: BookEntry }): Promise<AssistantMessage> {
   const state = useFeedbackRewriteWorkflowStore.getState();
   const identity = state.operationIdentity;
+  const t = writerText(input);
   if (state.abortController && (!identity || !input.requestOwner)) {
-    return makeAssistantMessage("assistant", "I cannot identify an active feedback rewrite owned by this Copilot request, so I did not cancel anything.");
+    return makeAssistantMessage("assistant", t("feedback.noOwner"));
   }
   if (state.abortController && identity) {
     const target = feedbackRewriteCancellationTarget(input, identity);
@@ -90,12 +93,12 @@ export async function cancelFeedbackRewrite(input: PromptInput & { book: BookEnt
       && identity.scope === target?.scope
       && identity.paragraphSlug === target?.paragraphSlug
       && identity.ownerSessionId === input.requestOwner?.sessionId;
-    if (!scopeMatches) return makeAssistantMessage("assistant", "The active feedback rewrite does not exactly match this book, target scope, and Copilot session, so I did not propose cancellation.");
+    if (!scopeMatches) return makeAssistantMessage("assistant", t("feedback.noMatch"));
     const targetLabel = identity.scope === "paragraph" ? `${identity.chapterSlug}/${identity.paragraphSlug}` : identity.chapterSlug;
     return {
       id: crypto.randomUUID(),
       role: "assistant",
-      text: `I found feedback rewrite \`${identity.operationId}\` for ${identity.scope} \`${targetLabel}\`. Confirm to request cancellation. Completed writes will be kept; they are not restored unless a separate restore completes successfully.`,
+      text: t("feedback.found", { operation: identity.operationId, scope: t(`feedback.scope.${identity.scope}`), target: targetLabel }),
       action: {
         kind: "confirm-cancel-feedback-rewrite",
         bookId: identity.bookId,

@@ -37,7 +37,8 @@ export async function createContextNote(input: PromptInput & { book: BookEntry; 
 export async function searchCurrentBook(input: PromptInput & { book: BookEntry; token: string }): Promise<AssistantMessage> {
   const { context, prompt, book, token } = input;
   const structure = context.structure;
-  if (!structure) return makeAssistantMessage("assistant", "The book structure is not loaded yet.");
+  const t = writerText(input);
+  if (!structure) return makeAssistantMessage("assistant", t("search.noStructure"));
   const candidates = context.availableFiles.filter((file) => file.exists && /\.(md|txt)$/i.test(file.path) && canSearchAvailableFile(file));
   const loaded: Array<{ ok: true; path: string; role: string; content: string } | { ok: false; path: string }> = [];
   for (let offset = 0; offset < candidates.length; offset += 8) {
@@ -50,9 +51,9 @@ export async function searchCurrentBook(input: PromptInput & { book: BookEntry; 
   const searchable = loaded.filter((entry): entry is Extract<(typeof loaded)[number], { ok: true }> => entry.ok);
   const search = searchBookTexts(searchable, prompt);
   const failed = loaded.length - searchable.length;
-  if (!search.results.length) return makeAssistantMessage("assistant", `No matches found.${failed ? ` ${failed} files could not be searched.` : ""}`);
-  const lines = search.results.map((result) => `- \`${result.path}\` (${result.role})\n  ${result.excerpt || "Match in path."}`);
-  return makeAssistantMessage("assistant", `Search results (${search.total} matches):\n${lines.join("\n")}${search.total > search.results.length ? `\n${search.total - search.results.length} additional matches omitted.` : ""}${failed ? `\n${failed} files could not be searched.` : ""}`);
+  if (!search.results.length) return makeAssistantMessage("assistant", t("search.noMatches", { failed: failed ? t("search.failedInline", { count: failed }) : "" }));
+  const lines = search.results.map((result) => `- \`${result.path}\` (${result.role})\n  ${result.excerpt || t("search.matchInPath")}`);
+  return makeAssistantMessage("assistant", `${t("search.results", { total: search.total })}\n${lines.join("\n")}${search.total > search.results.length ? `\n${t("search.omitted", { count: search.total - search.results.length })}` : ""}${failed ? `\n${t("search.failedLine", { count: failed })}` : ""}`);
 }
 
 export async function appendAssistantNote(input: { token: string; owner: string; repo: string; branch: string; path: string; title?: string; noteBody: string; idempotencyKey?: string; signal?: AbortSignal }): Promise<"appended" | "already-appended"> {

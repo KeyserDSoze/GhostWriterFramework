@@ -14,7 +14,7 @@ import type { AppSettings, BookEntry } from "@/types/settings";
  */
 export type PageId =
   | "readers" | "ghostwriters" | "director" | "evaluation-style" | "autopilot-settings" | "canon" | "assets" | "provocateurs" | "guardians"
-  | "squads" | "brainstormer" | "researchers" | "auditors" | "team-hub" | "chapter" | "environments" | "planning" | "autopilot" | "research" | "app-state" | "annotations" | "book-settings" | "audit" | "network";
+  | "squads" | "brainstormer" | "researchers" | "auditors" | "team-hub" | "chapter" | "environments" | "planning" | "autopilot" | "research" | "app-state" | "annotations" | "book-settings" | "audit" | "network" | "saga";
 
 /**
  * What the page shows the author right now that its files do not say (a filter, a selection), as the page publishes it on its root element: `data-copilot-page`
@@ -57,6 +57,10 @@ export interface PageCapability {
   /** The page's tool that proposes its changes, and the JSON schema of its arguments: what a model that cannot call tools is asked to write (`pageChangesFromPrompt`). */
   proposeToolId?: string;
   proposeParameters?: Record<string, unknown>;
+  /** The page works without a book (the library, a saga's page): it is loaded with no book, and its tools take only what they need of the environment. */
+  appLevel?: true;
+  /** The proposing tool for this environment, when a page has two (a saga: create one on the library, change the one that is open): it replaces `proposeToolId` and `proposeParameters`. */
+  proposeFor?(env: PageEnv): { toolId: string; parameters: Record<string, unknown> };
 }
 
 /** The page of a request, loaded: its contract, what the Copilot sees of it, and what its tools work on. */

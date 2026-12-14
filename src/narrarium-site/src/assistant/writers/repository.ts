@@ -12,12 +12,14 @@ import { type PromptInput } from "./promptInput";
 import { actionProvenance } from "./immediate";
 import { makeAssistantMessage } from "./messages";
 import { unresolvedTargetMessage } from "./targets";
+import { writerText } from "./writerText";
 
 export async function switchBookBranchFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
+  const t = writerText(input);
   const parsed = parseBranchName(input.prompt);
-  if (parsed.status === "missing") return makeAssistantMessage("assistant", "Tell me the branch name, for example: switch to branch feature/new-ending or create branch fix/chapter-7.");
-  if (parsed.status === "ambiguous") return makeAssistantMessage("assistant", `I found multiple branch names (${parsed.candidates.map((name) => `\`${name}\``).join(", ")}). Which one should I use?`);
-  if (parsed.status === "invalid") return makeAssistantMessage("assistant", `\`${parsed.branchName}\` is not a valid Git branch name. Provide another name.`);
+  if (parsed.status === "missing") return makeAssistantMessage("assistant", t("branch.missing"));
+  if (parsed.status === "ambiguous") return makeAssistantMessage("assistant", t("branch.ambiguous", { names: parsed.candidates.map((name) => `\`${name}\``).join(", ") }));
+  if (parsed.status === "invalid") return makeAssistantMessage("assistant", t("branch.invalid", { name: parsed.branchName }));
   const branchName = parsed.branchName;
   const createIfMissing = parseBranchOperation(input.prompt) === "create";
   const baseBranch = input.context.structure?.defaultBranch ?? "main";
@@ -31,9 +33,7 @@ export async function switchBookBranchFromPrompt(input: PromptInput & { book: Bo
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    text: createIfMissing
-      ? "I can create branch `" + branchName + "` from `" + baseBranch + "` and switch this book to it."
-      : "I can switch this book to branch `" + branchName + "`." ,
+    text: createIfMissing ? t("branch.create", { branch: branchName, base: baseBranch }) : t("branch.switch", { branch: branchName }),
     action: {
       ...provenance,
       kind: "switch-book-branch",
@@ -49,20 +49,20 @@ export async function openReaderNavigation(input: PromptInput & { book: BookEntr
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    text: "Opening the reader.",
-    action: { kind: "navigate", to: `/app/books/${input.book.id}/reader`, label: "Reader" },
+    text: writerText(input)("navigate.reader"),
+    action: { kind: "navigate", to: `/app/books/${input.book.id}/reader`, label: writerText(input)("navigate.readerLabel") },
   };
 }
 
 export async function navigateFromPrompt(input: PromptInput & { book: BookEntry | null }): Promise<AssistantMessage> {
+  const t = writerText(input);
   const action = resolveNavigateAction(input.prompt, input.context, input.book?.id ?? null);
-  if (!action) {
-    return makeAssistantMessage("assistant", "Tell me where to go, for example: open the reader, go to chapter 3, or open research.");
-  }
+  // No destination: nothing was done. In the tool loop this goes back to the model as data (`nothingDone`), which answers the author in its own words.
+  if (!action) return { ...makeAssistantMessage("assistant", t("navigate.none")), nothingDone: true };
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    text: `Opening ${action.label ?? action.to}.`,
+    text: t("navigate.opening", { label: action.label ?? action.to }),
     action,
   };
 }
@@ -73,67 +73,72 @@ export async function readCurrentPageFromPrompt(input: PromptInput & { book: Boo
   // The model that chose the tool says which chapter or paragraph; the words of the request are read as ever when it does not.
   const action = resolveReadAloudAction(input.toolArgs?.paragraph || input.toolArgs?.chapter ? [input.toolArgs.chapter, input.toolArgs.paragraph].filter(Boolean).join(" ") : input.prompt, input.context, input.book.id, { chosen: input.toolArgs !== undefined });
   if (!action) {
-    return makeAssistantMessage("assistant", "I couldn't find a chapter or paragraph to read here. Open one, or say for example: read chapter 3.");
+    return makeAssistantMessage("assistant", writerText(input)("navigate.noRead"));
   }
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    text: `Reading ${action.title} aloud.`,
+    text: writerText(input)("navigate.reading", { title: action.title }),
     action,
   };
 }
 
 export async function listBranchesMessage(input: PromptInput & { book: BookEntry; token: string }): Promise<AssistantMessage> {
+  const t = writerText(input);
   const branches = await listBranches(input.token, input.book.owner, input.book.repo);
-  if (!branches.length) return makeAssistantMessage("assistant", "No branches found in this repository.");
+  if (!branches.length) return makeAssistantMessage("assistant", t("branch.none"));
   const current = input.context.structure?.loadedBranch;
-  const lines = branches.map((entry) => `- ${entry.name === current ? "**" + entry.name + "** (current)" : entry.name}${entry.protected ? " · protected" : ""}`);
-  return makeAssistantMessage("assistant", `Branches in ${input.book.owner}/${input.book.repo}:\n${lines.join("\n")}`);
+  const lines = branches.map((entry) => `- ${entry.name === current ? `**${entry.name}** ${t("branch.current")}` : entry.name}${entry.protected ? ` · ${t("branch.protected")}` : ""}`);
+  return makeAssistantMessage("assistant", `${t("branch.list", { repo: `${input.book.owner}/${input.book.repo}` })}\n${lines.join("\n")}`);
 }
 
 export async function showBranchDiffMessage(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const base = input.context.structure?.defaultBranch ?? "main";
   const head = input.branch;
-  if (base === head) return makeAssistantMessage("assistant", `You are on the default branch \`${base}\`, so there is nothing to compare.`);
+  const t = writerText(input);
+  if (base === head) return makeAssistantMessage("assistant", t("branch.onDefault", { base }));
   const files = await compareBranches(input.token, input.book.owner, input.book.repo, base, head);
-  if (!files.length) return makeAssistantMessage("assistant", `No differences between \`${head}\` and \`${base}\`.`);
+  if (!files.length) return makeAssistantMessage("assistant", t("branch.noDiff", { head, base }));
   const additions = files.reduce((sum, file) => sum + file.additions, 0);
   const deletions = files.reduce((sum, file) => sum + file.deletions, 0);
   const lines = files.slice(0, 20).map((file) => `- ${file.status}: ${file.filename} (+${file.additions}/-${file.deletions})`);
-  const more = files.length > 20 ? `\n…and ${files.length - 20} more files.` : "";
-  return makeAssistantMessage("assistant", `\`${head}\` vs \`${base}\`: ${files.length} file(s), +${additions}/-${deletions}.\n${lines.join("\n")}${more}`);
+  const more = files.length > 20 ? `\n${t("branch.moreFiles", { count: files.length - 20 })}` : "";
+  return makeAssistantMessage("assistant", `${t("branch.diff", { head, base, count: files.length, additions, deletions })}\n${lines.join("\n")}${more}`);
 }
 
 export async function listCommitsMessage(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
+  const t = writerText(input);
   const commits = await listBranchCommits(input.token, input.book.owner, input.book.repo, input.branch);
-  if (!commits.length) return makeAssistantMessage("assistant", `No commits found on \`${input.branch}\`.`);
+  if (!commits.length) return makeAssistantMessage("assistant", t("branch.noCommits", { branch: input.branch }));
   const lines = commits.slice(0, 15).map((commit) => `- \`${commit.sha.slice(0, 7)}\` ${commit.message} — ${commit.authorName}`);
-  return makeAssistantMessage("assistant", `Recent commits on \`${input.branch}\`:\n${lines.join("\n")}`);
+  return makeAssistantMessage("assistant", `${t("branch.commits", { branch: input.branch })}\n${lines.join("\n")}`);
 }
 
 export async function listPullRequestsMessage(input: PromptInput & { book: BookEntry; token: string }): Promise<AssistantMessage> {
+  const t = writerText(input);
   const pulls = await listOpenPullRequests(input.token, input.book.owner, input.book.repo);
-  if (!pulls.length) return makeAssistantMessage("assistant", "There are no open pull requests in this repository.");
+  if (!pulls.length) return makeAssistantMessage("assistant", t("branch.noPulls"));
   const lines = pulls.map((pull) => `- #${pull.number} ${pull.title} (${pull.head} → ${pull.base})\n  ${pull.htmlUrl}`);
-  return makeAssistantMessage("assistant", `Open pull requests:\n${lines.join("\n")}`);
+  return makeAssistantMessage("assistant", `${t("branch.pulls")}\n${lines.join("\n")}`);
 }
 
 export async function createPullRequestFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const base = input.context.structure?.defaultBranch ?? "main";
   const head = input.branch;
-  if (base === head) return makeAssistantMessage("assistant", `You are on the default branch \`${base}\`. Switch to a feature branch first, then I can open a pull request.`);
-  const title = extractPullRequestTitle(input.prompt) ?? `Merge ${head} into ${base}`;
+  const t = writerText(input);
+  if (base === head) return makeAssistantMessage("assistant", t("branch.prOnDefault", { base }));
+  const title = extractPullRequestTitle(input.prompt) ?? t("branch.prTitle", { head, base });
   const body = extractPullRequestBody(input.prompt) ?? "";
   const inspected = await buildPullRequestProposal({ token: input.token, owner: input.book.owner, repo: input.book.repo, base, head }, { getDefaultBranch, listBranches, listBranchCommits, compareBranches, listOpenPullRequests, createPullRequest });
   const changedFiles = summarizePullRequestFiles(inspected.files);
   const additions = changedFiles.reduce((sum, file) => sum + file.additions, 0);
   const deletions = changedFiles.reduce((sum, file) => sum + file.deletions, 0);
-  const existingState = inspected.existing.length ? inspected.existing.map((pull) => `- #${pull.number} ${pull.title} (${pull.state}) ${pull.htmlUrl}`).join("\n") : "None";
-  const files = changedFiles.length ? changedFiles.slice(0, 20).map((file) => `- ${file.status}: ${file.filename} (+${file.additions}/-${file.deletions})`).join("\n") : "None";
+  const existingState = inspected.existing.length ? inspected.existing.map((pull) => `- #${pull.number} ${pull.title} (${pull.state}) ${pull.htmlUrl}`).join("\n") : t("branch.prNone");
+  const files = changedFiles.length ? changedFiles.slice(0, 20).map((file) => `- ${file.status}: ${file.filename} (+${file.additions}/-${file.deletions})`).join("\n") : t("branch.prNone");
   const provenance = await actionProvenance(input, "create-pull-request", [], head);
   return {
     id: crypto.randomUUID(), role: "assistant",
-    text: `Review this pull request proposal. Nothing will be created until you confirm.\n\n- Repository: \`${input.book.owner}/${input.book.repo}\`\n- Base: \`${base}\`\n- Head: \`${head}\`\n- Title: ${title}\n- Body: ${body || "(empty)"}\n- Changes: ${changedFiles.length} file(s), +${additions}/-${deletions}\n${files}\n- Existing pull request: ${existingState}`,
+    text: t("branch.prReview", { repo: `${input.book.owner}/${input.book.repo}`, base, head, title, body: body || t("branch.prEmpty"), count: changedFiles.length, additions, deletions, files, existing: existingState }),
     action: { ...provenance, sourceRevision: pullRequestRevision(inspected.baseRevision, inspected.headRevision), kind: "confirm-create-pull-request", bookId: input.book.id, base, head, title, body, baseRevision: inspected.baseRevision, headRevision: inspected.headRevision, changedFiles, existingPullRequests: inspected.existing.map(({ number, title: pullTitle, htmlUrl, state }) => ({ number, title: pullTitle, htmlUrl, state })) },
   };
 }
@@ -155,10 +160,11 @@ function extractPullRequestBody(prompt: string): string | null {
  */
 export async function liveVoiceCommandMessage(toolId: "repeat-strofe" | "rewrite-strofe", input: PromptInput): Promise<AssistantMessage> {
   const state = input.liveReading ?? { strofe: 0, pendingRewrite: false };
-  if (!state.strofe && !state.pendingRewrite) return makeAssistantMessage("assistant", "Nothing was read aloud just now, so there is nothing to repeat or rewrite: ask me to read something first.");
+  const t = writerText(input);
+  if (!state.strofe && !state.pendingRewrite) return makeAssistantMessage("assistant", t("live.nothing"));
   const detected = detectLiveVoiceCommand(input.prompt, state);
   const command = input.toolArgs?.live ? liveVoiceCommand(toolId, input.toolArgs.live) : detected?.command ?? (toolId === "repeat-strofe" ? { op: "repeat" as const, window: { kind: "last" as const, count: 1 } } : state.pendingRewrite ? { op: "answer" as const } : { op: "rewrite" as const, window: { kind: "last" as const, count: 1 } });
-  const text = command.op === "repeat" ? "Reading it again." : command.op === "answer" ? "Got it." : "Rewriting it.";
+  const text = command.op === "repeat" ? t("live.repeat") : command.op === "answer" ? t("live.answer") : t("live.rewrite");
   // `spoken` empty on purpose: the panel reads the stanzas or the proposal itself, so the turn must not say its placeholder first.
   return { ...makeAssistantMessage("assistant", text), spoken: "", action: { kind: "live-voice", ...command } };
 }

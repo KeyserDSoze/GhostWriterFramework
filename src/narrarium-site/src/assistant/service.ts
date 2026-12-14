@@ -11,6 +11,7 @@ import { type MutationIntent, classifyMutationIntent, mentionsMutationVerb } fro
 import { assertExecutableHandlerMap } from "@/assistant/handlerCatalog";
 import { attachedMaterial, selectedAttachmentTokenBudget } from "@/assistant/attachmentText";
 import { buildScopeHelpMessage, chooseToolMatch, isScopeHelpQuestion } from "@/assistant/orchestrator";
+import { isHowToQuestion } from "@/assistant/orchestratorRules";
 import { constrainAttachmentsToTokenBudget } from "@/assistant/attachments";
 import { copilotToolRegistry, isCopilotHandlerEnabled, isCopilotToolEnabled } from "@/assistant/tools/registry";
 import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTools";
@@ -32,6 +33,7 @@ import { createPullRequestFromPrompt, listBranchesMessage, listCommitsMessage, l
 import { createSimulatedReaderFromPrompt, evaluateWithReadersFromPrompt, listSimulatedReaders, openReaderEvaluationsFromContext, summarizeReaderEvaluationsFromPrompt, toggleSimulatedReaderFromPrompt } from "@/assistant/writers/readers";
 import { getBodyInfo, getBookInfo, getCanonEntityInfo, getChapterInfo, getFrontmatterInfo, getParagraphInfo, requestDeleteEntity, requestDeleteNote, requestDeleteParagraph, requestDeleteReaderEvaluation } from "@/assistant/writers/info";
 import { makeAssistantMessage, promptIsItalian } from "@/assistant/writers/messages";
+import { writerText } from "@/assistant/writers/writerText";
 import { createPlainSpokenStream, type SpokenTurnEvents } from "@/assistant/spokenTurn";
 import { proposeMultiFileUpdates, proposeOutlineEditFromPrompt, rewriteCurrentParagraph, whichChapterMessage, writePlotUpdate } from "@/assistant/writers/edit";
 import { resolveChapterFromPrompt, resolveParagraphFromPrompt, resolveTargetBody, unresolvedTargetMessage } from "@/assistant/writers/targets";
@@ -111,7 +113,7 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
   const lowered = prompt.toLowerCase();
   // The page the author is on, when it has a contract with the Copilot: what the Copilot sees of it goes with every request made there. The contracts are
   // loaded with the first request: this module is part of the app's shell, they are not.
-  const page = selectedBook && context.route && context.structure ? await (await import("@/assistant/pages/registry")).loadPage({ context, settings, book: selectedBook, branch, token, prompt, accountScope, signal }, { lazyState: true }) : null;
+  const page = context.route && ((selectedBook && context.structure) || scopeForRoute(context.route)?.pack === "saga") ? await (await import("@/assistant/pages/registry")).loadPage({ context, settings, book: selectedBook, branch, token, prompt, accountScope, signal }, { lazyState: true }) : null;
   const promptInput: PromptInput = {
     prompt,
     context,
@@ -229,11 +231,11 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
     const contract = evaluateToolContract(tool, runtime);
     if (!contract.available) {
       const text = contract.missing.includes("configured compatible AI model")
-        ? `No executable AI model is configured for ${tool.name}. ${missingToolRequirementsMessage(tool, contract.missing, settings.ui.language)}`
+        ? `${writerText({ prompt, settings })("noModelFor", { tool: tool.name })} ${missingToolRequirementsMessage(tool, contract.missing, settings.ui.language)}`
         : missingToolRequirementsMessage(tool, contract.missing, settings.ui.language);
       const message = makeAssistantMessage("assistant", text);
       return contract.missing.includes("configured compatible AI model")
-        ? { ...message, action: { kind: "navigate", to: "/app/settings/ai-integrations", label: "AI Integrations" } }
+        ? { ...message, action: { kind: "navigate", to: "/app/settings/ai-integrations", label: writerText({ prompt, settings })("aiIntegrationsLabel") } }
         : message;
     }
     // What the page shows is read only now that the request is going to be run: a request refused for its words never reads the book.
@@ -286,6 +288,13 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
   // A model that calls tools chooses them itself (the page's first); the keyword rules below choose for one that cannot.
   const looped = await runWithTools({ ...promptInput, book: selectedBook, token }, executeTool, (tool) => isCopilotToolEnabled(settings, tool) && evaluateToolContract(tool, runtime).available);
   if (looped) return looped;
+  // «How do I…?» is for the guides of the app, never for a tool that does the thing it names: a model without tool calls gets the guides' own words (the tool `help-how-to`, without the model).
+  if (isHowToQuestion(prompt)) {
+    const { findHowTo, howToAction, howToForAuthor } = await import("@/assistant/howTo/find");
+    const found = await findHowTo(prompt, promptIsItalian(prompt, settings) ? "it" : "en");
+    const action = howToAction(found);
+    return { ...makeAssistantMessage("assistant", howToForAuthor(found)), ...(action ? { action } : {}) };
+  }
   // The commands of the live reading (repeat the last stanzas, rewrite them, answer the proposal) for a model that cannot call tools: the same tools, chosen by their words.
   const live = liveReading ? detectLiveVoiceCommand(prompt, liveReading) : null;
   if (live && (live.command.op !== "answer" || plainConfirmation(prompt))) return executeTool(live.tool);
@@ -293,11 +302,21 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
   if (selectedBook && resolveReadAloudAction(prompt, context, selectedBook.id)) return executeTool("read-aloud");
   // The page's own rule comes before the general ones.
   const pageToolId = page?.capability.fallbackToolId?.(prompt);
+  // A page that works without a book (the library, a saga) proposes its changes with no book open: the contract of the tool, which needs one, is not the check there; the switch is.
+  if (pageToolId === "edit-page" && page?.capability.appLevel) {
+    ensureBuiltinCopilotToolsRegistered();
+    if (!isCopilotHandlerEnabled(settings, "edit-page")) return disabledCopilotToolMessage(settings, "edit-page");
+    return handlers["edit-page"]();
+  }
   if (pageToolId) return executeTool(pageToolId);
   const match = chooseToolMatch({ prompt, lowered, settings, spokenMode, evaluateContract: (tool) => evaluateToolContract(tool, runtime) }, availableHandlerIds);
   if (match && !match.enabled) return disabledCopilotToolMessage(settings, match.toolId);
   if (match?.toolId === "update-plot" && match.mutationIntent === "read-only") return executeTool("answer-from-context");
-  if (match) return executeTool(match.toolId, match.mutationIntent);
+  if (match) {
+    const done = await executeTool(match.toolId, match.mutationIntent);
+    // A tool that found nothing to do (no destination in the words) leaves the request to the model's plain answer, when there is a book to answer from.
+    return done.nothingDone && selectedBook ? executeTool("answer-from-context") : done;
+  }
 
   // Fallback while the registry coverage is still growing. Keep existing behavior for unmatched prompts.
   let legacyHandlerId: keyof typeof handlers | null = null;
@@ -346,7 +365,8 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
     const descriptor = copilotToolRegistry.get(tool.id);
     return Boolean(descriptor && available(descriptor));
   }) : [];
-  const env = input.page?.env ?? bookEnv({ ...input, book: input.book });
+  // The tools of a page that works without a book run on that page's own environment (the page's tools); what the other pages' tools work on is the book, or nothing.
+  const env = input.page && !input.page.capability.appLevel ? input.page.env : bookEnv({ ...input, book: input.book });
   let ran = false;
   try {
     return await runCopilotLoop({

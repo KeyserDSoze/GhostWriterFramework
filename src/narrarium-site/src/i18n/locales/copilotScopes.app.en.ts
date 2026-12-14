@@ -4,12 +4,50 @@ const copilotScopesAppEn = {
     scopes: {
       books: {
         title: "Your books",
-        summary: "Your list of books: I can explain how to open, add or connect a book.",
+        summary: "Your list of books and sagas: I can explain how to open, add or connect a book, tell what your sagas hold, and plan a new saga with you: you confirm it and it is created at no cost.",
         cap: {
-          "explain-books": "Explain how to open a book, add a new one or connect one from GitHub."
+          "explain-books": "Explain how to open a book, add a new one or connect one from GitHub.",
+          "read-sagas": "Tell which sagas you have and their volumes in reading order.",
+          "create-saga": "Plan a new saga with you (what it is, its first volume, its audience, what the volumes share) and propose it: you see what will be created and confirm; nothing is created before, and no AI credits are used."
         },
         ex: {
-          "explain-books": "How do I add a book from GitHub?"
+          "explain-books": "How do I add a book from GitHub?",
+          "read-sagas": "Which sagas do I have, and what is in them?",
+          "create-saga": "Create a saga about people's names, one book per name, first volume Alessandro, for readers aged 8 to 13."
+        },
+        starter: {
+          createSaga: {
+            label: "Plan a new saga",
+            prompt: "I want to create a new saga. Help me plan it: what is it about, who is it for, what is its first volume?"
+          },
+          listSagas: {
+            label: "My sagas",
+            prompt: "Which sagas do I have, and what is in them?"
+          }
+        }
+      },
+      "add-book": {
+        title: "Add a book or a saga",
+        summary: "The page that adds a book or a saga: I explain the choices and, for a saga, plan it with you and propose it: you confirm and it is created at no cost. A book (a volume) is made with this page's form: I guide you to it.",
+        cap: {
+          "explain-add-book": "Explain how to create a book, connect one from GitHub or start a saga.",
+          "read-sagas": "Tell which sagas you have and their volumes in reading order.",
+          "create-saga": "Plan a new saga with you (what it is, its first volume, its audience, what the volumes share) and propose it: you see what will be created and confirm; nothing is created before, and no AI credits are used."
+        },
+        ex: {
+          "explain-add-book": "What is the difference between a local book and one on GitHub?",
+          "read-sagas": "Which sagas do I have, and what is in them?",
+          "create-saga": "Create a saga about people's names, one book per name, first volume Alessandro, for readers aged 8 to 13."
+        },
+        starter: {
+          createSaga: {
+            label: "Plan a new saga",
+            prompt: "I want to create a new saga. Help me plan it: what is it about, who is it for, what is its first volume?"
+          },
+          howBook: {
+            label: "How do I add a book?",
+            prompt: "How do I add a new book?"
+          }
         }
       },
       app: {
@@ -127,13 +165,33 @@ const copilotScopesAppEn = {
       },
       saga: {
         title: "Saga",
-        summary: "The saga view of your books: I explain how books of a series relate.",
+        summary: "The saga's page: I explain how its books relate, read its volumes and propose changes to it (its description, the status or role of a volume, the reading order, its Constitution) that you review and apply. A volume is a book with its own repository: you add or create it with the page's buttons, I guide you.",
         cap: {
           "explain-saga": "Explain how the books of a saga are linked and what the saga page shows.",
+          "read-sagas": "Tell the volumes of this saga in reading order, and its description.",
+          "change-saga": "Change the saga: its description, the status or role of a volume, the reading order, new items of its Constitution. You review the changes and apply them; nothing is written before.",
+          "create-saga": "Plan another new saga and propose it: you confirm and it is created at no cost.",
           "open-pages": "Open a page of the book."
         },
         ex: {
-          "explain-saga": "How are the books of my saga linked?"
+          "explain-saga": "How are the books of my saga linked?",
+          "read-sagas": "What are the volumes of this saga?",
+          "change-saga": "Add to the Constitution that the protagonist is always the namesake of the volume.",
+          "create-saga": "Plan a second saga about places."
+        },
+        starter: {
+          volumes: {
+            label: "Its volumes",
+            prompt: "What are the volumes of this saga, in reading order?"
+          },
+          constitution: {
+            label: "Fix the rules of the saga",
+            prompt: "Help me write the rules that all the volumes of this saga share, and propose them for its Constitution."
+          },
+          firstVolume: {
+            label: "Create a volume",
+            prompt: "How do I create the next volume of this saga?"
+          }
         }
       },
       memory: {

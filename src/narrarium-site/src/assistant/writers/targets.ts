@@ -7,6 +7,7 @@ import { optionalRepositoryRead } from "@/repository/repositoryError";
 import { resolveChapterTarget, resolveParagraphTarget } from "@/assistant/targetRules";
 import { type PromptInput } from "./promptInput";
 import { makeAssistantMessage } from "./messages";
+import { writerText } from "./writerText";
 import { parseMarkdown } from "./markdown";
 
 // ─── Local utility tools (no LLM) ────────────────────────────────────────────
@@ -69,15 +70,11 @@ export function resolveParagraphFromPrompt(input: PromptInput): { chapter: NonNu
 export function unresolvedTargetMessage(input: PromptInput): AssistantMessage | null {
   const paragraph = paragraphTargetResolution(input);
   if (paragraph.explicit && !paragraph.value) {
-    return makeAssistantMessage("assistant", paragraph.status === "ambiguous"
-      ? `The paragraph target “${paragraph.reference ?? input.prompt}” is ambiguous. Specify its chapter and exact number or title.`
-      : `I could not find the requested paragraph “${paragraph.reference ?? input.prompt}”. No current paragraph or chapter was used instead.`);
+    return makeAssistantMessage("assistant", writerText(input)(paragraph.status === "ambiguous" ? "targets.paragraphAmbiguous" : "targets.paragraphMissing", { reference: paragraph.reference ?? input.prompt }));
   }
   const chapter = chapterTargetResolution(input);
   if (chapter.explicit && !chapter.value) {
-    return makeAssistantMessage("assistant", chapter.status === "ambiguous"
-      ? `The chapter target “${chapter.reference ?? input.prompt}” is ambiguous. Specify its exact number or title.`
-      : `I could not find the requested chapter “${chapter.reference ?? input.prompt}”. No current chapter was used instead.`);
+    return makeAssistantMessage("assistant", writerText(input)(chapter.status === "ambiguous" ? "targets.chapterAmbiguous" : "targets.chapterMissing", { reference: chapter.reference ?? input.prompt }));
   }
   return null;
 }

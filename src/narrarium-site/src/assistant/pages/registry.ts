@@ -40,7 +40,11 @@ const LOADERS: Partial<Record<PageId, () => Promise<PageCapability>>> = {
   "book-settings": () => import("@/assistant/pages/bookSettings").then((module) => module.bookSettingsPage),
   audit: () => import("@/assistant/pages/audit").then((module) => module.auditPage),
   network: () => import("@/assistant/pages/network").then((module) => module.networkPage),
+  saga: () => import("@/assistant/pages/saga").then((module) => module.sagaPage),
 };
+
+/** The pages that work without a book: loaded on the library and on a saga's page, where the Copilot has no book of its own (see `PageCapability.appLevel`). */
+const APP_LEVEL_PAGES: ReadonlySet<PageId> = new Set<PageId>(["saga"]);
 
 /** The words that name what a page is about, in English and in Italian: a request that has them, and changes something, is about that page. */
 const PAGE_SUBJECTS: Partial<Record<PageId, RegExp>> = {
@@ -59,6 +63,7 @@ const PAGE_SUBJECTS: Partial<Record<PageId, RegExp>> = {
   research: /(?<![\p{L}])(?:research files?|research notes?|file di ricerca|note di ricerca)(?![\p{L}])/iu,
   "book-settings": /(?<![\p{L}])(?:book title|title of (?:the|this) book|titolo del libro|book language|language of (?:the|this) book|lingua del libro|book metadata|metadati del libro)(?![\p{L}])/iu,
   audit: /(?<![\p{L}])(?:audit findings?|findings? of the audit|problemi dell'audit|segnalazioni dell'audit)(?![\p{L}])/iu,
+  saga: /(?<![\p{L}])(?:sag[ah]e?|sagas?)(?![\p{L}])/iu,
   network: /(?<![\p{L}])(?:thread points?|points? of (?:the |a )?threads?|punt[oi] (?:del|dei) fil[oi]|narrative threads?|fil[oi] narrativ[oi]|narrative network|rete narrativa)(?![\p{L}])/iu,
 };
 
@@ -146,16 +151,38 @@ export function bookEnv(input: BookEnvInput): PageEnv | null {
 }
 
 /**
+ * The environment of a page that works without a book: what the request has of the app (the settings, the language, the book that is open when there is one). The tools of such a
+ * page take only that (`SagaEnv`): the book, the structure and the context are what the page was loaded with, when it had them, and are never read as a book's.
+ */
+function appEnv(input: BookEnvInput, id: PageId): PageEnv {
+  return {
+    settings: input.settings,
+    book: input.book as BookEntry,
+    branch: input.branch,
+    token: input.token,
+    structure: input.context.structure as PageEnv["structure"],
+    context: input.context,
+    prompt: input.prompt,
+    italian: promptReadsItalian(input.prompt, input.settings),
+    view: readPageView(id),
+    accountScope: input.accountScope,
+    signal: input.signal,
+  };
+}
+
+/**
  * The page of a request, with what the Copilot sees of it: `null` when the route has no contract or no book is open. A state that cannot be read is left out (the
  * request goes on with the rest of the context, as it did before pages had one).
  */
 export async function loadPage(input: BookEnvInput, options: { lazyState?: boolean } = {}): Promise<LoadedPage | null> {
   const structure = input.context.structure;
-  if (!input.context.route || !input.book || !structure) return null;
+  if (!input.context.route) return null;
   const id = pageIdForRoute(input.context.route);
   if (!id) return null;
+  const appLevel = APP_LEVEL_PAGES.has(id);
+  if (!appLevel && (!input.book || !structure)) return null;
   const capability = await loadPageCapability(id);
-  const env: PageEnv = { ...bookEnv(input)!, view: readPageView(id) };
+  const env: PageEnv = appLevel ? appEnv(input, id) : { ...bookEnv(input)!, view: readPageView(id) };
   const read = async (): Promise<string> => {
     try {
       return await capability.state(env);

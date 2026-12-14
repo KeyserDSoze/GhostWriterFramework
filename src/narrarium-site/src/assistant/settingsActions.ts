@@ -1,6 +1,6 @@
 /**
- * The two changes of the author's own configuration the Copilot may propose, and the author confirms: the route of ONE task of the AI router (`confirm-route-change`) and a change of the
- * autopilot's pilot plan (`confirm-pilot-edit`). Pure: the session schema, the action validation and the card read the shapes without the rest of the Copilot.
+ * The changes of the author's own configuration the Copilot may propose, and the author confirms: the route of ONE task of the AI router (`confirm-route-change`), a change of the
+ * autopilot's pilot plan (`confirm-pilot-edit`) and a new saga of the library (`confirm-create-saga`, which runs the creation the «New saga» form runs). Pure: the session schema, the action validation and the card read the shapes without the rest of the Copilot.
  *
  * What neither can carry: a key, a token, an account, a new integration, a limit raised, a tool of the Copilot turned on, or the author's consent that the Director's approvals stand
  * for theirs (`directorMayApprove`): there is no field for any of them, and a persisted action that has one is refused.
@@ -142,4 +142,35 @@ export function isPilotEditShape(action: { kind?: unknown; bookId?: unknown; edi
     && isProposedPilotEdit(action.edit)
     && isSettingsActionPreview(action.preview)
     && (action.outcome === undefined || isSettingsActionOutcome(action.outcome));
+}
+
+// ─── A new saga ─────────────────────────────────────────────────────────────
+
+/** What became of a confirmed saga: it is made (`sagaId`, and the places the author goes next), or why it was not. */
+export interface SagaCreationOutcome extends SettingsActionOutcome {
+  sagaId?: string;
+  /** Where to go next, in the author's language: the saga's page, and the form that creates its first volume. */
+  links?: Array<{ label: string; to: string }>;
+}
+
+/** The fields of a `confirm-create-saga`: exactly what the «New saga» form asks (title, language, description), and the card the author reads. */
+export interface CreateSagaFields {
+  title: string;
+  language: "it" | "en";
+  description: string;
+  preview: SettingsActionPreview;
+  outcome?: SagaCreationOutcome;
+}
+
+const isLinks = (value: unknown): boolean => Array.isArray(value) && value.length <= 4 && value.every((link) => link && typeof link === "object" && shortText((link as { label?: unknown }).label, 200) && shortText((link as { to?: unknown }).to, 2_048) && ((link as { to: string }).to.startsWith("/app/")) && !(link as { to: string }).to.includes("\\"));
+
+/** The shape of a `confirm-create-saga`: only the three things the form asks, never a repository, a token or a path. */
+export function isCreateSagaShape(action: { kind?: unknown; title?: unknown; language?: unknown; description?: unknown; preview?: unknown; outcome?: unknown }): boolean {
+  const outcome = action.outcome as { sagaId?: unknown; links?: unknown } | undefined;
+  return action.kind === "confirm-create-saga"
+    && shortText(action.title, 200) && action.title.trim().length > 0
+    && (action.language === "it" || action.language === "en")
+    && shortText(action.description, 8_000)
+    && isSettingsActionPreview(action.preview)
+    && (action.outcome === undefined || (isSettingsActionOutcome(action.outcome) && (outcome?.sagaId === undefined || shortText(outcome.sagaId, 200)) && (outcome?.links === undefined || isLinks(outcome.links))));
 }

@@ -5,7 +5,7 @@ import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTo
 import { localizeCopilotToolArea, localizeCopilotToolText, localizeCopilotToolsLabel } from "@/assistant/tools/presentation";
 import { copilotToolRegistry, isCopilotToolEnabled } from "@/assistant/tools/registry";
 import type { AssistantMessage } from "@/assistant/store";
-import { isExplicitNavigationPrompt, isReaderEvaluationsNavigationPrompt, matchesToolKeyword } from "@/assistant/orchestratorRules";
+import { isExplicitNavigationPrompt, isHowToQuestion, isReaderEvaluationsNavigationPrompt, matchesToolKeyword } from "@/assistant/orchestratorRules";
 import { classifyMutationIntent, mentionsMutationVerb, type MutationIntent } from "@/assistant/mutationIntent";
 import type { CopilotToolContractResult } from "@/assistant/tools/runtimeContract";
 import { capabilitiesAnswer, type Translate } from "@/assistant/scopes/describe";
@@ -97,6 +97,8 @@ export function chooseToolHandlerId(context: OrchestratorToolContext, availableH
 export function chooseToolMatch(context: OrchestratorToolContext, availableHandlerIds: Set<string>): OrchestratorToolMatch | null {
   ensureBuiltinCopilotToolsRegistered();
   const prompt = context.lowered;
+  // A question of how to do something names what the author wants to learn («creare», «ricerca», «open»…): no tool is chosen by those words.
+  if (isHowToQuestion(context.prompt)) return null;
   if (isReaderEvaluationsNavigationPrompt(prompt) && availableHandlerIds.has("open-reader-evaluations")) {
     const tool = copilotToolRegistry.get("open-reader-evaluations");
     if (tool?.handlerId) return { toolId: tool.id, handlerId: tool.handlerId, enabled: isCopilotToolEnabled(context.settings, tool), missingRequirements: context.evaluateContract?.(tool).missing ?? [] };

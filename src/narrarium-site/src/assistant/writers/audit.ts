@@ -85,24 +85,25 @@ function auditFiltersFromPrompt(prompt: string): URLSearchParams {
 
 export async function auditNavigationFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }, operation: "run" | "open" | "update" | "delete"): Promise<AssistantMessage> {
   const structure = input.context.structure;
+  const t = writerText(input);
   if (!structure && operation === "open") {
     const routeTarget = routeChapterTarget(input.context);
     const base = `/app/books/${input.book.id}`;
     const to = routeTarget?.paragraphNum
       ? `${base}/chapters/${routeTarget.chapterId}/paragraphs/${routeTarget.paragraphNum}/audit`
       : routeTarget ? `${base}/chapters/${routeTarget.chapterId}/audit` : `${base}/audit`;
-    return { id: crypto.randomUUID(), role: "assistant", text: "Opening Audit.", action: { kind: "navigate", to, label: "Audit" } };
+    return { id: crypto.randomUUID(), role: "assistant", text: t("auditReport.opening"), action: { kind: "navigate", to, label: t("auditReport.label") } };
   }
-  if (!structure) return makeAssistantMessage("assistant", "Open a book first so I can resolve the audit target.");
+  if (!structure) return makeAssistantMessage("assistant", t("auditReport.noBook"));
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const target = auditTargetFromPrompt(input);
-  if (!target) return makeAssistantMessage("assistant", "Open or name the chapter or paragraph whose audit you want to use.");
+  if (!target) return makeAssistantMessage("assistant", t("auditReport.noTargetUse"));
   let resolved;
   try {
     resolved = resolveAuditTarget(structure, target);
   } catch (error) {
-    return makeAssistantMessage("assistant", `I could not resolve that audit target: ${error instanceof Error ? error.message : String(error)}`);
+    return makeAssistantMessage("assistant", t("auditReport.resolveFailed", { error: error instanceof Error ? error.message : String(error) }));
   }
   if (operation === "run" || operation === "update") {
     const blocker = auditRunBlocker(input.book, input.settings);
@@ -110,38 +111,38 @@ export async function auditNavigationFromPrompt(input: PromptInput & { book: Boo
       return {
         id: crypto.randomUUID(),
         role: "assistant",
-        text: "Audit is disabled for this book. Enable it in the book settings before running or updating a report.",
-        action: { kind: "navigate", to: `/app/books/${encodeURIComponent(input.book.id)}/settings`, label: "Book settings" },
+        text: t("auditReport.disabled"),
+        action: { kind: "navigate", to: `/app/books/${encodeURIComponent(input.book.id)}/settings`, label: t("auditReport.bookSettings") },
       };
     }
     if (blocker === "missing-model") {
       return {
         id: crypto.randomUUID(),
         role: "assistant",
-        text: "No executable AI model is configured for the Audit task. Add one in AI Integrations (or route the task in AI Router) before running the audit.",
-        action: { kind: "navigate", to: "/app/settings/ai-integrations", label: "AI Integrations" },
+        text: t("auditReport.noModel"),
+        action: { kind: "navigate", to: "/app/settings/ai-integrations", label: t("auditReport.integrations") },
       };
     }
   }
   if (operation === "delete" && !structure.auditFiles.some((file) => file.path === resolved.reportPath)) {
-    return makeAssistantMessage("assistant", `There is no saved audit report for **${resolved.title}** to delete.`);
+    return makeAssistantMessage("assistant", t("auditReport.noReportToDelete", { title: resolved.title }));
   }
   const params = operation === "open" ? auditFiltersFromPrompt(input.prompt) : new URLSearchParams();
   const query = params.toString();
   const href = `${auditTargetHref(structure, target)}${query ? `?${query}` : ""}`;
-  const verb = operation === "delete" ? "Opening the audit for explicit deletion confirmation for" : operation === "open" ? "Opening the audit for" : operation === "update" ? "Opening the audit so you can explicitly update" : "Opening the audit so you can explicitly run";
+  const said = t(`audit.verb.${operation}`, { title: resolved.title });
   const toolId = operation === "run" ? "run-audit" : operation === "open" ? "open-audit" : operation === "update" ? "update-audit" : "delete-audit";
   if (operation === "open") {
-    return { id: crypto.randomUUID(), role: "assistant", text: `${verb} **${resolved.title}**.`, action: { kind: "navigate", to: href, label: "Audit" } };
+    return { id: crypto.randomUUID(), role: "assistant", text: said, action: { kind: "navigate", to: href, label: t("auditReport.label") } };
   }
   let provenance: AssistantActionProvenance;
   try {
     // The action is bound to the report it opens, read from the working copy: the audit of a book kept on this device, or offline, is prepared all the same.
     provenance = await actionProvenance(input, toolId, [resolved.reportPath]);
   } catch (error) {
-    return makeAssistantMessage("assistant", `I could not prepare the audit action safely: ${error instanceof Error ? error.message : String(error)}`);
+    return makeAssistantMessage("assistant", t("auditReport.prepareFailed", { error: error instanceof Error ? error.message : String(error) }));
   }
-  return { id: crypto.randomUUID(), role: "assistant", text: `${verb} **${resolved.title}**.`, action: { ...provenance, kind: "navigate", to: href, label: "Audit" } };
+  return { id: crypto.randomUUID(), role: "assistant", text: said, action: { ...provenance, kind: "navigate", to: href, label: t("auditReport.label") } };
 }
 
 function auditFindingStatusFromPrompt(prompt: string): AuditFindingStatus | null {
@@ -161,22 +162,22 @@ export async function setAuditFindingStatusFromPrompt(input: PromptInput & { boo
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const target = auditTargetFromPrompt(input);
-  if (!target) return makeAssistantMessage("assistant", t("audit.noTarget"));
+  if (!target) return makeAssistantMessage("assistant", t("auditReport.noTarget"));
   const findingId = input.prompt.match(/\baudit-[a-f0-9]{20}\b/i)?.[0].toLowerCase();
-  if (!findingId) return makeAssistantMessage("assistant", t("audit.noId"));
+  if (!findingId) return makeAssistantMessage("assistant", t("auditReport.noId"));
   const status = auditFindingStatusFromPrompt(input.prompt);
-  if (!status) return makeAssistantMessage("assistant", t("audit.noStatus"));
+  if (!status) return makeAssistantMessage("assistant", t("auditReport.noStatus"));
   const expectedRemoteHeadSha = await resolveRepositoryHeadForMutation(input);
   let report;
   try {
     report = await loadAuditReport({ token: input.token, book: input.book, branch: input.branch, structure, target });
   } catch (error) {
-    return makeAssistantMessage("assistant", t("audit.loadFailed", { error: error instanceof Error ? error.message : String(error) }));
+    return makeAssistantMessage("assistant", t("auditReport.loadFailed", { error: error instanceof Error ? error.message : String(error) }));
   }
-  if (!report) return makeAssistantMessage("assistant", t("audit.noReport"));
+  if (!report) return makeAssistantMessage("assistant", t("auditReport.noReport"));
   if (!report.findings.some((finding) => finding.id === findingId)) {
-    return makeAssistantMessage("assistant", t("audit.noFinding", { id: findingId }));
+    return makeAssistantMessage("assistant", t("auditReport.noFinding", { id: findingId }));
   }
   await updateAuditFinding({ token: input.token, book: input.book, branch: input.branch, structure, target, findingId, status, expectedRemoteHeadSha, signal: input.signal });
-  return mutationMessage(t("audit.updated", { id: findingId, status }), [resolveAuditTarget(structure, target).reportPath]);
+  return mutationMessage(t("auditReport.updated", { id: findingId, status }), [resolveAuditTarget(structure, target).reportPath]);
 }

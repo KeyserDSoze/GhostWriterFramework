@@ -30,7 +30,9 @@ test("the text of a document is imported in one place only, and only when it is 
 test("only the loader reads the loaders, only the page of a document calls the loader, and the menu of the app loads neither", async () => {
   const files = await sources();
   assert.deepEqual(importers(files, /\bdocMarkdown\b/).filter((file) => file !== "src/lib/generated-docs.ts"), ["src/lib/docContent.ts"]);
-  assert.deepEqual(importers(files, /["']@\/lib\/docContent["']/), ["src/components/docs/DocContent.tsx"]);
+  // The page of a document, and the Copilot's «how do I…?» (`assistant/howTo/find.ts`), which reads the few guides that answer a question, with the same loader and only when asked.
+  assert.deepEqual(importers(files, /["']@\/lib\/docContent["']/), ["src/assistant/howTo/find.ts", "src/components/docs/DocContent.tsx"]);
+  assert.match(files.find(({ file }) => file === "src/assistant/howTo/find.ts").text, /await Promise\.all\(\[import\("@\/lib\/generated-docs"\), import\("@\/lib\/docs"\), import\("@\/lib\/docContent"\)\]\)/, "the Copilot loads the documents with a dynamic import, when a question is asked");
   for (const file of ["src/lib/docs.ts", "src/lib/appDocs.ts", "src/components/layout/Sidebar.tsx"]) {
     const text = files.find((entry) => entry.file === file).text;
     assert.doesNotMatch(text, /^import\s(?!type\b)[^;]*["'](?:@\/lib\/|\.\/)generated-docs["']/m, `${file} imports the index of the repository's documents for its types only`);

@@ -43,7 +43,8 @@ export function isVoiceAppliable(message: AssistantMessage): boolean {
     case "confirm-create-pull-request": return true;
     case "confirm-environment-action":
     case "confirm-route-change":
-    case "confirm-pilot-edit": return !action.outcome;
+    case "confirm-pilot-edit":
+    case "confirm-create-saga": return !action.outcome;
     default: return false;
   }
 }
@@ -74,6 +75,7 @@ function outcomeOf(before: AssistantMessage, after: AssistantMessage | undefined
       return action?.kind === "confirm-environment-action" && action.outcome?.status === "done" ? "applied" : "failed";
     case "confirm-route-change":
     case "confirm-pilot-edit":
+    case "confirm-create-saga":
       return action?.kind === before.action.kind && (action as { outcome?: { status: string } }).outcome?.status === "done" ? "applied" : "failed";
     case "confirm-delete":
     case "confirm-cancel-feedback-rewrite":
@@ -104,6 +106,12 @@ async function applyCard(c: PanelCtx, index: number, message: AssistantMessage):
       await confirmSettingsAction(message as AssistantMessage & { action: Extract<NonNullable<AssistantMessage["action"]>, { kind: "confirm-route-change" | "confirm-pilot-edit" }> }, { branch: c.branch });
       return undefined;
     }
+    case "confirm-create-saga": {
+      if (!c.isAssistantActionEnabled(message.action)) return undefined;
+      const { confirmCreateSaga } = await import("@/assistant/pages/sagaConfirm");
+      await confirmCreateSaga(message as AssistantMessage & { action: Extract<NonNullable<AssistantMessage["action"]>, { kind: "confirm-create-saga" }> });
+      return undefined;
+    }
     case "confirm-delete": return c.confirmDeleteAction(index);
     case "switch-book-branch": return c.applyBranchSwitch(index);
     case "confirm-cancel-feedback-rewrite": return c.confirmFeedbackRewriteCancellation(index);
@@ -112,7 +120,7 @@ async function applyCard(c: PanelCtx, index: number, message: AssistantMessage):
 }
 
 /** A card the author's button cannot run (its tool is switched off): said, not forced. */
-const isSwitchedOff = (c: PanelCtx, message: AssistantMessage): boolean => (message.action?.kind === "confirm-route-change" || message.action?.kind === "confirm-pilot-edit") && !c.isAssistantActionEnabled(message.action);
+const isSwitchedOff = (c: PanelCtx, message: AssistantMessage): boolean => (message.action?.kind === "confirm-route-change" || message.action?.kind === "confirm-pilot-edit" || message.action?.kind === "confirm-create-saga") && !c.isAssistantActionEnabled(message.action);
 
 // ─── The two steps of a destructive card ─────────────────────────────────────────
 

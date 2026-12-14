@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { AssistantMessage } from "@/assistant/store";
+import type { AssistantAction, AssistantMessage } from "@/assistant/store";
 
 /**
  * The tools of a scope of the assistant (Brainstorming on the Synopsis, the Copilot on a page of the book): each says what it does and what it takes as the model
@@ -8,8 +8,8 @@ import type { AssistantMessage } from "@/assistant/store";
  */
 
 export type ScopedToolOutcome<Id extends string = string> =
-  /** What the tool read or found, for the model's next round; `note` is a line for the author too. */
-  | { tool: Id; kind: "data"; text: string; note?: string }
+  /** What the tool read or found, for the model's next round; `note` is a line for the author too; `action` is a button (open a page) that goes under the model's answer. */
+  | { tool: Id; kind: "data"; text: string; note?: string; action?: AssistantAction }
   /** A change the author sees and applies, or not: the turn ends with it. */
   | { tool: Id; kind: "proposal"; message: AssistantMessage; text: string }
   /** Not run: a tool the scope does not have (`unknown`), arguments that are not valid, or a refusal of the tool itself. */
@@ -28,7 +28,7 @@ export interface ScopedTool<A, E, Id extends string = string> {
   needs?: "ai";
 }
 
-export const toolData = <Id extends string>(tool: Id, text: string, note?: string): ScopedToolOutcome<Id> => ({ tool, kind: "data", text, ...(note ? { note } : {}) });
+export const toolData = <Id extends string>(tool: Id, text: string, note?: string, action?: AssistantAction): ScopedToolOutcome<Id> => ({ tool, kind: "data", text, ...(note ? { note } : {}), ...(action ? { action } : {}) });
 export const toolRefused = (tool: string, text: string, unknown = false): ScopedToolOutcome<never> => ({ tool, kind: "refused", text, unknown });
 
 /** The tools as the model reads them in its instructions. */

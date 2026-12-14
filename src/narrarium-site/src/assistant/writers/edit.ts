@@ -32,7 +32,7 @@ export async function rewriteCurrentParagraph(input: PromptInput & { book: BookE
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const target = resolveParagraphFromPrompt(input);
-  if (!target) return makeAssistantMessage("assistant", "Paragraph rewrite works when you are inside a paragraph page or name an existing paragraph and chapter.");
+  if (!target) return makeAssistantMessage("assistant", writerText(input)("edit.noParagraph"));
   const paragraphFile = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, target.paragraph.path);
   const paragraphBody = parseMarkdown(paragraphFile.content).body;
   const answer = await completeForTask(input.settings, [
@@ -52,7 +52,7 @@ export async function rewriteCurrentParagraph(input: PromptInput & { book: BookE
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    text: `I prepared a revised version of the current paragraph. Review it below and apply it if you want.\n\n${answer.trim()}`,
+    text: `${writerText(input)("edit.rewritePrepared")}\n\n${answer.trim()}`,
     action: { ...provenance, kind: "apply-paragraph-rewrite", bookId: input.book.id, chapterSlug: target.chapter.slug, paragraphPath: target.paragraph.path, proposedBody: answer.trim() },
   };
 }
@@ -73,7 +73,7 @@ export async function proposeMultiFileUpdates(input: PromptInput & { book: BookE
   if (!outsideOutline.length) return makeAssistantMessage("assistant", outlineNote);
   const updates = await keepChapterFreezes(input, outsideOutline);
   const provenance = await actionProvenance(input, "multi-file-edit", updates.map((entry) => entry.path));
-  return { id: crypto.randomUUID(), role: "assistant", text: `${summary}\n\nProposed files:\n${updates.map((entry) => `- ${entry.path}${entry.reason ? `: ${entry.reason}` : ""}`).join("\n")}${outlineNote ? `\n\n${outlineNote}` : ""}`, action: { ...provenance, kind: "apply-file-updates", bookId: input.book.id, updates } };
+  return { id: crypto.randomUUID(), role: "assistant", text: `${summary}\n\n${writerText(input)("edit.proposedFiles")}\n${updates.map((entry) => `- ${entry.path}${entry.reason ? `: ${entry.reason}` : ""}`).join("\n")}${outlineNote ? `\n\n${outlineNote}` : ""}`, action: { ...provenance, kind: "apply-file-updates", bookId: input.book.id, updates } };
 }
 
 /**

@@ -4,12 +4,50 @@ const copilotScopesAppIt = {
     scopes: {
       books: {
         title: "I tuoi libri",
-        summary: "L'elenco dei tuoi libri: posso spiegarti come aprire, aggiungere o collegare un libro.",
+        summary: "L'elenco dei tuoi libri e delle tue saghe: posso spiegarti come aprire, aggiungere o collegare un libro, dirti cosa contengono le tue saghe e pianificare con te una nuova saga: tu confermi e viene creata senza costi.",
         cap: {
-          "explain-books": "Spiegare come aprire un libro, aggiungerne uno nuovo o collegarne uno da GitHub."
+          "explain-books": "Spiegare come aprire un libro, aggiungerne uno nuovo o collegarne uno da GitHub.",
+          "read-sagas": "Dirti quali saghe hai e i loro volumi in ordine di lettura.",
+          "create-saga": "Pianificare con te una nuova saga (che cos'è, il primo volume, il pubblico, ciò che i volumi condividono) e proporla: vedi cosa verrà creato e confermi; prima non si crea nulla e non si usano crediti AI."
         },
         ex: {
-          "explain-books": "Come aggiungo un libro da GitHub?"
+          "explain-books": "Come aggiungo un libro da GitHub?",
+          "read-sagas": "Quali saghe ho e cosa contengono?",
+          "create-saga": "Crea una saga sui nomi delle persone, un libro per nome, primo volume Alessandro, per lettori dagli 8 ai 13 anni."
+        },
+        starter: {
+          createSaga: {
+            label: "Pianifica una nuova saga",
+            prompt: "Voglio creare una nuova saga. Aiutami a pianificarla: di cosa parla, per chi è, qual è il suo primo volume?"
+          },
+          listSagas: {
+            label: "Le mie saghe",
+            prompt: "Quali saghe ho e cosa contengono?"
+          }
+        }
+      },
+      "add-book": {
+        title: "Aggiungi un libro o una saga",
+        summary: "La pagina che aggiunge un libro o una saga: ti spiego le scelte e, per una saga, la pianifico con te e la propongo: tu confermi e viene creata senza costi. Un libro (un volume) si crea con il modulo di questa pagina: ti ci guido.",
+        cap: {
+          "explain-add-book": "Spiegare come creare un libro, collegarne uno da GitHub o iniziare una saga.",
+          "read-sagas": "Dirti quali saghe hai e i loro volumi in ordine di lettura.",
+          "create-saga": "Pianificare con te una nuova saga (che cos'è, il primo volume, il pubblico, ciò che i volumi condividono) e proporla: vedi cosa verrà creato e confermi; prima non si crea nulla e non si usano crediti AI."
+        },
+        ex: {
+          "explain-add-book": "Che differenza c'è tra un libro locale e uno su GitHub?",
+          "read-sagas": "Quali saghe ho e cosa contengono?",
+          "create-saga": "Crea una saga sui nomi delle persone, un libro per nome, primo volume Alessandro, per lettori dagli 8 ai 13 anni."
+        },
+        starter: {
+          createSaga: {
+            label: "Pianifica una nuova saga",
+            prompt: "Voglio creare una nuova saga. Aiutami a pianificarla: di cosa parla, per chi è, qual è il suo primo volume?"
+          },
+          howBook: {
+            label: "Come aggiungo un libro?",
+            prompt: "Come faccio ad aggiungere un libro nuovo?"
+          }
         }
       },
       app: {
@@ -127,13 +165,33 @@ const copilotScopesAppIt = {
       },
       saga: {
         title: "Saga",
-        summary: "La vista saga dei tuoi libri: spiego come sono legati i libri di una serie.",
+        summary: "La pagina della saga: spiego come sono legati i suoi libri, leggo i suoi volumi e propongo modifiche (la descrizione, lo stato o il ruolo di un volume, l'ordine di lettura, la Costituzione) che tu rivedi e applichi. Un volume è un libro con un repository tutto suo: lo aggiungi o lo crei con i pulsanti della pagina, ti guido io.",
         cap: {
           "explain-saga": "Spiegare come sono legati i libri di una saga e cosa mostra la pagina della saga.",
+          "read-sagas": "Dirti i volumi di questa saga in ordine di lettura, e la sua descrizione.",
+          "change-saga": "Modificare la saga: la descrizione, lo stato o il ruolo di un volume, l'ordine di lettura, nuove voci della Costituzione. Rivedi le modifiche e le applichi; prima non si scrive nulla.",
+          "create-saga": "Pianificare un'altra nuova saga e proporla: tu confermi e viene creata senza costi.",
           "open-pages": "Aprire una pagina del libro."
         },
         ex: {
-          "explain-saga": "Come sono legati i libri della mia saga?"
+          "explain-saga": "Come sono legati i libri della mia saga?",
+          "read-sagas": "Quali sono i volumi di questa saga?",
+          "change-saga": "Aggiungi alla Costituzione che il protagonista è sempre l'omonimo del volume.",
+          "create-saga": "Pianifica una seconda saga sui luoghi."
+        },
+        starter: {
+          volumes: {
+            label: "I suoi volumi",
+            prompt: "Quali sono i volumi di questa saga, in ordine di lettura?"
+          },
+          constitution: {
+            label: "Fissa le regole della saga",
+            prompt: "Aiutami a scrivere le regole che tutti i volumi di questa saga condividono e proponile per la sua Costituzione."
+          },
+          firstVolume: {
+            label: "Crea un volume",
+            prompt: "Come faccio a creare il prossimo volume di questa saga?"
+          }
         }
       },
       memory: {
