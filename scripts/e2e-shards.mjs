@@ -18,6 +18,8 @@ export const E2E_SECONDS = {
   "e2e/live-resume.spec.ts": 70,
   "e2e/ai-routing.spec.ts": 56,
   "e2e/local-first.spec.ts": 32,
+  // Estimated before its first run: a book in a project is opened, edited and reordered on this device.
+  "e2e/layout-schema2.spec.ts": 12,
   "e2e/autopilot-resume.spec.ts": 29,
   "e2e/autopilot-navigation.spec.ts": 28,
   "e2e/responses-api.spec.ts": 22,

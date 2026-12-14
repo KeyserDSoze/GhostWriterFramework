@@ -53,6 +53,7 @@
   "e2e/follow-along.spec.ts",
   "e2e/full-book.spec.ts",
   "e2e/indexeddb-upgrades.spec.ts",
+  "e2e/layout-schema2.spec.ts",
   "e2e/live-resume.spec.ts",
   "e2e/local-first.spec.ts",
   "e2e/long-context.spec.ts",

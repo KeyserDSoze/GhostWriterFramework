@@ -33,6 +33,7 @@
   "e2e/full-book.spec.ts": ["books", "design", "synopsis", "autopilot"],
   "e2e/google-scopes.spec.ts": ["account"],
   "e2e/indexeddb-upgrades.spec.ts": ["storage"],
+  "e2e/layout-schema2.spec.ts": ["books", "storage", "sync"],
   "e2e/live-resume.spec.ts": ["autopilot", "account"],
   "e2e/local-first.spec.ts": ["books", "sync"],
   "e2e/long-context.spec.ts": ["copilot"],
