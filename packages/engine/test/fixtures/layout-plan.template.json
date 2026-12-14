@@ -1,0 +1,156 @@
+{
+  "status": "migrate",
+  "schema": 1,
+  "target": 2,
+  "entity": {
+    "kind": "book",
+    "folder": "book_001",
+    "root": "books/book_001",
+    "uid": "bk-000000000001",
+    "title": "Alessandro"
+  },
+  "moves": [
+    {
+      "from": "assets",
+      "to": "books/book_001/assets",
+      "type": "tree"
+    },
+    {
+      "from": "autopilot",
+      "to": "books/book_001/autopilot",
+      "type": "tree"
+    },
+    {
+      "from": "book.md",
+      "to": "books/book_001/book.md",
+      "type": "blob"
+    },
+    {
+      "from": "chapters",
+      "to": "books/book_001/chapters",
+      "type": "tree"
+    },
+    {
+      "from": "characters",
+      "to": "books/book_001/characters",
+      "type": "tree"
+    },
+    {
+      "from": "context.md",
+      "to": "books/book_001/context.md",
+      "type": "blob"
+    },
+    {
+      "from": "editorial",
+      "to": "books/book_001/editorial",
+      "type": "tree"
+    },
+    {
+      "from": "memory",
+      "to": "books/book_001/memory",
+      "type": "tree"
+    },
+    {
+      "from": "outline",
+      "to": "books/book_001/outline",
+      "type": "tree"
+    },
+    {
+      "from": "plot.md",
+      "to": "books/book_001/plot.md",
+      "type": "blob"
+    }
+  ],
+  "splits": [
+    {
+      "folder": "scripts",
+      "toBook": [
+        "scripts/001-first/001-opening.md"
+      ],
+      "stay": [
+        "scripts/build_manuscript.py",
+        "scripts/requirements-manuscript.txt",
+        "scripts/run-manuscript.mjs"
+      ]
+    }
+  ],
+  "stay": [
+    ".claude",
+    ".github",
+    ".gitignore",
+    ".opencode",
+    ".vscode",
+    "README.md",
+    "manuscript.yaml",
+    "opencode.jsonc",
+    "package.json",
+    "reader",
+    "scripts"
+  ],
+  "unknown": [],
+  "writes": [
+    {
+      "path": "project.md",
+      "kind": "create",
+      "commit": "move",
+      "reason": "the manifest of the project",
+      "content": "---\ntype: project\nid: project:pj-000000000001\nuid: pj-000000000001\nschema_version: 2\ntitle: Alessandro\nlanguage: it\nbooks:\n  - uid: bk-000000000001\n    folder: book_001\n    title: Alessandro\n    added_at: 2026-12-14T10:00:00.000Z\n---\n\n\n"
+    },
+    {
+      "path": ".github/workflows/deploy-reader-pages.yml",
+      "kind": "edit",
+      "commit": "identity",
+      "reason": "the reader's root",
+      "content": "jobs:\n  build:\n    steps:\n      - name: Build reader site\n        env:\n          NARRARIUM_BOOK_ROOT: ./books/book_001\n          SITE_BASE: /x/\n        run: npm run build\n"
+    },
+    {
+      "path": "books/book_001/book.md",
+      "kind": "edit",
+      "commit": "identity",
+      "reason": "the book gets its uid",
+      "content": "---\nuid: bk-000000000001\ntitle: Alessandro\nlanguage: it\n# the author's own comment\nauthor: Someone\nghostwriter: classic\n---\n\nThe story of a boy and his names.\n"
+    },
+    {
+      "path": "reader/.env",
+      "kind": "edit",
+      "commit": "identity",
+      "reason": "the reader's root",
+      "content": "NARRARIUM_BOOK_ROOT=../books/book_001\n# NARRARIUM_READER_CANON_MODE=full\n"
+    },
+    {
+      "path": "reader/scripts/book-config.mjs",
+      "kind": "edit",
+      "commit": "identity",
+      "reason": "the reader's root",
+      "content": "export const defaultBookRoot = \"../books/book_001\";\n"
+    },
+    {
+      "path": "reader/src/lib/book-config.ts",
+      "kind": "edit",
+      "commit": "identity",
+      "reason": "the reader's root",
+      "content": "export const defaultBookRoot = \"../books/book_001\";\n"
+    }
+  ],
+  "commits": [
+    {
+      "id": "move",
+      "message": "Narrarium: move the book into books/book_001 (layout 2)"
+    },
+    {
+      "id": "identity",
+      "message": "Narrarium: give the book its identity and the reader its root"
+    }
+  ],
+  "warnings": [],
+  "refusals": [],
+  "counts": {
+    "files": 31,
+    "bytes": 200814,
+    "topLevelEntries": 21,
+    "moved": 14,
+    "stayed": 17,
+    "unknown": 0,
+    "edited": 5
+  }
+}

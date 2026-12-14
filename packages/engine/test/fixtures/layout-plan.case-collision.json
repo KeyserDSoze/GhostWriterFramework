@@ -1,0 +1,42 @@
+{
+  "status": "refused",
+  "schema": 1,
+  "target": 2,
+  "entity": null,
+  "moves": [],
+  "splits": [],
+  "stay": [],
+  "unknown": [
+    "Project.md"
+  ],
+  "writes": [],
+  "commits": [],
+  "warnings": [
+    {
+      "code": "unknown_entry",
+      "message": "«Project.md» is not part of the book layout: it stays where it is",
+      "path": "Project.md"
+    }
+  ],
+  "refusals": [
+    {
+      "code": "case_collision",
+      "message": "«Project.md» and «project.md» differ only by letter case: they cannot live in one folder on every system",
+      "path": "Project.md"
+    },
+    {
+      "code": "case_collision",
+      "message": "«books/book_001/characters/Alice.md» and «books/book_001/characters/alice.md» differ only by letter case: they cannot live in one folder on every system",
+      "path": "books/book_001/characters/Alice.md"
+    }
+  ],
+  "counts": {
+    "files": 15,
+    "bytes": null,
+    "topLevelEntries": 11,
+    "moved": 0,
+    "stayed": 0,
+    "unknown": 1,
+    "edited": 0
+  }
+}

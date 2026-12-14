@@ -1,0 +1,31 @@
+{
+  "status": "refused",
+  "schema": 1,
+  "target": 2,
+  "entity": null,
+  "moves": [],
+  "splits": [],
+  "stay": [
+    ".gitattributes"
+  ],
+  "unknown": [],
+  "writes": [],
+  "commits": [],
+  "warnings": [],
+  "refusals": [
+    {
+      "code": "lfs_tracked",
+      "message": ".gitattributes tracks files with Git LFS: its patterns would stop matching the moved files",
+      "path": ".gitattributes"
+    }
+  ],
+  "counts": {
+    "files": 13,
+    "bytes": null,
+    "topLevelEntries": 11,
+    "moved": 0,
+    "stayed": 0,
+    "unknown": 0,
+    "edited": 0
+  }
+}

@@ -155,6 +155,7 @@ export function sameRef(left: string, right: string): boolean {
 export const UID_PREFIXES = {
   book: "bk",
   saga: "sg",
+  project: "pj",
   chapter: "ch",
   scene: "sc",
   point: "p",
@@ -173,7 +174,7 @@ export const UID_PREFIXES = {
 
 export type UidKind = keyof typeof UID_PREFIXES;
 
-const UID_PATTERN = /^(bk|sg|ch|sc|p|arc|kn|cz|ct|ev|run|cand|cs|idea|fd|rq)-[0-9a-z]{6,32}$/;
+const UID_PATTERN = /^(bk|sg|pj|ch|sc|p|arc|kn|cz|ct|ev|run|cand|cs|idea|fd|rq)-[0-9a-z]{6,32}$/;
 
 /** A new stable uid: the prefix of its kind and twelve base-36 characters of a random UUID (`ch-k3v9q2a7m1x0`). */
 export function newUid(kind: UidKind): string {

@@ -117,6 +117,8 @@ export * from "./refs/index.js";
 export * from "./book-memory/index.js";
 export * from "./vision/index.js";
 export * from "./saga/index.js";
+export * from "./project/index.js";
+export * from "./layout/index.js";
 export * from "./graph/index.js";
 export * from "./quality/index.js";
 export * from "./editorial/index.js";

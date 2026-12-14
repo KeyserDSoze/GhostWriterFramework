@@ -486,3 +486,5 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
     },
   };
 }
+export * from "./layoutMatrix.js";
+export * from "./rootedStoreConformance.js";

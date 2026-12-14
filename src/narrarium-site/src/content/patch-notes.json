@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.178.2",
+    "date": "2026-12-14",
+    "en": {
+      "title": "Groundwork for projects: one repository for a saga and its books",
+      "summary": "The engine can now describe a repository as a project with several books and sagas inside, plan the safe move of an existing book into that shape and verify it afterwards. Nothing changes on screen yet; your books are untouched.",
+      "changes": [
+        "The engine has the building blocks of the new layout (a project manifest, a view of the repository confined to one book's folder, a migration planner and a verifier that proves nothing was lost). They are not used by the app yet, so nothing in your books or in the app changes: the migration of your repositories will be explicit, one by one, with a dry-run and a backup."
+      ]
+    },
+    "it": {
+      "title": "Le fondamenta dei progetti: un solo repository per una saga e i suoi libri",
+      "summary": "Il motore ora sa descrivere un repository come un progetto con più libri e saghe dentro, pianificare lo spostamento sicuro di un libro esistente in quella forma e verificarlo dopo. Per ora non cambia nulla sullo schermo; i tuoi libri non sono toccati.",
+      "changes": [
+        "Il motore ha i mattoni del nuovo layout (un manifesto del progetto, una vista del repository confinata alla cartella di un libro, un pianificatore di migrazione e un verificatore che dimostra che nulla è andato perso). L'app non li usa ancora, quindi nei tuoi libri e nell'app non cambia nulla: la migrazione dei tuoi repository sarà esplicita, uno per uno, con una prova a secco e un backup."
+      ]
+    }
+  },
+  {
     "version": "0.178.1",
     "date": "2026-12-14",
     "en": {
