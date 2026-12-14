@@ -144,10 +144,11 @@ describe("the Copilot on the Synopsis page, with a 63,000-character synopsis of 
     const refusal = await ask("non creare i capitoli della sinossi", settingsWith({ ...OWNER_LIKE, supportsToolCalls: false }));
     expect(provider.calls).toHaveLength(0);
     expect(refusal.text).toBe("Non ho eseguito il tool (edit-outline) e non ho generato modifiche o proposte applicabili.");
-    // Without a word of the Synopsis the rules find no tool for it, and the model answers: nothing is proposed either way.
+    // Without a word of the Synopsis the negated request is still a refusal, as «don't create the chapters» is in English (Italian negation parity): nothing is proposed and no model is asked.
     const plain = await ask("non creare i capitoli", settingsWith({ ...OWNER_LIKE, supportsToolCalls: false }));
     expect(plain.action).toBeUndefined();
-    expect(provider.calls.map((call) => call.tool)).toEqual(["prose"]);
+    expect(provider.calls).toHaveLength(0);
+    expect(plain.text).toMatch(/Non ho eseguito il tool|Nothing was written|Non ho scritto nulla/);
     provider.calls = [];
     provider.answer = (call) => (call.tool === "copilot_turn" ? { reply: "Creo i capitoli.", calls: [{ tool: "edit-outline" }] } : undefined);
     const refusedInCode = await ask("non creare i capitoli");
