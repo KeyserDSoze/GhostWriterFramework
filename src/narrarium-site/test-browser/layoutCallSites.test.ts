@@ -24,6 +24,8 @@ const PATH_ARGUMENT: Record<string, number> = {
   createFileIfAbsent: 4,
   revertFileToRef: 4,
   mutateTextFilesAtomically: 4,
+  // `loadWriterContext` takes the reader as a parameter (`readFile: typeof loadFileContent`), so the call is made under another name.
+  readFile: 3,
 };
 const WRAPPERS = ["inBook(", "inRoot(", "inProject(", "inBookItems("];
 /** Repository-level code (the functions themselves, the account's own repository) and the one place that maps before it calls. */
@@ -71,6 +73,8 @@ describe("the repository call sites of the book", () => {
       for (const match of source.matchAll(call)) {
         if (/(function|import)\s*[^;(]*$/.test(source.slice(Math.max(0, match.index - 40), match.index))) continue;
         const args = argumentsOf(source, match.index + match[0].length);
+        // A `readFile` that is not the reader of a repository (a file system, a Blob) has no owner and repository among its arguments.
+        if (match[1] === "readFile" && !/\.owner$/.test(args[1] ?? "")) continue;
         const path = args[PATH_ARGUMENT[match[1]]] ?? "";
         scanned += 1;
         if (!WRAPPERS.some((wrapper) => path.startsWith(wrapper))) offenders.push(`${name}:${source.slice(0, match.index).split("\n").length} ${match[1]}(… ${path.slice(0, 60)})`);

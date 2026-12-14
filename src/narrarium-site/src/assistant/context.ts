@@ -1,4 +1,5 @@
 import type { BookStructure, Chapter, Paragraph } from "@/types/book";
+import { inBook } from "@/repository/bookLocator";
 import type { AppSettings, BookEntry } from "@/types/settings";
 import { loadFileContent } from "@/github/githubClient";
 import { resolveWorkingCopyToken } from "@/types/settings";
@@ -313,7 +314,7 @@ export async function loadWriterContext(
       if (!path || loaded.has(path)) return;
       if (isSecretPath(path) && !canDiscloseSecretBody(secretAccess.get(path) ?? "hidden")) return;
       try {
-        const content = await readFile(token, book.owner, book.repo, path, readBranch, signal);
+        const content = await readFile(token, book.owner, book.repo, inBook(book, path), readBranch, signal);
         signal?.throwIfAborted();
         relevantFiles.push({ path, content });
         loaded.add(path);
@@ -381,7 +382,7 @@ export async function loadWriterContext(
         const guidelines = (structure.searchableFiles ?? []).filter((file) => /^guidelines\/[^/]+\.md$/.test(file.path)).slice(0, 8);
         await Promise.all(guidelines.map((file) => pushFile(file.path)));
         await pushFile(structure.plotPath);
-        await pushOutline(relevantFiles, loaded, (path) => readFile(token, book.owner, book.repo, path, readBranch, signal), book.id, signal);
+        await pushOutline(relevantFiles, loaded, (path) => readFile(token, book.owner, book.repo, inBook(book, path), readBranch, signal), book.id, signal);
         break;
       }
       case "book-brainstormer":
@@ -447,7 +448,7 @@ export async function loadWriterContext(
 
     // The author's persistent instructions of the page's unit (B32): a book without them, or with a file that cannot be read, has none.
     try {
-      const set = unitInstructionsOf(await readFile(token, book.owner, book.repo, INSTRUCTIONS_FILE, readBranch, signal));
+      const set = unitInstructionsOf(await readFile(token, book.owner, book.repo, inBook(book, INSTRUCTIONS_FILE), readBranch, signal));
       instructions = unitInstructionsText(set, instructionLevelOfRoute(route, pathname), chapter ?? undefined, paragraph ?? undefined);
     } catch {
       signal?.throwIfAborted();
