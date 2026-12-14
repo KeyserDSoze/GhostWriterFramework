@@ -33,7 +33,7 @@ const IDEATION: Record<BrainstormLanguage, string> = {
 };
 
 /** How to answer and which tools exist: the same for both languages, since the model reads the names and the JSON as they are. */
-function toolsSection(designTools: readonly string[] = [], voice = false): string {
+function toolsSection(designTools: readonly string[] = [], voice = false, readTools: readonly string[] = []): string {
   return [
     // In a voice turn the object carries `spoken` first (the model writes in the order of the schema, so it is heard before the written reply is done).
     voice
@@ -42,6 +42,7 @@ function toolsSection(designTools: readonly string[] = [], voice = false): strin
     "YOUR TOOLS, the only ones that exist:",
     ...brainstormToolLines(),
     ...(designTools.length ? [`The Design tools of the Studio, with their arguments (they work on the design of the book only, never on Scripts, prose or chapters): each one that changes the book or spends AI credits proposes it on a card the author confirms, with the cost, and nothing runs before; one proposal per turn:`, ...designTools] : []),
+    ...(readTools.length ? ["The tools of the book, which only read it or open a page (they change nothing, and cost nothing):", ...readTools] : []),
     "The result of a read tool or of the check comes back to you in the next turn (TOOL RESULTS): then answer, or call again. Propose a change to the Synopsis or the shared Story Bible only when the author asks for one or agrees to it; to compare alternatives, describe them in the reply and propose the one the author picks. Save notes only when the author asks. Any other tool, or anything outside this book's Synopsis and Bible and the design of its chapters, is refused and never run.",
     "Chapter numbers are the numbers of the entries. In a series of edits each edit counts the chapters as the edits before it left them.",
     "The LOCKED DECISIONS in the data are the author's and bind you: never propose what contradicts one; when the author wants to change one, say so plainly and let the author unlock it in the Bible. OPEN QUESTIONS are not yours to settle. When the author settles something in the conversation, offer to capture it with propose_bible_decisions (the author locks it, never you).",
@@ -50,6 +51,6 @@ function toolsSection(designTools: readonly string[] = [], voice = false): strin
 }
 
 /** Brainstorming's system prompt in its language, with its tools. */
-export function brainstormSystemPrompt(language: BrainstormLanguage, designTools: readonly string[] = [], options: { voice?: boolean } = {}): string {
-  return `${IDEATION[language]}\n\n${toolsSection(designTools, options.voice === true)}`;
+export function brainstormSystemPrompt(language: BrainstormLanguage, designTools: readonly string[] = [], options: { voice?: boolean; readTools?: readonly string[] } = {}): string {
+  return `${IDEATION[language]}\n\n${toolsSection(designTools, options.voice === true, options.readTools ?? [])}`;
 }

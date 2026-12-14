@@ -4,14 +4,20 @@
  * «sì ma cambia il titolo» is a request for the model, not an approval), and an approval acts only on a card the author was READ (`narrated`).
  */
 
-export type CommandKind = "approve" | "reject" | "approve-all" | "navigate" | "none";
+import { type StrofeWindowSpec, parseStrofeWindow } from "../liveStrofe";
+import { NUMBER_WORDS, type NavigationTarget, matchPageExact, normalizeUtterance, withinOneEdit } from "../navigationResolver";
 
-/** A page the author can ask to open: `aliases` are the ways to say it, in either language. */
-export interface NavigationTarget {
+export { normalizeUtterance, type NavigationTarget };
+
+export type CommandKind = "approve" | "reject" | "approve-all" | "confirm-destructive" | "navigate" | "read" | "repeat" | "none";
+
+/** What a card that is confirmed in two steps does to the book: it names the verbs that count as an explicit second confirmation. */
+export type DestructiveKind = "delete" | "switch" | "stop";
+
+/** The card whose second, explicit confirmation is awaited. */
+export interface PendingConfirmation {
   id: string;
-  to: string;
-  label: string;
-  aliases: readonly string[];
+  kind: DestructiveKind;
 }
 
 export interface PendingCards {
@@ -24,7 +30,11 @@ export interface PendingCards {
 export type CommandTarget =
   | { type: "cards"; ids: string[]; unread: string[] }
   | { type: "page"; id: string; to: string; label: string }
-  | { type: "unknown-page"; phrase: string };
+  | { type: "unknown-page"; phrase: string }
+  /** «read chapter 3»: `prompt` is the canonical request the Copilot's own read-aloud resolver reads (`resolveReadAloudAction`). */
+  | { type: "read"; prompt: string }
+  /** «repeat the last two stanzas»: the window of the live reading (`resolveStrofeWindow`). */
+  | { type: "repeat"; window: StrofeWindowSpec };
 
 export interface CommandResult {
   kind: CommandKind;
@@ -39,12 +49,16 @@ export interface CommandIntent {
   confidence: number;
   reason: string;
   navigation?: { phrase: string; page?: NavigationTarget };
+  read?: string;
+  repeat?: StrofeWindowSpec;
 }
 
 export interface RecognizeOptions {
   language?: string;
   pending?: PendingCards;
   navigation?: { targets: readonly NavigationTarget[] };
+  /** A destructive card was read back to the author and waits for the explicit second confirmation: only that counts, nothing else is looked at. */
+  confirmation?: PendingConfirmation;
 }
 
 /** An approval or a navigation below this confidence is not carried out. */
@@ -58,18 +72,6 @@ const NONE = (reason: string): CommandIntent => ({ kind: "none", confidence: 0, 
 
 // ─── Normalisation ───────────────────────────────────────────────────────────────
 
-export function normalizeUtterance(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/['’`´]/g, " ")
-    .replace(/[^a-z0-9\s]+/g, " ")
-    .replace(/\bdon t\b/g, "dont")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 const FILLER_PHRASES = ["per favore", "per piacere", "per cortesia", "thank you", "mille grazie", "grazie mille"];
 const FILLERS = new Set(["please", "dai", "allora", "ecco", "beh", "grazie", "thanks", "thx", "then", "now", "ora", "adesso", "pure", "just", "hey", "ehi"]);
 
@@ -77,26 +79,6 @@ function stripFillers(normalized: string): string[] {
   let text = ` ${normalized.replace(/\bvai pure\b/g, "procedi")} `;
   for (const phrase of FILLER_PHRASES) text = text.split(` ${phrase} `).join(" ");
   return text.split(" ").filter((word) => word && !FILLERS.has(word));
-}
-
-/** Damerau–Levenshtein limited to one edit: a letter more, one less, one changed, or two swapped. */
-function withinOneEdit(left: string, right: string): boolean {
-  if (left === right) return true;
-  const gap = left.length - right.length;
-  if (Math.abs(gap) > 1) return false;
-  if (gap === 0) {
-    let first = -1;
-    for (let index = 0; index < left.length; index += 1) {
-      if (left[index] === right[index]) continue;
-      if (first < 0) first = index;
-      else return index === first + 1 && left[first] === right[index] && left[index] === right[first] && left.slice(index + 1) === right.slice(index + 1);
-    }
-    return true;
-  }
-  const [long, short] = gap > 0 ? [left, right] : [right, left];
-  let index = 0;
-  while (index < short.length && long[index] === short[index]) index += 1;
-  return long.slice(index + 1) === short.slice(index);
 }
 
 // ─── The vocabulary ──────────────────────────────────────────────────────────────
@@ -196,13 +178,6 @@ function classifyAnswer(words: readonly string[]): CommandIntent {
 
 // ─── Navigation ──────────────────────────────────────────────────────────────────
 
-const NUMBER_WORDS: Record<string, string> = {
-  uno: "1", una: "1", one: "1", due: "2", two: "2", tre: "3", three: "3", quattro: "4", four: "4", cinque: "5", five: "5", sei: "6", six: "6", sette: "7", seven: "7", otto: "8", eight: "8",
-  nove: "9", nine: "9", dieci: "10", ten: "10", undici: "11", eleven: "11", dodici: "12", twelve: "12", tredici: "13", thirteen: "13", quattordici: "14", fourteen: "14", quindici: "15", fifteen: "15",
-  sedici: "16", sixteen: "16", diciassette: "17", seventeen: "17", diciotto: "18", eighteen: "18", diciannove: "19", nineteen: "19", venti: "20", twenty: "20",
-};
-const PAGE_NOISE = new Set(["a", "al", "alla", "allo", "ai", "agli", "alle", "all", "in", "su", "sul", "sulla", "sullo", "verso", "il", "lo", "la", "le", "i", "gli", "l", "un", "una", "the", "to", "my", "mio", "mia", "pagina", "page", "sezione", "section", "schermata", "screen", "tab", "scheda", "vista", "view", "me"]);
-
 /** Verbs that ask for a page by themselves, and the ones («open») that are also an ordinary request unless the page is a known one. */
 const STRONG_VERBS: ReadonlyArray<readonly string[]> = [["vai"], ["naviga"], ["portami"], ["andiamo"], ["go", "to"], ["navigate"], ["take", "me"], ["jump", "to"]];
 const SOFT_VERBS: ReadonlyArray<readonly string[]> = [["apri"], ["aprimi"], ["open"], ["mostra"], ["mostrami"], ["show", "me"], ["show"]];
@@ -222,10 +197,6 @@ export function commandWordCount(transcript: string): number {
   return stripFillers(normalizeUtterance(transcript)).length;
 }
 
-function pageWords(words: readonly string[]): string[] {
-  return words.filter((word) => !PAGE_NOISE.has(word)).map((word) => NUMBER_WORDS[word] ?? word);
-}
-
 function classifyNavigation(words: readonly string[], targets: readonly NavigationTarget[]): CommandIntent {
   const strong = matchVerb(words, STRONG_VERBS);
   const soft = strong ? 0 : matchVerb(words, SOFT_VERBS);
@@ -233,25 +204,103 @@ function classifyNavigation(words: readonly string[], targets: readonly Navigati
   if (!verb) return NONE("no-verb");
   if (words.length > MAX_NAVIGATION_WORDS) return NONE("too-long");
   if (hasQualifier(words.slice(verb))) return NONE("qualifier");
-  const phrase = pageWords(words.slice(verb)).join(" ");
+  const { match, phrase } = matchPageExact(words.slice(verb), targets);
   if (!phrase) return NONE("no-target");
-  let fuzzy: NavigationTarget | undefined;
-  let fuzzyCount = 0;
-  for (const target of targets) {
-    for (const alias of target.aliases) {
-      const wanted = pageWords(normalizeUtterance(alias).split(" ")).join(" ");
-      if (!wanted) continue;
-      if (wanted === phrase) return { kind: "navigate", confidence: 0.95, reason: "navigate:exact", navigation: { phrase, page: target } };
-      if (wanted.length >= 6 && !/\d/.test(wanted) && withinOneEdit(phrase, wanted) && fuzzy?.id !== target.id) {
-        fuzzy = target;
-        fuzzyCount += 1;
-      }
-    }
-  }
-  if (fuzzy && fuzzyCount === 1) return { kind: "navigate", confidence: 0.8, reason: "navigate:fuzzy", navigation: { phrase, page: fuzzy } };
+  if (match) return match.fuzzy ? { kind: "navigate", confidence: 0.8, reason: "navigate:fuzzy", navigation: { phrase, page: match.page } } : { kind: "navigate", confidence: 0.95, reason: "navigate:exact", navigation: { phrase, page: match.page } };
   // «open a discussion about…» is an ordinary request: only a verb that is plainly about going somewhere says «I do not know that page».
   if (!strong || phrase.split(" ").length > 4) return NONE("unknown-target");
   return { kind: "navigate", confidence: 0.9, reason: "navigate:unknown", navigation: { phrase } };
+}
+
+// ─── Read aloud and repeat ───────────────────────────────────────────────────────
+
+const READ_VERBS = new Set(["leggi", "leggimi", "leggilo", "leggila", "read", "play", "riproduci"]);
+const CHAPTER_WORDS = new Set(["capitolo", "chapter"]);
+const PARAGRAPH_WORDS = new Set(["paragrafo", "paragraph", "scena", "scene"]);
+const LAST_WORDS = new Set(["ultimo", "ultima", "last", "latest"]);
+const HERE_WORDS = new Set(["questo", "questa", "this", "current", "corrente", "attuale"]);
+const ORDINAL_NUMBERS: Record<string, string> = { primo: "1", prima: "1", first: "1", secondo: "2", seconda: "2", second: "2", terzo: "3", terza: "3", third: "3", quarto: "4", quarta: "4", fourth: "4", quinto: "5", quinta: "5", fifth: "5" };
+const MAX_READ_WORDS = 7;
+const READ_NOISE = new Set(["il", "lo", "la", "l", "the", "a", "al", "del", "of", "me", "ad", "alta", "voce", "aloud", "out", "loud", "mi"]);
+
+/** «leggi il capitolo 3», «read paragraph 2», «leggi l'ultimo capitolo», «read this chapter»: what to read, as the request the Copilot's read-aloud resolver reads. */
+function classifyRead(words: readonly string[]): CommandIntent {
+  if (!words.length || !READ_VERBS.has(words[0])) return NONE("no-verb");
+  if (words.length > MAX_READ_WORDS) return NONE("too-long");
+  const rest = words.slice(1).filter((word) => !READ_NOISE.has(word));
+  const parts: string[] = [];
+  let index = 0;
+  let seen = 0;
+  while (index < rest.length) {
+    const noun = CHAPTER_WORDS.has(rest[index]) ? "chapter" : PARAGRAPH_WORDS.has(rest[index]) ? "paragraph" : null;
+    const before = rest[index - 1];
+    if (noun) {
+      const after = rest[index + 1];
+      const number = after ? ORDINAL_NUMBERS[after] ?? (NUMBER_WORDS[after] ?? after).match(/^\d+$/)?.[0] : undefined;
+      if (number) { parts.push(`${noun} ${number}`); index += 2; seen += 1; continue; }
+      const word = before && (LAST_WORDS.has(before) || HERE_WORDS.has(before)) ? before : after && (LAST_WORDS.has(after) || HERE_WORDS.has(after)) ? after : undefined;
+      if (word) { parts.push(LAST_WORDS.has(word) ? `last ${noun}` : `this ${noun}`); index += after === word ? 2 : 1; seen += 1; continue; }
+      return NONE("no-target");
+    }
+    if ((LAST_WORDS.has(rest[index]) || HERE_WORDS.has(rest[index]) || ORDINAL_NUMBERS[rest[index]]) && (CHAPTER_WORDS.has(rest[index + 1]) || PARAGRAPH_WORDS.has(rest[index + 1]))) {
+      const target = rest[index + 1];
+      const nounName = CHAPTER_WORDS.has(target) ? "chapter" : "paragraph";
+      const ordinal = ORDINAL_NUMBERS[rest[index]];
+      parts.push(ordinal ? `${nounName} ${ordinal}` : LAST_WORDS.has(rest[index]) ? `last ${nounName}` : `this ${nounName}`);
+      index += 2;
+      seen += 1;
+      continue;
+    }
+    return NONE("unknown-word");
+  }
+  if (!seen) return NONE("no-target");
+  // «chapter 3 paragraph 2» reads best as «paragraph 2 of chapter 3»; the resolver reads either order, in this one.
+  return { kind: "read", confidence: 0.95, reason: "read:exact", read: `read ${parts.join(" ")}` };
+}
+
+const REPEAT_VERBS = new Set(["ripeti", "ripetilo", "ripetila", "ripetere", "rileggi", "rileggilo", "rileggila", "repeat", "reread", "say", "leggi", "leggilo", "leggila", "read", "riproduci", "dimmi", "dillo"]);
+const REPEAT_AGAIN = new Set(["again", "ancora", "nuovo", "nuovamente"]);
+const REPEAT_FILLER = new Set(["di", "it", "that", "ultima", "ultime", "ultimo", "last", "previous", "precedente", "precedenti", "strofa", "strofe", "stanza", "stanzas", "frase", "frasi", "periodo", "periodi", "riga", "righe", "line", "lines", "fa", "indietro", "ago", "back", "earlier", "prima", "il", "lo", "la", "le", "l", "the", "una", "uno", "a", "one"]);
+
+/** «ripeti», «leggi di nuovo», «read it again», «ripeti le ultime due strofe»: the last stanzas of the live reading, said again. */
+function classifyRepeat(words: readonly string[]): CommandIntent {
+  if (!words.length || words.length > 8 || !REPEAT_VERBS.has(words[0])) return NONE("no-verb");
+  const rest = words.slice(1);
+  const verb = words[0];
+  const again = rest.some((word) => REPEAT_AGAIN.has(word));
+  // «leggi»/«read»/«say»/«dimmi» are about the stanzas only with «again» («leggi di nuovo»): alone they are a request to read something.
+  if (/^(leggi|leggilo|leggila|read|say|riproduci|dimmi|dillo)$/.test(verb) && !again) return NONE("not-a-repeat");
+  const known = (word: string) => REPEAT_AGAIN.has(word) || REPEAT_FILLER.has(word) || /^\d+$/.test(word) || NUMBER_WORDS[word] !== undefined;
+  if (!rest.every(known)) return NONE("unknown-word");
+  const window = parseStrofeWindow(rest.join(" ")) ?? { kind: "last" as const, count: 1 };
+  return { kind: "repeat", confidence: 0.95, reason: "repeat:exact", repeat: window };
+}
+
+// ─── The second confirmation of a destructive card ───────────────────────────────
+
+const CONFIRM_WORDS = new Set(["confermo", "conferma", "confermare", "confermato", "confirm", "confirmed"]);
+const DESTRUCTIVE_VERBS: Record<DestructiveKind, readonly string[]> = {
+  delete: ["elimina", "eliminalo", "eliminala", "eliminare", "cancella", "cancellalo", "cancellala", "cancellare", "rimuovi", "rimuovilo", "rimuovere", "delete", "remove", "erase"],
+  switch: ["cambia", "cambiare", "passa", "passare", "switch", "change"],
+  stop: ["interrompi", "interrompilo", "ferma", "fermalo", "stop", "halt"],
+};
+const CONFIRM_FILLER = new Set(["va", "i", "io", "it", "lo", "la", "il", "l", "the", "this", "that", "questo", "questa", "ramo", "branch", "file", "files", "e", "and", "yes", "si"]);
+const MAX_CONFIRMATION_WORDS = 6;
+
+/**
+ * The author's words against a destructive card that was read back to them: `confirm` only for an EXPLICIT confirmation («I confirm», «confermo», «yes, delete», «sì, elimina»,
+ * «yes, switch»), made of those words and nothing else; a bare «yes»/«sì» is `bare` (it does not count), a «no» is `no`, anything else `other`.
+ */
+export function classifyConfirmation(transcript: string, kind: DestructiveKind): "confirm" | "bare" | "no" | "other" {
+  const words = stripFillers(normalizeUtterance(transcript));
+  if (!words.length || words.length > MAX_CONFIRMATION_WORDS) return "other";
+  const verbs = new Set(DESTRUCTIVE_VERBS[kind]);
+  const yes = (word: string) => EXACT.get(word) === "yes";
+  if (words.some((word) => word === "no" || word === "nope" || word === "non" || word === "dont" || word === "not" || word === "nah")) return "no";
+  if (!words.every((word) => CONFIRM_WORDS.has(word) || verbs.has(word) || CONFIRM_FILLER.has(word) || yes(word))) return "other";
+  if (words.some((word) => CONFIRM_WORDS.has(word))) return "confirm";
+  if (words.some(yes) && words.some((word) => verbs.has(word))) return "confirm";
+  return words.every((word) => yes(word) || CONFIRM_FILLER.has(word)) && words.some(yes) ? "bare" : "other";
 }
 
 // ─── The recognizer ──────────────────────────────────────────────────────────────
@@ -263,6 +312,10 @@ export function classifyUtterance(transcript: string, targets: readonly Navigati
   const words = stripFillers(normalized);
   const navigation = classifyNavigation(words, targets);
   if (navigation.kind !== "none") return navigation;
+  const repeat = classifyRepeat(words);
+  if (repeat.kind !== "none") return repeat;
+  const read = classifyRead(words);
+  if (read.kind !== "none") return read;
   return classifyAnswer(words);
 }
 
@@ -274,6 +327,8 @@ export function resolveIntent(intent: CommandIntent, pending: PendingCards | und
     if (intent.navigation?.page) return confidence >= COMMAND_MIN_CONFIDENCE ? { kind, confidence, reason, target: { type: "page", id: intent.navigation.page.id, to: intent.navigation.page.to, label: intent.navigation.page.label } } : { kind: "none", confidence, reason: "low-confidence" };
     return { kind, confidence, reason, target: { type: "unknown-page", phrase: intent.navigation?.phrase ?? "" } };
   }
+  if (kind === "read") return { kind, confidence, reason, target: { type: "read", prompt: intent.read ?? "" } };
+  if (kind === "repeat") return { kind, confidence, reason, target: { type: "repeat", window: intent.repeat ?? { kind: "last", count: 1 } } };
   const cards = pending?.cards ?? [];
   if (!cards.length) return { kind: "none", confidence, reason: "no-pending-card" };
   if (confidence < COMMAND_MIN_CONFIDENCE) return { kind: "none", confidence, reason: "low-confidence" };
@@ -289,5 +344,11 @@ export function resolveIntent(intent: CommandIntent, pending: PendingCards | und
 }
 
 export function recognizeCommand(transcript: string, options: RecognizeOptions = {}): CommandResult {
+  // A destructive card waits for its second confirmation: nothing else is looked at, and only an explicit confirmation acts.
+  if (options.confirmation) {
+    const answer = classifyConfirmation(transcript, options.confirmation.kind);
+    if (answer === "confirm") return { kind: "confirm-destructive", confidence: 0.95, reason: "confirm-destructive:explicit", target: { type: "cards", ids: [options.confirmation.id], unread: [] } };
+    return { kind: "none", confidence: 0, reason: `confirmation-${answer}` };
+  }
   return resolveIntent(classifyUtterance(transcript, options.navigation?.targets ?? []), options.pending);
 }

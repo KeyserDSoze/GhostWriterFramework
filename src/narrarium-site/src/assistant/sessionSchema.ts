@@ -76,7 +76,8 @@ function update(value: unknown, label: string) {
   const path = repositoryPath(raw.path, `${label}.path`);
   // Only an entry of the outline, or the file of a reader or of a wildcard of the author, is deleted by a proposal (`content: null`), and only then is there no
   // hash of what was written.
-  const deletion = raw.content === null && isDeletableProposalPath(path);
+  // The Undo of a write of the chat that deleted a file (`recreatesFile`) holds the update that puts it back: no content now, no hash, and the text it had.
+  const deletion = raw.content === null && (isDeletableProposalPath(path) || (raw.appliedHash === null && typeof raw.previousContent === "string"));
   return { path, content: deletion ? null : text(raw.content, `${label}.content`), ...(raw.reason === undefined ? {} : { reason: text(raw.reason, `${label}.reason`, 10_000) }), ...(raw.previousContent === undefined ? {} : { previousContent: raw.previousContent === null ? null : text(raw.previousContent, `${label}.previousContent`) }), ...(raw.status === undefined ? {} : { status: raw.status }), ...(raw.appliedHash === undefined ? {} : { appliedHash: deletion && raw.appliedHash === null ? null : text(raw.appliedHash, `${label}.appliedHash`, 256) }), ...(raw.error === undefined ? {} : { error: text(raw.error, `${label}.error`, 10_000) }) };
 }
 

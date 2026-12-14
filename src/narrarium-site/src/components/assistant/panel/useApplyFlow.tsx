@@ -160,9 +160,14 @@ export function useApplyFlow(c: PanelCtx) {
     const remaining = whole ? [] : withoutUpdate(action.updates, path);
     const note = t(whole ? "copilotApply.conflictChoice.keptWhole" : "copilotApply.conflictChoice.keptOne", { file: path });
     const text = `${message.text}\n\n${note}`;
+    // The proposal's revisions are those of the files it still holds: an action whose revisions name a file that left it is not valid (`isValidAssistantActionShape`), and the
+    // files that stayed could then never be applied.
+    const kept = new Set(remaining.map((update) => update.path));
+    const sourceRevisions = Object.fromEntries(Object.entries(action.sourceRevisions ?? {}).filter(([revisionPath]) => kept.has(revisionPath)));
+    const rest = { ...action, updates: remaining, sourceRevisions, sourceRevision: sourceRevisionFromFiles(sourceRevisions) };
     if (!remaining.some((update) => update.status !== "applied")) {
-      useAssistantStore.getState().updateMessage(message.id, { action: remaining.some((update) => update.status === "applied") ? { ...action, updates: remaining } : undefined, text });
-    } else useAssistantStore.getState().updateMessage(message.id, { action: { ...action, updates: remaining }, text });
+      useAssistantStore.getState().updateMessage(message.id, { action: remaining.some((update) => update.status === "applied") ? rest : undefined, text });
+    } else useAssistantStore.getState().updateMessage(message.id, { action: rest, text });
     toast({ title: note });
   }
 

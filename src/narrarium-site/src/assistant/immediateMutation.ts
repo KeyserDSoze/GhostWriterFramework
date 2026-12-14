@@ -82,7 +82,7 @@ export async function recordImmediateWrites<T>(run: () => Promise<T>): Promise<{
 
 /**
  * The file updates an Undo needs, from what was noted before the writes: each file as it is now (`content`, `appliedHash`) with the text it had (`previousContent`).
- * A file that was not changed, and one that is gone now, are left out: an update that deletes a file is not one an Undo can hold.
+ * A file that was not changed is left out; one that is gone now was deleted by the write, and its update puts it back (`recreatesFile`).
  */
 export async function immediateUndoUpdates(input: { token: string; book: BookEntry; branch: string; priors: ReadonlyMap<string, string | null>; signal?: AbortSignal }): Promise<AssistantFileUpdate[]> {
   const updates = await Promise.all([...input.priors].map(async ([path, previous]): Promise<AssistantFileUpdate | null> => {
@@ -90,7 +90,8 @@ export async function immediateUndoUpdates(input: { token: string; book: BookEnt
       if (isGitHubFileNotFoundError(error)) return null;
       throw error;
     });
-    if (!current) return null;
+    // A file the write deleted comes back by the Undo, if it is still absent then (the Undo checks): it holds the text the file had.
+    if (!current) return previous === null ? null : { path, content: null, previousContent: previous, status: "applied", appliedHash: null };
     if (previous !== null && current.content === previous) return null;
     return { path, content: current.content, previousContent: previous, status: "applied", appliedHash: await sha256Text(current.content) };
   }));

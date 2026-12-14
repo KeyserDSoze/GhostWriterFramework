@@ -11,14 +11,16 @@ import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { type PromptInput } from "./promptInput";
 import { makeAssistantMessage, promptIsItalian } from "./messages";
 import { parseMarkdown, renderMarkdown } from "./markdown";
+import { writerText } from "./writerText";
 
-export async function runImmediateHandler(handler: () => Promise<AssistantMessage>): Promise<AssistantMessage> {
+export async function runImmediateHandler(handler: () => Promise<AssistantMessage>, words: { prompt: string; settings: AppSettings }): Promise<AssistantMessage> {
   try {
     return await handler();
   } catch (error) {
     if (!(error instanceof RepositoryConflictError)) throw error;
-    const target = error.path ? ` \`${error.path}\`` : " the target files";
-    return makeAssistantMessage("assistant", `I did not overwrite${target} because the source or branch changed while I was generating the update. Choose one safe next step:\n\n- **Diff**: inspect the current file against the generated result.\n- **Regenerate**: run the request again using the latest source.\n- **Merge**: ask me to merge the generated result with the current file.`);
+    const t = writerText(words);
+    const target = error.path ? t("gate.conflictTarget", { path: error.path }) : t("gate.conflictTargets");
+    return makeAssistantMessage("assistant", t("gate.conflict", { target }));
   }
 }
 
@@ -32,7 +34,7 @@ type PromptWriterInput = PromptInput & { book: BookEntry; branch: string; token:
 export async function writeAtOnce(toolId: string, input: PromptWriterInput, run: (input: PromptWriterInput) => Promise<AssistantMessage>): Promise<AssistantMessage> {
   if (!isImmediateWriterId(toolId)) throw new Error(`Copilot tool ${toolId} is not a writer that writes at once.`);
   const gate = authorIntentGate(input.prompt, toolId);
-  if (!gate.allow) return gate.intent === "negated" || gate.intent === "read-only" ? nonPositiveMutationMessage(input.settings, toolId, gate.intent) : ambiguousMutationMessage(input.settings, toolId);
+  if (!gate.allow) return gate.intent === "negated" || gate.intent === "read-only" ? nonPositiveMutationMessage(input.settings, toolId, gate.intent, input.prompt) : ambiguousMutationMessage(input.settings, toolId, input.prompt);
   const { result, priors } = await recordImmediateWrites(() => run(input));
   if (!result.mutation || result.action) return result;
   try {
@@ -41,7 +43,7 @@ export async function writeAtOnce(toolId: string, input: PromptWriterInput, run:
     return undo ? { ...result, action: undo } : result;
   } catch {
     // The write is made: only the Undo could not be prepared, and the author is told so rather than left to look for it.
-    return { ...result, text: `${result.text}\n\n${promptIsItalian(input.prompt, input.settings) ? "_Non ho potuto preparare l'annullamento di questa modifica: puoi tornare indietro dalla cronologia del libro._" : "_I could not prepare the Undo for this change: you can go back from the book's history._"}` };
+    return { ...result, text: `${result.text}\n\n${writerText(input)("gate.undoUnavailable")}` };
   }
 }
 
@@ -115,28 +117,13 @@ export function handlerMutationIntent(prompt: string, handlerId: string): Mutati
   return tool ? classifyMutationIntent(prompt, tool.id) : null;
 }
 
-export function ambiguousMutationMessage(settings: AppSettings, toolId?: string): AssistantMessage {
-  const name = toolId ? ` (${toolId})` : "";
-  return makeAssistantMessage(
-    "assistant",
-    settings.ui.language === "it"
-      ? `La richiesta potrebbe modificare il repository tramite il tool${name}. Vuoi davvero eseguire la modifica? Ripeti la richiesta con un verbo esplicito, ad esempio “crea”, “aggiorna” o “elimina”.`
-      : `This request may modify the repository through the tool${name}. Do you want to make that change? Repeat the request with an explicit verb such as “create”, “update”, or “delete”.`,
-  );
+/** The words of the gate are in the language of the request when it shows one, and the app's otherwise (`prompt` empty: the app's). */
+export function ambiguousMutationMessage(settings: AppSettings, toolId?: string, prompt = ""): AssistantMessage {
+  return makeAssistantMessage("assistant", writerText({ prompt, settings })("gate.ambiguous", { name: toolId ? ` (${toolId})` : "" }));
 }
 
-export function nonPositiveMutationMessage(settings: AppSettings, toolId: string, intent: "negated" | "read-only"): AssistantMessage {
-  const negated = intent === "negated";
-  return makeAssistantMessage(
-    "assistant",
-    settings.ui.language === "it"
-      ? negated
-        ? `Non ho eseguito il tool (${toolId}) e non ho generato modifiche o proposte applicabili.`
-        : `Il tool (${toolId}) può generare una modifica o una proposta applicabile. Per eseguirlo, invia una richiesta esplicita di modifica.`
-      : negated
-        ? `I did not run the tool (${toolId}) and did not generate changes or an applyable proposal.`
-        : `The tool (${toolId}) can generate a change or an applyable proposal. Send an explicit editing request to run it.`,
-  );
+export function nonPositiveMutationMessage(settings: AppSettings, toolId: string, intent: "negated" | "read-only", prompt = ""): AssistantMessage {
+  return makeAssistantMessage("assistant", writerText({ prompt, settings })(intent === "negated" ? "gate.negated" : "gate.readOnly", { tool: toolId }));
 }
 
 export function disabledCopilotToolMessage(settings: AppSettings, toolId?: string): AssistantMessage {

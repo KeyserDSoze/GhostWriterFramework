@@ -24,7 +24,8 @@ import { DEFAULT_SETTINGS } from "@/types/settings";
  * what does not fit is found with `tools_of`, not added to every request.
  */
 
-const BUDGET: Record<string, number> = { chapter: 4_500, squads: 5_200, "planning-studio": 4_700, settings: 3_000, brainstorm: 12_500 };
+// Brainstorm: 12 500 -> 13 500 (measured 13 265) for the nine read-only tools of the book it now runs (search, reads, navigate): about 1 000 chars, once per request.
+const BUDGET: Record<string, number> = { chapter: 4_500, squads: 5_200, "planning-studio": 4_700, settings: 3_000, brainstorm: 13_500 };
 
 function catalogue() {
   ensureBuiltinCopilotToolsRegistered();
@@ -56,10 +57,13 @@ describe("what every request of the Copilot carries", () => {
     for (const other of ["propose_reader_changes", "propose_ghostwriter_changes", "propose_director_profile"]) if (!system.includes(`${other} {`)) expect(system).not.toContain(`- ${other} `);
   });
 
-  it("stays within its budget in Brainstorm, with the Design tools of the Studio", async () => {
+  it("stays within its budget in Brainstorm, with the Design tools of the Studio and the read-only tools of the book", async () => {
     const scope = scopeById("planning-studio")!;
     const design = designEnvironmentTools(toolsOfScope(scope).catalogue, DEFAULT_SETTINGS);
-    const text = `${brainstormSystemPrompt("en", compactToolLines(design))}\n\n${scopeBrief(scope, i18n.getFixedT("en"))}`;
+    const { brainstormReadToolLines, brainstormReadTools } = await import("@/assistant/brainstorm/readTools");
+    const readTools = brainstormReadToolLines(brainstormReadTools(toolsOfScope(scope).catalogue, DEFAULT_SETTINGS));
+    expect(readTools.length).toBeGreaterThan(0);
+    const text = `${brainstormSystemPrompt("en", compactToolLines(design), { readTools })}\n\n${scopeBrief(scope, i18n.getFixedT("en"))}`;
     sizes.brainstorm = text.length;
     expect(text.length).toBeLessThanOrEqual(BUDGET.brainstorm);
   });

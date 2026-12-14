@@ -25,10 +25,12 @@ import { createContextNote } from "./notes";
 import { detectEntityKind } from "./markdown";
 import { focusOf, resolveParagraphFromPrompt, resolvedMutationChapter, slugFromPath } from "./targets";
 import { makeAssistantMessage, mutationMessage, promptIsItalian } from "./messages";
+import { writerText } from "./writerText";
 
 export async function createChapterFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const structure = input.context.structure;
-  if (!structure) return makeAssistantMessage("assistant", "Open a book first so I can create a chapter in the right repository.");
+  const t = writerText(input);
+  if (!structure) return makeAssistantMessage("assistant", t("noBookTo.chapter"));
   const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const parsed = await completeStructuredForTask(input.settings, [
     buildSystemMessage(input, 'Return ONLY JSON for a new chapter: {"title":"...","summary":"...","body":"..."}. Keep it concise and aligned with the current book context.', "book"),
@@ -41,14 +43,15 @@ export async function createChapterFromPrompt(input: PromptInput & { book: BookE
   const proposed = await frozenWriteProposal({ token: input.token, book: input.book, branch: input.branch, italian: promptIsItalian(input.prompt, input.settings) }, created.documents.map((document) => ({ path: document.path, content: document.content })));
   if (proposed) return frozenWriteMessage(input, `Chapter ${created.slug}`, `Capitolo ${created.slug}`, proposed);
   const changedPaths = await commitGeneratedDocuments(input, remoteHeadSha, created.documents, `Add chapter ${created.slug}`);
-  return mutationMessage(`I created chapter ${created.slug} at \`${created.chapterFilePath}\`.`, changedPaths);
+  return mutationMessage(t("created.chapter", { slug: created.slug, path: created.chapterFilePath }), changedPaths);
 }
 
 export async function createParagraphFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const resolved = resolvedMutationChapter(input);
   if (resolved.error) return resolved.error;
   const chapter = resolved.chapter;
-  if (!chapter) return makeAssistantMessage("assistant", "Open a chapter first so I know where to create the paragraph.");
+  const t = writerText(input);
+  if (!chapter) return makeAssistantMessage("assistant", t("noChapterTo.paragraph"));
   const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const parsed = await completeStructuredForTask(input.settings, [
     buildSystemMessage(input, 'Return ONLY JSON for a new paragraph: {"title":"...","summary":"...","body":"..."}. Preserve current chapter context.', "book"),
@@ -61,12 +64,13 @@ export async function createParagraphFromPrompt(input: PromptInput & { book: Boo
   const proposed = await frozenWriteProposal({ token: input.token, book: input.book, branch: input.branch, italian: promptIsItalian(input.prompt, input.settings) }, [{ path: created.paragraphFilePath, content: created.content }]);
   if (proposed) return frozenWriteMessage(input, `Paragraph ${created.slug}`, `Paragrafo ${created.slug}`, proposed);
   await commitGeneratedDocuments(input, remoteHeadSha, [{ path: created.paragraphFilePath, content: created.content }], `Add paragraph ${created.slug}`);
-  return mutationMessage(`I created paragraph ${created.slug} at \`${created.paragraphFilePath}\`.`, [created.paragraphFilePath]);
+  return mutationMessage(t("created.paragraph", { slug: created.slug, path: created.paragraphFilePath }), [created.paragraphFilePath]);
 }
 
 export async function createEntityFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }, forcedKind?: EntityKind): Promise<AssistantMessage> {
+  const t = writerText(input);
   const kind = forcedKind ?? detectEntityKind(input.prompt);
-  if (!kind) return makeAssistantMessage("assistant", "Tell me which entity to create: character, location, faction or item.");
+  if (!kind) return makeAssistantMessage("assistant", t("entity.noKind"));
   // A secret and a timeline event are not created from the chat (their thresholds and dates are the author's): the page of the book is where they are made.
   if (isRefusedEntityKind(kind)) {
     const refusal = entityRefusal(kind, input.book.id, promptIsItalian(input.prompt, input.settings));
@@ -80,14 +84,15 @@ export async function createEntityFromPrompt(input: PromptInput & { book: BookEn
   const { label, summary, body, extraFrontmatter } = parsed;
   const created = buildCanonEntityDocument({ kind, label, summary, body, extraFrontmatter });
   await commitGeneratedDocuments(input, remoteHeadSha, [{ path: created.path, content: created.content }], `Add ${kind} ${label}`);
-  return mutationMessage(`I created ${kind} \`${label}\` at \`${created.path}\`.`, [created.path]);
+  return mutationMessage(t("created.entity", { kind, label, path: created.path }), [created.path]);
 }
 
 export async function createScriptFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const resolved = resolvedMutationChapter(input);
   if (resolved.error) return resolved.error;
   const chapter = resolved.chapter;
-  if (!chapter) return makeAssistantMessage("assistant", "Open a chapter first so I know where to create the script.");
+  const t = writerText(input);
+  if (!chapter) return makeAssistantMessage("assistant", t("noChapterTo.script"));
   const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const parsed = await completeStructuredForTask(input.settings, [
     buildSystemMessage(input, 'Return ONLY JSON for a new script scene: {"title":"...","location":"..."}.'),
@@ -100,13 +105,14 @@ export async function createScriptFromPrompt(input: PromptInput & { book: BookEn
   const script = buildParagraphScriptArtifact({ chapterSlug: chapter.slug, number: nextNumber, title, paragraphSlug, location });
   notePriorState(script.path, (await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: script.path, remoteHeadSha, signal: input.signal })).content);
   const result = await commitScriptWithCanonicalLedger({ token: input.token, book: input.book, branch: input.branch, script, message: `Add script ${script.slug}`, expectedRemoteHeadSha: remoteHeadSha, signal: input.signal, ifAbsent: true });
-  return mutationMessage(describeCopilotScriptCreation({ title, chapterSlug: chapter.slug, scriptPath: script.path, result }), result.changedPaths);
+  return mutationMessage(describeCopilotScriptCreation({ title, chapterSlug: chapter.slug, scriptPath: script.path, result, t }), result.changedPaths);
 }
 
 export async function createDraftFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const resolved = resolvedMutationChapter(input);
   if (resolved.error) return resolved.error;
   const chapter = resolved.chapter;
+  const t = writerText(input);
   if (chapter) {
     const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
     const paragraph = resolveParagraphFromPrompt(input)?.paragraph;
@@ -115,20 +121,20 @@ export async function createDraftFromPrompt(input: PromptInput & { book: BookEnt
       const artifact = buildParagraphDraftArtifact({ chapterSlug: chapter.slug, number: Number(paragraph.number), title: paragraph.title, paragraphSlug });
       await commitGeneratedDocuments(input, remoteHeadSha, [{ path: artifact.path, content: artifact.content, mode: "if-absent" }], `Add paragraph draft ${artifact.slug}`);
       const path = artifact.path;
-      return mutationMessage(`I created a paragraph draft for \`${paragraph.title}\`.`, [path]);
+      return mutationMessage(t("created.paragraphDraft", { title: paragraph.title }), [path]);
     }
     const number = chapterNumberFromSlug(chapter.slug) ?? 1;
     const created = buildChapterDraftArtifactDocuments({ number, title: chapter.title, chapterSlug: chapter.slug });
     const changedPaths = await commitGeneratedDocuments(input, remoteHeadSha, created.documents.map((document) => ({ ...document, mode: "if-absent" as const })), `Add chapter draft ${created.slug}`);
-    return mutationMessage(`I created a chapter draft workspace for \`${chapter.title}\`.`, changedPaths);
+    return mutationMessage(t("created.chapterDraft", { title: chapter.title }), changedPaths);
   }
-  return makeAssistantMessage("assistant", "Open a chapter or paragraph first so I know which draft workspace to create.");
+  return makeAssistantMessage("assistant", t("noChapterTo.draft"));
 }
 
 export async function importAttachmentsIntoBook(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const attachmentError = validateImportAttachments(input.attachments);
   if (attachmentError) return makeAssistantMessage("assistant", attachmentError);
-  if (!input.attachmentTarget) return makeAssistantMessage("assistant", "Choose an attachment import target first.");
+  if (!input.attachmentTarget) return makeAssistantMessage("assistant", writerText(input)("import.noTarget"));
   const prompt = `${input.prompt}\n\nUse the attached files as source material.`;
   const route = attachmentImportRoute(input.attachmentTarget);
   if (route.handler === "note") return createContextNote({ ...input, prompt });
@@ -141,7 +147,8 @@ export async function importAttachmentsIntoBook(input: PromptInput & { book: Boo
 
 async function importAttachmentsAsScript(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const chapter = input.context.chapter;
-  if (!chapter) return makeAssistantMessage("assistant", "Open a chapter or paragraph before importing attachments as a script.");
+  const t = writerText(input);
+  if (!chapter) return makeAssistantMessage("assistant", t("noChapterTo.importScript"));
   const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const parsed = await completeStructuredForTask(input.settings, [
     buildSystemMessage(input, 'Convert the attached source into one Narrarium scene script. Return ONLY JSON: {"title":"...","location":"...","body":"..."}. The body must contain ordered script beats, not finished prose.', "book"),
@@ -154,13 +161,14 @@ async function importAttachmentsAsScript(input: PromptInput & { book: BookEntry;
   notePriorState(script.path, (await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: script.path, remoteHeadSha, signal: input.signal })).content);
   const result = await commitScriptWithCanonicalLedger({ token: input.token, book: input.book, branch: input.branch, script, message: `Import script ${script.slug} and refresh script ledger`, expectedRemoteHeadSha: remoteHeadSha, signal: input.signal, replace: true });
   const warnings = result.checks.filter((check) => check.severity === "warning").map((check) => `${check.path}${check.line ? `:${check.line}` : ""}: ${check.message}`);
-  const summary = result.changed ? `I imported the attachments as script \`${script.path}\` and refreshed the canonical script ledger.` : `The existing script \`${script.path}\` already matches the import; no files changed.`;
-  return mutationMessage(`${summary}${warnings.length ? `\n\nLedger warnings:\n${warnings.map((warning) => `- ${warning}`).join("\n")}` : ""}`, result.changedPaths);
+  const summary = result.changed ? t("import.script", { path: script.path }) : t("import.scriptSame", { path: script.path });
+  return mutationMessage(`${summary}${warnings.length ? `\n\n${t("script.warnings")}\n${warnings.map((warning) => `- ${warning}`).join("\n")}` : ""}`, result.changedPaths);
 }
 
 async function importAttachmentsAsDraft(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const chapter = input.context.chapter;
-  if (!chapter) return makeAssistantMessage("assistant", "Open a chapter or paragraph before importing attachments as a draft.");
+  const t = writerText(input);
+  if (!chapter) return makeAssistantMessage("assistant", t("noChapterTo.importDraft"));
   const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const parsed = await completeStructuredForTask(input.settings, [
     buildSystemMessage(input, 'Convert the attached source into a Narrarium prose draft. Return ONLY JSON: {"title":"...","body":"..."}. Preserve source facts and do not add wrapper commentary.', "book"),
@@ -179,7 +187,7 @@ async function importAttachmentsAsDraft(input: PromptInput & { book: BookEntry; 
     path = created.path;
     changedPaths = await commitGeneratedDocuments(input, remoteHeadSha, created.documents.map((document, index) => ({ ...document, mode: index === 0 ? "replace" as const : "if-absent" as const })), `Import chapter draft ${created.slug}`);
   }
-  return mutationMessage(`I imported the attachments as draft \`${path}\`.`, changedPaths);
+  return mutationMessage(t("import.draft", { path }), changedPaths);
 }
 
 export function draftImportChangedPaths(created: string | { changedPaths: string[] }): string[] {
@@ -187,12 +195,13 @@ export function draftImportChangedPaths(created: string | { changedPaths: string
 }
 
 export async function runDeepResearchFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
+  const t = writerText(input);
   const request = resolveDeepResearchRequest(input.prompt);
-  if (!request) return makeAssistantMessage("assistant", "Tell me what topic to research, for example: run deep research on Roman aqueduct construction.");
+  if (!request) return makeAssistantMessage("assistant", t("research.noTopicExample"));
   const expectedRemoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const result = await executeDeepResearchFromCopilot({ ...input, structureLanguage: input.context.structure?.language, expectedRemoteHeadSha });
-  if (!result) return makeAssistantMessage("assistant", "Tell me what topic to research.");
-  return mutationMessage(`Saved deep research **${result.title}** to \`${result.path}\` using ${result.providers.join(", ") || "the configured research providers"}.`, [result.path]);
+  if (!result) return makeAssistantMessage("assistant", t("research.noTopic"));
+  return mutationMessage(t("research.saved", { title: result.title, path: result.path, providers: result.providers.join(", ") || t("research.defaultProviders") }), [result.path]);
 }
 
 export async function proposeEntityFromResearch(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {

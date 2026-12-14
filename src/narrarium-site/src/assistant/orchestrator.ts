@@ -6,7 +6,7 @@ import { localizeCopilotToolArea, localizeCopilotToolText, localizeCopilotToolsL
 import { copilotToolRegistry, isCopilotToolEnabled } from "@/assistant/tools/registry";
 import type { AssistantMessage } from "@/assistant/store";
 import { isExplicitNavigationPrompt, isReaderEvaluationsNavigationPrompt, matchesToolKeyword } from "@/assistant/orchestratorRules";
-import { classifyMutationIntent, type MutationIntent } from "@/assistant/mutationIntent";
+import { classifyMutationIntent, mentionsMutationVerb, type MutationIntent } from "@/assistant/mutationIntent";
 import type { CopilotToolContractResult } from "@/assistant/tools/runtimeContract";
 import { capabilitiesAnswer, type Translate } from "@/assistant/scopes/describe";
 import { asksForAllTools, helpQuestionLanguage, isScopeHelpQuestion } from "@/assistant/scopes/helpQuestion";
@@ -127,7 +127,7 @@ export function chooseToolMatch(context: OrchestratorToolContext, availableHandl
     }
     if (score <= 0) continue;
     // Prefer local/non-LLM tools on ties to reduce token usage.
-    if (!best || score > best.score || (score === best.score && isBetterTie(tool, best.tool, context.settings))) {
+    if (!best || score > best.score || (score === best.score && isBetterTie(tool, best.tool, context.settings, prompt))) {
       best = { tool, score };
     }
   }
@@ -159,10 +159,15 @@ function isBetterTie(
   next: ReturnType<typeof copilotToolRegistry.list>[number],
   prev: ReturnType<typeof copilotToolRegistry.list>[number],
   settings: AppSettings,
+  prompt: string,
 ): boolean {
   const nextEnabled = isCopilotToolEnabled(settings, next);
   const prevEnabled = isCopilotToolEnabled(settings, prev);
   if (nextEnabled !== prevEnabled) return !nextEnabled;
+  // A word two tools share («riassunto» is a summary and a chapter resume) belongs to the one whose verb the author used, so that «non scrivere il riassunto» is refused as «don't write the resume» is.
+  const nextAsked = next.mutatesData && mentionsMutationVerb(prompt, next.id);
+  const prevAsked = prev.mutatesData && mentionsMutationVerb(prompt, prev.id);
+  if (nextAsked !== prevAsked) return nextAsked;
   if (next.requiresLlm !== prev.requiresLlm) return !next.requiresLlm;
   if (next.mutatesData !== prev.mutatesData) return !next.mutatesData;
   return false;

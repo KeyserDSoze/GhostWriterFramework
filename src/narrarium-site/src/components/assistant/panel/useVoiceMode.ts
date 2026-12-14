@@ -22,7 +22,7 @@ export function useVoiceMode(c: PanelCtx) {
     if (!ownsMediaOperation(generation, signal)) return;
     setLastVoiceTranscript(transcript);
     // ── Voice commands (rules; a model only when the author routed «Voice commands»): «yes, apply», «no», «go to…» are carried out here, with no request to the Copilot.
-    if (await (await import("./voiceCommands")).runVoiceCommand(c, transcript, signal)) return;
+    if (await (await import("./voiceCommands")).runVoiceCommand(c, transcript, signal, operation)) return;
     // ── end of voice commands
     const turn = voice.beginTurn(settings, transcript, signal);
     turn.markSent();

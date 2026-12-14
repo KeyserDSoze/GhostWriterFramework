@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.177.0",
+    "date": "2026-12-14",
+    "en": {
+      "title": "By voice you can approve more cards and read without AI; the Copilot handles Italian refusals, speaks its confirmations in your language and sees the chapter it has just created",
+      "summary": "Voice approval now covers route and pilot cards, with a two-step confirmation for deletions and branch switches; reading and repeating are instant commands; and several Copilot rough edges are fixed.",
+      "changes": [
+        "By voice, a «yes» now also applies the route-change and the pilot-plan cards once the Copilot has read them to you. For anything destructive (deleting, switching branch, cancelling a rewrite) it first says exactly what will happen and asks «sure?», and only an explicit «I confirm» / «confermo» / «yes, delete» goes ahead; a bare yes, a no, another request or 30 seconds cancel it. «Read chapter 3», «read it again» and «repeat the last two stanzas» (and the Italian versions) now run at once without calling a model, and navigation and the Copilot's open-a-page tool use the same list of pages. The hint under the voice button and the one in Settings say the same thing.",
+        "The Copilot now treats Italian refusals like English ones («non aggiornare la trama» does nothing, like «don't update the plot»), and the texts of what it writes at once (a chapter, a paragraph, the plot, a note, a resume…) come out in the language of your request instead of always in English. «Create chapter 5 and write its resume» in one request now finds the chapter it has just created. In Brainstorm it can search the book, read a chapter or an entry and open a page.",
+        "Fixed: after «Keep mine» on one file of a proposal, «Apply this file» on the other did nothing; and the Undo of the readers' evaluation now brings back the old file that it had removed."
+      ]
+    },
+    "it": {
+      "title": "A voce puoi approvare più schede e leggere senza AI; il Copilot gestisce i rifiuti in italiano, conferma nella tua lingua e vede il capitolo appena creato",
+      "summary": "L'approvazione a voce copre ora le schede di instradamento e del piano, con una conferma in due tempi per le eliminazioni e i cambi di ramo; leggere e ripetere sono comandi istantanei; e diverse asperità del Copilot sono corrette.",
+      "changes": [
+        "A voce, un «sì» applica ora anche le schede di cambio di instradamento e del piano del pilota, dopo che il Copilot te le ha lette. Per tutto ciò che è distruttivo (eliminare, cambiare ramo, annullare una riscrittura) dice prima esattamente cosa succederà e chiede «sicuro?», e prosegue solo un esplicito «confermo» / «I confirm» / «sì, elimina»; un sì nudo, un no, un'altra richiesta o 30 secondi lo annullano. «Leggi il capitolo 3», «leggi di nuovo» e «ripeti le ultime due strofe» (e le versioni inglesi) ora vanno subito, senza chiamare un modello, e la navigazione e lo strumento del Copilot per aprire una pagina usano lo stesso elenco di pagine. Il suggerimento sotto il pulsante della voce e quello in Impostazioni dicono la stessa cosa.",
+        "Il Copilot ora tratta i rifiuti in italiano come quelli in inglese («non aggiornare la trama» non fa nulla, come «don't update the plot»), e i testi di ciò che scrive subito (un capitolo, un paragrafo, la trama, una nota, un riassunto…) escono nella lingua della tua richiesta invece che sempre in inglese. «Crea il capitolo 5 e scrivi il suo riassunto» in un'unica richiesta ora trova il capitolo appena creato. Nel Brainstorm può cercare nel libro, leggere un capitolo o una scheda e aprire una pagina.",
+        "Corretto: dopo «Tieni il mio» su un file di una proposta, «Applica questo file» sull'altro non faceva nulla; e l'Annulla della valutazione dei lettori ora riporta il vecchio file che aveva rimosso."
+      ]
+    }
+  },
+  {
     "version": "0.176.1",
     "date": "2026-12-14",
     "en": {

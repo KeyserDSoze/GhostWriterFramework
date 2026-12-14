@@ -7,6 +7,7 @@ import { brainstormContextText, loadBrainstormContext } from "@/assistant/brains
 import { brainstormLanguage, brainstormSystemPrompt } from "@/assistant/brainstorm/prompts";
 import { runBrainstormTool } from "@/assistant/pages/planning";
 import type { PageEnv, PageTool } from "@/assistant/pages/types";
+import { brainstormReadToolLines, brainstormReadTools, runBrainstormReadTool } from "@/assistant/brainstorm/readTools";
 import { compactToolLines, runScopedTool } from "@/assistant/scopedTools";
 import { scopeBrief, toolsOfScope } from "@/assistant/scopes/describe";
 import type { ScopeDefinition } from "@/assistant/scopes/types";
@@ -110,6 +111,8 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
   // The Design tools of the Studio the scope allows (and the author left on), which work on the book of the request.
   const design: readonly PageTool[] = input.scope && input.pageEnv ? (await import("@/assistant/brainstorm/environment")).designEnvironmentTools(toolsOfScope(input.scope).catalogue, input.settings) : [];
   const designRegistry = new Map(design.map((tool) => [tool.id, tool] as const));
+  // The tools of the catalogue that only read the book or open a page, the ones the scope names and the author left on: the Copilot's own handlers, on the same book.
+  const readIds = input.scope && input.pageEnv ? brainstormReadTools(toolsOfScope(input.scope).catalogue, input.settings) : [];
   const pageEnv = input.pageEnv ?? null;
   // What the room says in this turn, each consultation as the chat shows it (`ask_the_room`).
   const room: string[] = [];
@@ -136,7 +139,7 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
   // The author's last turn was a decision they answer now (by voice): the same line the Copilot's system message carries.
   const decisionMarker = (voice ? voiceSystemBlock(input.history, "tool", instruction) : interruptedBlockFor(input.history)).trimEnd();
   const messages = (results: readonly string[], last: boolean): LlmMessage[] => [
-    { role: "system", content: `${brainstormSystemPrompt(language, compactToolLines(design), { voice })}${input.scope ? `\n\n${scopeBrief(input.scope, i18n.getFixedT("en"))}` : ""}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${decisionMarker}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
+    { role: "system", content: `${brainstormSystemPrompt(language, compactToolLines(design), { voice, readTools: brainstormReadToolLines(readIds) })}${input.scope ? `\n\n${scopeBrief(input.scope, i18n.getFixedT("en"))}` : ""}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${decisionMarker}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
     {
       role: "user",
       content: [
@@ -187,7 +190,7 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
       }
       return turn;
     },
-    run: (call) => designRegistry.has(call.tool) && pageEnv ? runScopedTool(designRegistry, call, pageEnv, (name) => `There is no tool «${name}».`) : runBrainstormTool(call, env),
+    run: (call) => designRegistry.has(call.tool) && pageEnv ? runScopedTool(designRegistry, call, pageEnv, (name) => `There is no tool «${name}».`) : readIds.includes(call.tool as never) && pageEnv ? runBrainstormReadTool(call, pageEnv, readIds) : runBrainstormTool(call, env),
     // One line per tool while it runs, as the Copilot's progress text has it.
     ...(onText || voice ? { onCall: (call: { tool: string }, said: string) => { input.onToolCall?.(call.tool, narrated); onText?.([said, italian ? `_Eseguo ${call.tool}…_` : `_Running ${call.tool}…_`].filter(Boolean).join("\n\n")); } } : {}),
     unescape: unescapePromptData,

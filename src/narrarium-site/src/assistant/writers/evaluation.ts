@@ -11,6 +11,7 @@ import { appendRelatedCanon, chapterTargetResolution, paragraphTargetResolution,
 import { buildSystemMessage, buildUserMessage, untrustedBlock } from "./prompt";
 import { makeAssistantMessage, mutationMessage } from "./messages";
 import { parseMarkdown, renderMarkdown } from "./markdown";
+import { writerText } from "./writerText";
 
 async function ensureEvaluationGuidelines(input: { token: string; book: BookEntry; branch: string; language?: string; remoteHeadSha: string }): Promise<{ content: string; created: boolean; snapshot: ImmediateMutationSnapshot }> {
   const snapshot = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: EVALUATION_GUIDELINES_PATH, remoteHeadSha: input.remoteHeadSha });
@@ -233,15 +234,15 @@ export async function writeAllParagraphEvaluations(input: PromptInput & { book: 
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const chapter = resolveChapterFromPrompt(input);
-  if (!chapter) return makeAssistantMessage("assistant", "Tell me which chapter to evaluate, for example: evaluate all paragraphs of chapter 1.");
-  if (!chapter.paragraphs.length) return makeAssistantMessage("assistant", `Chapter \`${chapter.slug}\` has no paragraphs to evaluate.`);
+  const t = writerText(input);
+  if (!chapter) return makeAssistantMessage("assistant", t("evaluation.noChapter"));
+  if (!chapter.paragraphs.length) return makeAssistantMessage("assistant", t("evaluation.noParagraphs", { chapter: chapter.slug }));
 
   const language = input.context.structure?.language;
   const expectedRemoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const guidelineResult = await ensureEvaluationGuidelines({ token: input.token, book: input.book, branch: input.branch, language, remoteHeadSha: expectedRemoteHeadSha });
   const guidelines = guidelineResult.content;
   const criteria = resolveEvaluationCriteria(guidelines, language);
-  const italian = /\b(tutti|paragraf|capitolo|valutazione|scene)\b/i.test(input.prompt);
   const paragraphBodies: Array<{ title: string; body: string }> = [];
   const paths: string[] = [];
   if (guidelineResult.created) paths.push(EVALUATION_GUIDELINES_PATH);
@@ -249,9 +250,7 @@ export async function writeAllParagraphEvaluations(input: PromptInput & { book: 
   const prepared: Array<Awaited<ReturnType<typeof prepareEvaluationTarget>>> = [];
   for (let index = 0; index < chapter.paragraphs.length; index++) {
     const paragraph = chapter.paragraphs[index];
-    input.onText?.(italian
-      ? `Sto valutando il paragrafo ${index + 1} di ${chapter.paragraphs.length}: **${paragraph.title}**…`
-      : `Evaluating paragraph ${index + 1} of ${chapter.paragraphs.length}: **${paragraph.title}**…`);
+    input.onText?.(t("evaluation.progress", { index: index + 1, total: chapter.paragraphs.length, title: paragraph.title }));
     const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, paragraph.path, input.branch);
     const parsed = parseMarkdown(raw);
     const slug = paragraph.path.split("/").pop()?.replace(/\.md$/i, "") ?? paragraph.number;
@@ -270,9 +269,7 @@ export async function writeAllParagraphEvaluations(input: PromptInput & { book: 
     paragraphBodies.push({ title: paragraph.title, body: parsed.body.trim() });
   }
 
-  input.onText?.(italian
-    ? `Ho completato ${chapter.paragraphs.length} valutazioni. Ora preparo la valutazione complessiva del capitolo…`
-    : `Completed ${chapter.paragraphs.length} paragraph evaluations. Now preparing the overall chapter evaluation…`);
+  input.onText?.(t("evaluation.progressChapter", { total: chapter.paragraphs.length }));
   const chapterRaw = await loadFileContent(input.token, input.book.owner, input.book.repo, `${chapter.path}/chapter.md`, input.branch);
   const chapterParsed = parseMarkdown(chapterRaw);
   const chapterTarget: ResolvedEvaluationTarget = {
@@ -302,9 +299,7 @@ export async function writeAllParagraphEvaluations(input: PromptInput & { book: 
     signal: input.signal,
   });
 
-  const intro = italian
-    ? `Ho valutato tutti i ${chapter.paragraphs.length} paragrafi del capitolo e salvato anche la valutazione complessiva.`
-    : `I evaluated all ${chapter.paragraphs.length} paragraphs and saved the overall chapter evaluation.`;
+  const intro = t("evaluation.allDone", { total: chapter.paragraphs.length });
   return mutationMessage(`${intro}\n\n${total.answer}\n\n${paths.map((path) => `- \`${path}\``).join("\n")}`, paths);
 }
 
@@ -313,7 +308,8 @@ export async function writeEvaluation(input: PromptInput & { book: BookEntry; br
   if (unresolved) return unresolved;
   const expectedRemoteHeadSha = await resolveRepositoryHeadForMutation(input);
   const target = await resolveEvaluationTarget(input);
-  if (!target) return makeAssistantMessage("assistant", "Tell me which chapter or paragraph to evaluate, for example: evaluate chapter 1 or evaluate paragraph 2 of chapter 1.");
+  const t = writerText(input);
+  if (!target) return makeAssistantMessage("assistant", t("evaluation.noTarget"));
   const guidelineResult = await ensureEvaluationGuidelines({ token: input.token, book: input.book, branch: input.branch, language: input.context.structure?.language, remoteHeadSha: expectedRemoteHeadSha });
   const guidelines = guidelineResult.content;
   const criteria = resolveEvaluationCriteria(guidelines, input.context.structure?.language);
@@ -332,5 +328,5 @@ export async function writeEvaluation(input: PromptInput & { book: BookEntry; br
     message: `Update ${target.kind} evaluation ${target.chapterSlug}`,
     signal: input.signal,
   });
-  return mutationMessage(`I wrote the ${target.kind} evaluation to \`${result.path}\`.\n\n${result.answer}`, guidelineResult.created ? [result.path, EVALUATION_GUIDELINES_PATH] : [result.path]);
+  return mutationMessage(`${t("evaluation.wrote", { kind: t(`evaluation.kind.${target.kind}`), path: result.path })}\n\n${result.answer}`, guidelineResult.created ? [result.path, EVALUATION_GUIDELINES_PATH] : [result.path]);
 }

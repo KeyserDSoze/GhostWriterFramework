@@ -195,6 +195,7 @@ test("a Brainstorm scope offers an explicit list of tools that cannot write pros
   const brainstorm = SCOPES.filter((scope) => scope.mode === "brainstorm");
   assert.deepEqual(brainstorm.map((scope) => scope.id).sort(), ["planning-bible", "planning-memory", "planning-network", "planning-studio", "planning-synopsis"]);
   const forbidden = new Set(["chapter", "paragraph", "git", "export", "audio"]);
+  const READ_ONLY_IN_BRAINSTORM = ["search-book", "get-book", "get-chapter", "get-paragraph", "get-character", "get-location", "get-faction", "get-item", "navigate-app"];
   const prose = ["create-chapter", "create-paragraph", "rewrite-current-paragraph", "write-resume", "create-script", "create-draft", "multi-file-edit", "delete-current-paragraph", "generate-prose-proposal", "generate-script-proposal"];
   for (const scope of brainstorm) {
     assert.ok(Array.isArray(scope.catalogue), `${scope.id} has an explicit list`);
@@ -202,7 +203,9 @@ test("a Brainstorm scope offers an explicit list of tools that cannot write pros
       if (isPackToolId(id)) continue;
       const descriptor = DESCRIPTORS.get(id);
       assert.ok(descriptor, `${scope.id}: ${id} exists`);
-      assert.equal(forbidden.has(descriptor.area), false, `${scope.id}: ${id} is of the area ${descriptor.area}`);
+      // The reads of a chapter or a scene (never a writer: `mutatesData` is false) are the one thing of those areas that Brainstorm runs (`brainstorm/readTools.ts`).
+      if (READ_ONLY_IN_BRAINSTORM.includes(id)) assert.equal(descriptor.mutatesData, false, `${scope.id}: ${id} reads only`);
+      else assert.equal(forbidden.has(descriptor.area), false, `${scope.id}: ${id} is of the area ${descriptor.area}`);
       assert.equal(prose.includes(id), false, `${scope.id}: ${id} writes prose`);
     }
   }

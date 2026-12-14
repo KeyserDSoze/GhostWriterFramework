@@ -38,8 +38,13 @@ const MUTATION_VERBS: Record<string, RegExp> = {
   ...ENVIRONMENT_MUTATION_VERBS,
 };
 
-const NEGATION = /\b(no|not|never|don't|dont|do not|without|avoid|except|excluding|non|mai|senza|evita|tranne|eccetto|escludendo|non voglio)\b/i;
-const EXCLUSION = /\b(except|excluding|tranne|eccetto|escludendo)\b/i;
+const LETTER = "(?<![\\p{L}\\p{N}_])";
+const END = "(?![\\p{L}\\p{N}_])";
+/** Whole words or phrases, in either language: `\\b` is blind to accents (`è`, `però`), so these rules look at letters instead. */
+const words = (alternatives: string): RegExp => new RegExp(`${LETTER}(?:${alternatives})${END}`, "iu");
+
+const NEGATION = words("no|not|never|don't|dont|do not|without|avoid|stop|except|excluding|non|mai|senza|evita|evitare|smetti|smettere|ferma|fermati|basta|tranne|eccetto|escludendo|non voglio");
+const EXCLUSION = words("except|excluding|tranne|eccetto|escludendo");
 const MUTATION_OBJECTS: Record<string, RegExp> = {
   "create-chapter": /\b(chapter|capitolo)\b/i, "create-paragraph": /\b(paragraph|scene|paragrafo|scena)\b/i,
   "create-entity": /\b(character|location|faction|item|secret|event|personaggio|luogo|fazione|oggetto|segreto|evento)\b/i,
@@ -47,36 +52,91 @@ const MUTATION_OBJECTS: Record<string, RegExp> = {
   "create-note": /\b(note|memo|appunto)\b/i, "delete-current-note": /\b(note|memo|appunto|nota)\b/i,
   "delete-current-paragraph": /\b(paragraph|scene|paragrafo|scena)\b/i,
 };
-const READ_ONLY = /\b(what|which|who|where|when|how|tell me|explain|describe|show|list|read|get|contents?|qual[ei]?|chi|dove|quando|come|dimmi|parlami|spiega|descrivi|mostra|elenca|leggi|cosa contiene|cos'è|cos e|vorrei sapere)\b/i;
-const DIRECT_REQUEST = /\b(can you|could you|would you|will you|please|puoi|potresti|vorresti|per favore|ti prego)\b/i;
-const DELIBERATIVE = /\b(should i|should we|do i|do we|is it possible|would it make sense|what if|dovrei|dovremmo|posso|possiamo|e possibile|è possibile|avrebbe senso|cosa succede se)\b/i;
-const CLAUSE_BOUNDARY = /[.!?;]\s*|\b(?:but|however|instead|ma|però|invece)\b/i;
+/** What a tool is about, for a request that refuses it without naming its verb: «don't touch the plot», "non voglio un nuovo capitolo». */
+const TOOL_NOUNS: Record<string, RegExp> = {
+  ...MUTATION_OBJECTS,
+  "write-resume": words("resume|riassunt[oi]"), "write-evaluation": words("evaluations?|valutazion[ei]"), "create-script": words("scripts?"),
+  "create-draft": words("drafts?|bozz[ae]"),
+};
+/** A refusal that has no verb of the tool to stand beside: «don't want», «non toccare», «ferma», «stop». */
+const REFUSAL_LEAD = words("(?:do\\s+not|don't|dont|never|non|mai)\\s+(?:want|wish|need|touch|change|modify|do|make|voglio|vorrei|serve|bisogno|toccare|tocca|modificare|cambiare|fare|fai)|stop|ferma|fermati|smetti|basta|evita|avoid");
+const READ_ONLY = words("what|which|who|where|when|how|tell me|explain|describe|show|list|read|get|contents?|qual[ei]?|chi|dove|quando|come|dimmi|parlami|spiega|descrivi|mostra|elenca|leggi|cosa contiene|cos'è|cos e|vorrei sapere");
+const DIRECT_REQUEST = words("can you|could you|would you|will you|please|puoi|potresti|vorresti|per favore|ti prego");
+const DELIBERATIVE = words("should i|should we|do i|do we|can i|can we|may i|must i|shall i|is it possible|is it worth|would it make sense|does it make sense|makes sense|could i|could we|what if|dovrei|dovremmo|devo|dobbiamo|posso|possiamo|potrei|potremmo|e possibile|è possibile|vale la pena|ha senso|avrebbe senso|cosa succede se");
+const CLAUSE_BOUNDARY = new RegExp(`[.!?;]\\s*|${LETTER}(?:but|however|instead|ma|però|invece)${END}`, "iu");
+const LEADING_NEGATION = /^\s*(?:do\s+not|don't|dont|never|non|mai)(?![\p{L}\p{N}_])/iu;
+
+/**
+ * The inflections of the verbs a request may use, for the refusals and the questions only (never to ask for a change): «updating», «creating» (gerunds, after
+ * «without», «avoid», «stop»). The Italian infinitives are already in the lists; «aggiorniamo», «creiamo» (let's) are a request, as «let's update» is.
+ */
+function inflected(verbs: RegExp): { loose: RegExp; strict: RegExp } {
+  const alternatives = /^\\b\((.*)\)\\b$/.exec(verbs.source)?.[1]?.split("|") ?? [];
+  const forms = new Set<string>();
+  const hortative = new Set<string>();
+  for (const alternative of alternatives) {
+    const [first, ...rest] = alternative.split(" ");
+    if (!first || !/^[a-z]+$/i.test(first)) continue;
+    const tail = rest.length ? ` ${rest.join(" ")}` : "";
+    const word = first.toLowerCase();
+    if (/(?:are|ere|ire)$/.test(word)) continue;
+    if (/[aei]$/.test(word) && word.length > 3) {
+      const stem = word.slice(0, -1);
+      hortative.add(`${stem}${stem.endsWith("i") ? "amo" : "iamo"}${tail}`);
+    }
+    const stem = word.endsWith("e") ? word.slice(0, -1) : word;
+    forms.add(`${stem}ing${tail}`);
+    if (/[^aeiou][aeiou][bdgmnprt]$/.test(word)) forms.add(`${word}${word.slice(-1)}ing${tail}`);
+  }
+  const strictSource = [...alternatives, ...hortative].join("|");
+  return { strict: words(strictSource), loose: words([...alternatives, ...hortative, ...forms].join("|")) };
+}
+const INFLECTED = new Map<string, { loose: RegExp; strict: RegExp }>();
+function verbsOf(toolId: string): { loose: RegExp; strict: RegExp } | null {
+  const verbs = MUTATION_VERBS[toolId];
+  if (!verbs) return null;
+  let found = INFLECTED.get(toolId);
+  if (!found) { found = inflected(verbs); INFLECTED.set(toolId, found); }
+  return found;
+}
 
 export function mutatingToolIds(): string[] {
   return Object.keys(MUTATION_VERBS);
 }
 
+/** Whether the request names the verb of a tool in any of its forms (a gerund, an infinitive, «let's»): to tell which tool a request is about, never whether it asks for it. */
+export function mentionsMutationVerb(prompt: string, toolId: string): boolean {
+  return Boolean(verbsOf(toolId)?.loose.test(prompt.replace(/[’‘]/g, "'")));
+}
+
 export function classifyMutationIntent(prompt: string, toolId: string): MutationIntent {
-  const mutationVerb = MUTATION_VERBS[toolId];
-  if (!mutationVerb) return "ambiguous";
+  const verbs = verbsOf(toolId);
+  if (!verbs) return "ambiguous";
 
   const normalizedPrompt = prompt.replace(/[’‘]/g, "'");
   const isQuestion = /\?\s*$/.test(normalizedPrompt.trim());
-  if (!CLAUSE_BOUNDARY.test(normalizedPrompt) && /^\s*(?:do\s+not|don't|dont|never|non|mai)\b/i.test(normalizedPrompt) && mutationVerb.test(normalizedPrompt)) return "negated";
+  if (!CLAUSE_BOUNDARY.test(normalizedPrompt) && LEADING_NEGATION.test(normalizedPrompt) && verbs.strict.test(normalizedPrompt)) return "negated";
 
   let foundNegatedMutation = false;
   let foundPositiveMutation = false;
   let foundReadOnlyMutation = false;
   for (const clause of normalizedPrompt.split(CLAUSE_BOUNDARY)) {
-    const verbMatch = mutationVerb.exec(clause);
-    if (!verbMatch) continue;
+    const strictMatch = verbs.strict.exec(clause);
+    const verbMatch = strictMatch ?? verbs.loose.exec(clause);
+    const noun = TOOL_NOUNS[toolId];
+    if (!verbMatch) {
+      // «Don't touch the plot», «non voglio un nuovo capitolo»: a refusal about the thing the tool changes, with none of its verbs.
+      if (REFUSAL_LEAD.test(clause) && noun?.test(clause)) foundNegatedMutation = true;
+      continue;
+    }
     const beforeVerb = clause.slice(0, verbMatch.index);
     const afterVerb = clause.slice(verbMatch.index + verbMatch[0].length);
     const object = MUTATION_OBJECTS[toolId];
     const excludedObject = EXCLUSION.test(afterVerb) && (!object || object.test(afterVerb.slice(afterVerb.search(EXCLUSION))));
-    const leadingNegation = /^\s*(?:do\s+not|don't|dont|never|non|mai)\b/i.test(clause);
+    const leadingNegation = LEADING_NEGATION.test(clause);
     if (leadingNegation || NEGATION.test(beforeVerb) || excludedObject) foundNegatedMutation = true;
     else if (READ_ONLY.test(beforeVerb)) foundReadOnlyMutation = true;
+    else if (!strictMatch) continue;
     else if (DIRECT_REQUEST.test(beforeVerb) || verbMatch.index === 0) foundPositiveMutation = true;
     else if (DELIBERATIVE.test(beforeVerb) || (isQuestion && READ_ONLY.test(normalizedPrompt))) foundReadOnlyMutation = true;
     else foundPositiveMutation = true;

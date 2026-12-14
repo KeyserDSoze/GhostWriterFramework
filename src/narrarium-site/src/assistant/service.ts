@@ -7,7 +7,7 @@ import { type LiveReadingState, detectLiveVoiceCommand, plainConfirmation } from
 import { type CopilotToolRuntimeContext, assertToolExecutionResult, evaluateToolContract, missingToolRequirementsMessage } from "@/assistant/tools/runtimeContract";
 import { ENVIRONMENT_TOOL_IDS, isEnvironmentToolId } from "@/assistant/environment/ids";
 import { type LoadedWriterContext } from "@/assistant/context";
-import { type MutationIntent, classifyMutationIntent } from "@/assistant/mutationIntent";
+import { type MutationIntent, classifyMutationIntent, mentionsMutationVerb } from "@/assistant/mutationIntent";
 import { assertExecutableHandlerMap } from "@/assistant/handlerCatalog";
 import { attachedMaterial, selectedAttachmentTokenBudget } from "@/assistant/attachmentText";
 import { buildScopeHelpMessage, chooseToolMatch, isScopeHelpQuestion } from "@/assistant/orchestrator";
@@ -224,8 +224,8 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
     const intent = mutationIntent ?? (tool.mutatesData ? classifyMutationIntent(prompt, tool.id) : undefined);
     // With material the request is never refused by its words alone: what they do not ask clearly, the model answers from the material, and changes nothing.
     if (material && intent !== undefined && intent !== "positive" && tool.id !== "answer-from-context") return executeTool("answer-from-context");
-    if (intent === "ambiguous") return ambiguousMutationMessage(settings, tool.id);
-    if (intent === "negated" || intent === "read-only") return nonPositiveMutationMessage(settings, tool.id, intent);
+    if (intent === "ambiguous") return ambiguousMutationMessage(settings, tool.id, prompt);
+    if (intent === "negated" || intent === "read-only") return nonPositiveMutationMessage(settings, tool.id, intent, prompt);
     const contract = evaluateToolContract(tool, runtime);
     if (!contract.available) {
       const text = contract.missing.includes("configured compatible AI model")
@@ -242,12 +242,28 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
     promptInput.toolArgs = toolArgs;
     let message: AssistantMessage;
     try {
-      message = await runImmediateHandler(handlers[tool.handlerId as keyof typeof handlers]);
+      message = await runImmediateHandler(handlers[tool.handlerId as keyof typeof handlers], { prompt, settings });
     } finally {
       promptInput.toolArgs = undefined;
     }
     assertToolExecutionResult(tool, message);
+    if (message.mutation && selectedBook) await adoptStructureOfTurn(message);
     return message;
+  };
+  // A write of the turn can change what the book has (a new chapter, a new scene): the calls that follow in the same turn must find it, so the structure they work
+  // on (the context, the page's and the loop's environment) is the one the write left, not the one the turn began with.
+  const adoptStructureOfTurn = async (written: AssistantMessage): Promise<void> => {
+    const changed = written.mutation?.changedPaths ?? [];
+    if (!selectedBook || !context.structure || !changed.some((path) => /^chapters\//.test(path) || /^(?:characters|locations|factions|items|secrets|timelines)\//.test(path) || path === "book.md")) return;
+    const fresh = await import("@/assistant/mutationRefresh").then(({ reloadStructureAfterWrite }) => reloadStructureAfterWrite({ book: selectedBook, token, branch })).catch(() => null);
+    if (!fresh) return;
+    context.structure = fresh;
+    if (context.chapter) context.chapter = fresh.chapters.find((chapter) => chapter.slug === context.chapter?.slug) ?? context.chapter;
+    if (context.paragraph) {
+      const path = context.paragraph.path;
+      context.paragraph = fresh.chapters.flatMap((chapter) => chapter.paragraphs).find((paragraph) => paragraph.path === path) ?? context.paragraph;
+    }
+    if (page) page.env.structure = fresh;
   };
   // An explicit shell request (for example repository merge recovery) is a read-only proposal for one turn.
   // It deliberately bypasses keyword/tool selection so the supplied task route and cost label are authoritative.
@@ -319,7 +335,9 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
   // A request that names a chapter or a paragraph the book does not have is answered by the keyword rules, as it always was. On the Synopsis (and whenever
   // the request names it) «chapter N» is an entry of the Synopsis, which a planned chapter has before it is written: that is no missing chapter.
   const outlineChapter = input.context.route ? resolveChapterReference(input.prompt, input.context.route)?.target === "outline" : false;
-  if (!routeCallsTools(input.settings, input.voice ? "voice" : "copilot") || (!outlineChapter && unresolvedTargetMessage(input))) return null;
+  // A request that asks to create the chapter (or the scene) it names does not have it yet: the calls that follow it in the turn find it once it is written.
+  const createsTarget = classifyMutationIntent(input.prompt, "create-chapter") === "positive" || classifyMutationIntent(input.prompt, "create-paragraph") === "positive";
+  if (!routeCallsTools(input.settings, input.voice ? "voice" : "copilot") || (!outlineChapter && !createsTarget && unresolvedTargetMessage(input))) return null;
   ensureBuiltinCopilotToolsRegistered();
   await input.page?.readState?.();
   // The tools of the three environments take arguments (the units, the preset, the text of an instruction): the model calls them with them, and a tool turned
@@ -328,6 +346,7 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
     const descriptor = copilotToolRegistry.get(tool.id);
     return Boolean(descriptor && available(descriptor));
   }) : [];
+  const env = input.page?.env ?? bookEnv({ ...input, book: input.book });
   let ran = false;
   try {
     return await runCopilotLoop({
@@ -339,7 +358,7 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
       italian: promptIsItalian(input.prompt, input.settings),
       page: input.page ?? null,
       scope: input.context.route ? scopeForRoute(input.context.route) ?? null : null,
-      env: input.page?.env ?? bookEnv({ ...input, book: input.book }),
+      env,
       // The plain answer is the turn's reply, and the batch of a page is its own tool's: neither is a tool of the catalogue in the loop. The tools of the
       // environments are there with their arguments (`bookTools`).
       catalogue: copilotToolRegistry.list().filter((tool) => tool.handlerId && tool.id !== "answer-from-context" && tool.id !== "edit-page" && !isEnvironmentToolId(tool.id) && available(tool)).map((tool) => ({ id: tool.id, name: tool.name, description: tool.description, keywords: tool.keywords, args: catalogueArgsLine(tool.id) ?? undefined })),
@@ -347,9 +366,12 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
       prompt: input.prompt,
       target: input.token ? await resolveTargetBody(input, input.token) : null,
       messages: (instruction, request) => [buildSystemMessage(input, instruction, undefined, "tool"), buildUserMessage(input, request)],
-      runCatalogueTool: (toolId, args) => {
+      runCatalogueTool: async (toolId, args) => {
         ran = true;
-        return executeTool(toolId, undefined, args);
+        const message = await executeTool(toolId, undefined, args);
+        // What an earlier call of the turn wrote (a new chapter) is in the structure the next call works on.
+        if (env && input.context.structure) env.structure = input.context.structure;
+        return message;
       },
     });
   } catch (error) {
@@ -368,9 +390,9 @@ function looksLikeSummary(prompt: string): boolean { return /\b(summary|summar|r
 
 function looksLikeBranchSwitch(prompt: string): boolean { return /\b(branch)\b/.test(prompt) && /\b(switch|checkout|go to|usa il branch|vai sul branch|cambia branch|create|crea|new)\b/.test(prompt); }
 
-function looksLikeWriteResume(prompt: string): boolean { return /\b(resume|riassunto)\b/.test(prompt) && /\b(write|save|refresh|aggiorna|scrivi|salva|crea)\b/.test(prompt); }
+function looksLikeWriteResume(prompt: string): boolean { return /\b(resume|riassunto|riassunti)\b/.test(prompt) && mentionsMutationVerb(prompt, "write-resume"); }
 
-function looksLikeUpdatePlot(prompt: string): boolean { return /\b(plot)\b/.test(prompt) && /\b(update|refresh|aggiorna|scrivi|salva|sync)\b/.test(prompt); }
+function looksLikeUpdatePlot(prompt: string): boolean { return /\b(plot|trama)\b/.test(prompt) && mentionsMutationVerb(prompt, "update-plot"); }
 
 function looksLikeReview(prompt: string): boolean { return isEditorialReviewPrompt(prompt); }
 
@@ -380,15 +402,15 @@ function looksLikeRewrite(prompt: string): boolean { return /\b(rewrite|revise|f
 
 function looksLikeSearch(prompt: string): boolean { return /\b(search|find|lookup|cerca|trova|keyword|keywords|search for)\b/.test(prompt); }
 
-function looksLikeCreateChapter(prompt: string): boolean { return /\b(create|add|crea|aggiungi)\b/.test(prompt) && /\b(chapter|capitolo)\b/.test(prompt); }
+function looksLikeCreateChapter(prompt: string): boolean { return mentionsMutationVerb(prompt, "create-chapter") && /\b(chapter|capitolo|capitoli|chapters)\b/.test(prompt); }
 
-function looksLikeCreateParagraph(prompt: string): boolean { return /\b(create|add|crea|aggiungi)\b/.test(prompt) && /\b(paragraph|paragrafo|scene|scena)\b/.test(prompt); }
+function looksLikeCreateParagraph(prompt: string): boolean { return mentionsMutationVerb(prompt, "create-paragraph") && /\b(paragraph|paragrafo|scene|scena|paragraphs|paragrafi|scenes)\b/.test(prompt); }
 
-function looksLikeCreateEntity(prompt: string): boolean { return /\b(create|add|crea|aggiungi)\b/.test(prompt) && /\b(character|personaggio|location|luogo|faction|fazione|item|oggetto|secret|segreto|timeline|evento)\b/.test(prompt); }
+function looksLikeCreateEntity(prompt: string): boolean { return mentionsMutationVerb(prompt, "create-entity") && /\b(character|personaggio|personaggi|location|luogo|luoghi|faction|fazione|fazioni|item|oggetto|oggetti|secret|segreto|segreti|timeline|evento|eventi)\b/.test(prompt); }
 
-function looksLikeCreateScript(prompt: string): boolean { return /\b(create|add|crea|aggiungi)\b/.test(prompt) && /\b(script|scene script|scaletta scena)\b/.test(prompt); }
+function looksLikeCreateScript(prompt: string): boolean { return mentionsMutationVerb(prompt, "create-script") && /\b(script|scene script|scaletta scena)\b/.test(prompt); }
 
-function looksLikeCreateDraft(prompt: string): boolean { return /\b(create|add|crea|aggiungi)\b/.test(prompt) && /\b(draft|bozza)\b/.test(prompt); }
+function looksLikeCreateDraft(prompt: string): boolean { return mentionsMutationVerb(prompt, "create-draft") && /\b(draft|bozza|drafts|bozze)\b/.test(prompt); }
 
 function looksLikeImportAttachment(prompt: string): boolean { return /\b(import|attachment|allega|usa allegat|mettilo come|mettilo nel libro)\b/.test(prompt); }
 

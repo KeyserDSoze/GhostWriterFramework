@@ -1,16 +1,17 @@
 /**
  * The pages the author can ask to open by voice, in both languages: the menu of the book (the same pages the quick jump offers, named as the menu names them in the language of the
- * interface), the ways people say them aloud, the settings pages and the chapters of the book. The words are matched by `recognizeCommand` (`commands.ts`).
+ * interface), the ways people say them aloud, the settings pages and the chapters of the book. The ONE table of the app: the words are matched by `navigationResolver.ts`, for the
+ * voice commands (`commands.ts`) and for the Copilot's `navigate-app` tool (`planner.ts`).
  */
 import { bookMenuGroups, bookMenuPages } from "@/components/layout/bookMenu";
-import type { NavigationTarget } from "./commands";
+import type { NavigationTarget } from "../navigationResolver";
 
 /** What the book's pages are called aloud, by the end of their address (empty: the book itself), in English and in Italian. */
 const BOOK_PAGE_ALIASES: Readonly<Record<string, readonly string[]>> = {
   "": ["book", "the book", "libro", "il libro", "overview", "panoramica", "book overview", "panoramica del libro"],
   dashboard: ["dashboard", "cruscotto"],
   memory: ["book memory", "memoria del libro", "memoria libro"],
-  settings: ["book settings", "impostazioni del libro", "impostazioni libro"],
+  settings: ["book settings", "settings of the book", "impostazioni del libro", "impostazioni libro"],
   planning: ["outline", "synopsis", "planning", "sinossi", "scaletta", "pianificazione"],
   "planning/bible": ["bible", "bibbia", "story bible"],
   "planning/studio": ["studio", "the studio", "lo studio"],
@@ -24,7 +25,7 @@ const BOOK_PAGE_ALIASES: Readonly<Record<string, readonly string[]>> = {
   "team/squads": ["squads", "editorial squads", "squadre", "squadre editoriali"],
   director: ["director", "direttore", "il direttore"],
   brainstormer: ["brainstormer"],
-  ghostwriters: ["ghostwriters", "ghostwriter", "scrittori"],
+  ghostwriters: ["ghostwriters", "ghostwriter", "scrittori", "autore", "autori"],
   researchers: ["researchers", "ricercatori"],
   provocateurs: ["provocateurs", "provocatori"],
   guardians: ["guardians", "guardiani"],
@@ -33,10 +34,15 @@ const BOOK_PAGE_ALIASES: Readonly<Record<string, readonly string[]>> = {
   "simulated-readers": ["simulated readers", "lettori simulati"],
   reader: ["reader", "lettore", "lettura"],
   audit: ["audit", "controllo", "verifica"],
-  export: ["export", "esportazione", "esporta"],
+  export: ["export", "esportazione", "esporta", "epub", "pdf"],
   research: ["research", "ricerca", "ricerche"],
   annotations: ["annotations", "annotazioni"],
-  assets: ["assets", "risorse", "immagini"],
+  assets: ["assets", "risorse", "immagini", "media"],
+};
+
+/** «first chapter», «primo capitolo»…: the ordinals people say aloud, by chapter number (the Copilot's chapter resolver reads the same ones, `targetRules.ts`). */
+const ORDINALS: Readonly<Record<number, readonly string[]>> = {
+  1: ["first chapter", "primo capitolo"], 2: ["second chapter", "secondo capitolo"], 3: ["third chapter", "terzo capitolo"], 4: ["fourth chapter", "quarto capitolo"], 5: ["fifth chapter", "quinto capitolo"],
 };
 
 /** The settings of the app: not part of a book, so they are always there. */
@@ -72,7 +78,7 @@ export function buildNavigationTargets(input: { bookId?: string | null; chapters
       id: `chapter:${number}`,
       to: `${root}/chapters/${chapter.slug}`,
       label: chapter.title || `${number}`,
-      aliases: [`chapter ${number}`, `capitolo ${number}`, ...(chapter.title ? [chapter.title] : []), ...(last ? ["last chapter", "latest chapter", "ultimo capitolo"] : [])],
+      aliases: [`chapter ${number}`, `capitolo ${number}`, ...(ORDINALS[number] ?? []), ...(chapter.title ? [chapter.title] : []), ...(last ? ["last chapter", "latest chapter", "ultimo capitolo"] : [])],
     });
   });
   return targets;

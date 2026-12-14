@@ -7,6 +7,7 @@ import { type PromptInput } from "./promptInput";
 import { actionProvenance } from "./immediate";
 import { chapterTargetResolution, paragraphTargetResolution, unresolvedTargetMessage, routeChapterTarget } from "./targets";
 import { makeAssistantMessage, mutationMessage } from "./messages";
+import { writerText } from "./writerText";
 
 function auditTargetFromPrompt(input: PromptInput & { book: BookEntry }): AuditTarget | null {
   const lower = input.prompt.toLowerCase();
@@ -155,26 +156,27 @@ function auditFindingStatusFromPrompt(prompt: string): AuditFindingStatus | null
 
 export async function setAuditFindingStatusFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const structure = input.context.structure;
-  if (!structure) return makeAssistantMessage("assistant", "Open a book first so I can resolve the audit report.");
+  const t = writerText(input);
+  if (!structure) return makeAssistantMessage("assistant", t("noBookTo.audit"));
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
   const target = auditTargetFromPrompt(input);
-  if (!target) return makeAssistantMessage("assistant", "Open or name the chapter or paragraph that owns the audit finding.");
+  if (!target) return makeAssistantMessage("assistant", t("audit.noTarget"));
   const findingId = input.prompt.match(/\baudit-[a-f0-9]{20}\b/i)?.[0].toLowerCase();
-  if (!findingId) return makeAssistantMessage("assistant", "Include the complete finding ID, for example `audit-0123456789abcdef0123`. No finding was changed.");
+  if (!findingId) return makeAssistantMessage("assistant", t("audit.noId"));
   const status = auditFindingStatusFromPrompt(input.prompt);
-  if (!status) return makeAssistantMessage("assistant", "Specify one status: open, resolved, ignored, false positive, or needs review. No finding was changed.");
+  if (!status) return makeAssistantMessage("assistant", t("audit.noStatus"));
   const expectedRemoteHeadSha = await resolveRepositoryHeadForMutation(input);
   let report;
   try {
     report = await loadAuditReport({ token: input.token, book: input.book, branch: input.branch, structure, target });
   } catch (error) {
-    return makeAssistantMessage("assistant", `I could not safely load that audit report: ${error instanceof Error ? error.message : String(error)}. No finding was changed.`);
+    return makeAssistantMessage("assistant", t("audit.loadFailed", { error: error instanceof Error ? error.message : String(error) }));
   }
-  if (!report) return makeAssistantMessage("assistant", "No saved audit report exists for that target. No finding was changed.");
+  if (!report) return makeAssistantMessage("assistant", t("audit.noReport"));
   if (!report.findings.some((finding) => finding.id === findingId)) {
-    return makeAssistantMessage("assistant", `Finding \`${findingId}\` does not exist in the resolved report. No finding was changed.`);
+    return makeAssistantMessage("assistant", t("audit.noFinding", { id: findingId }));
   }
   await updateAuditFinding({ token: input.token, book: input.book, branch: input.branch, structure, target, findingId, status, expectedRemoteHeadSha, signal: input.signal });
-  return mutationMessage(`Updated finding \`${findingId}\` to **${status}**.`, [resolveAuditTarget(structure, target).reportPath]);
+  return mutationMessage(t("audit.updated", { id: findingId, status }), [resolveAuditTarget(structure, target).reportPath]);
 }

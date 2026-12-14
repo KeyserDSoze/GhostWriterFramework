@@ -11,16 +11,18 @@ import { completeForTask, type PromptInput } from "./promptInput";
 import { buildSystemMessage, buildUserMessage } from "./prompt";
 import { chapterDraftNoteFrontmatter, defaultNoteTitle, parseMarkdown, renderMarkdown } from "./markdown";
 import { makeAssistantMessage, mutationMessage, noAiMessage } from "./messages";
+import { writerText } from "./writerText";
 
 export async function createContextNote(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
+  const t = writerText(input);
   const targetPath = input.context.noteTargetPath;
-  if (!targetPath) return makeAssistantMessage("assistant", "I could not determine where to save a note from the current screen.");
+  if (!targetPath) return makeAssistantMessage("assistant", t("note.noTarget"));
   const snapshot = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: targetPath });
   const answer = await completeForTask(input.settings, [
     buildSystemMessage(input, "You create concise writer notes for the current context. Return only the note body in markdown, no frontmatter and no wrapping commentary."),
     buildUserMessage(input, currentRequest(`Create a note. ${input.prompt}`)),
   ], "default", { accountScope: input.accountScope, signal: input.signal, label: "copilot:create-note" });
-  if (!answer) return noAiMessage();
+  if (!answer) return noAiMessage(writerText(input)("noAi"));
   const timestamp = new Date().toISOString();
   const section = `## ${timestamp}\n\n${answer.trim()}\n`;
   const parsed = snapshot.content ? parseMarkdown(snapshot.content) : null;
@@ -29,7 +31,7 @@ export async function createContextNote(input: PromptInput & { book: BookEntry; 
     : chapterDraftNoteFrontmatter(targetPath, defaultNoteTitle(targetPath)));
   const body = parsed ? `${parsed.body.trim()}\n\n${section}`.trim() + "\n" : section;
   await commitImmediateMutation({ token: input.token, book: input.book, branch: input.branch, snapshot, content: renderMarkdown(frontmatter, body), message: `${snapshot.content ? "Update" : "Add"} notes ${targetPath}`, signal: input.signal });
-  return mutationMessage(`I saved a note to \`${targetPath}\`.\n\n${answer.trim()}`, [targetPath]);
+  return mutationMessage(`${t("note.saved", { path: targetPath })}\n\n${answer.trim()}`, [targetPath]);
 }
 
 export async function searchCurrentBook(input: PromptInput & { book: BookEntry; token: string }): Promise<AssistantMessage> {

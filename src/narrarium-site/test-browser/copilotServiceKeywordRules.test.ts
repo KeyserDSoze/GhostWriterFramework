@@ -103,6 +103,24 @@ describe("a model without tool calls: the keyword rules", () => {
   });
 
   it.each([
+    ["create a chapter about the storm", "it", /^I created chapter 002-/],
+    ["crea un capitolo sulla tempesta", "en", /^Ho creato il capitolo 002-/],
+  ] as const)("%s (app in %s): the success is said in the language of the request", async (prompt, uiLanguage, text) => {
+    mocks.complete.mockResolvedValue(chapterJson);
+    expect((await ask(prompt, onBook, uiLanguage)).text).toMatch(text);
+  });
+
+  it.each([
+    ["write the resume of this chapter", "en", /^I wrote the chapter resume to /],
+    ["scrivi il riassunto di questo capitolo", "it", /^Ho scritto il riassunto del capitolo in /],
+    ["aggiorna la trama", "en", /^Ho aggiornato `plot\.md`\./],
+    ["update the plot", "it", /^I updated `plot\.md`\./],
+  ] as const)("%s (app in %s): the other writers speak the request's language too", async (prompt, uiLanguage, text) => {
+    mocks.complete.mockResolvedValue("Done.");
+    expect((await ask(prompt, onChapter, uiLanguage)).text).toMatch(text);
+  });
+
+  it.each([
     ["write the resume of this chapter", "en"],
     ["scrivi il riassunto di questo capitolo", "it"],
   ] as const)("%s: writes the resume of the open chapter", async (prompt, language) => {
@@ -179,10 +197,14 @@ describe("the author-intent gate in front of a writer", () => {
     expect(mocks.complete).not.toHaveBeenCalled();
   });
 
-  it("answers in Italian when the app is in Italian", async () => {
-    const message = await ask("could the resume be written", onChapter, "it");
-    expect(message.text).toMatch(/La richiesta potrebbe modificare il repository tramite il tool \(write-resume\)\. Vuoi davvero eseguire la modifica\?/);
-    expect((await ask("do not create a chapter", onBook, "it")).text).toMatch(/Non ho eseguito il tool \(create-chapter\)/);
+  // The words are in the language of the request (the app's language is the fallback when the request shows none): this encoded the app's language alone, so an
+  // Italian author with the app in English was refused in English.
+  it("answers in the language of the request, and in the app's when the request shows none", async () => {
+    expect((await ask("dovrei scrivere il riassunto?", onChapter, "en")).text).toMatch(/Il tool \(write-resume\) può generare una modifica/);
+    expect((await ask("non creare un capitolo", onBook, "en")).text).toMatch(/Non ho eseguito il tool \(create-chapter\)/);
+    expect((await ask("do not create a chapter", onBook, "it")).text).toMatch(/I did not run the tool \(create-chapter\)/);
+    expect((await ask("could the resume be written", onChapter, "en")).text).toMatch(/This request may modify the repository/);
+    expect((await ask("crea", onBook, "it")).text).not.toMatch(/I did not|This request may/);
     expect(mocks.commits).toEqual([]);
   });
 
@@ -190,6 +212,49 @@ describe("the author-intent gate in front of a writer", () => {
     mocks.complete.mockResolvedValue("You could.");
     const message = await ask("should I create a chapter about the storm?", onBook);
     expect(message.mutation).toBeUndefined();
+    expect(mocks.commits).toEqual([]);
+  });
+});
+
+// Italian is not a second-class language for a refusal: the same request in English and in Italian ends the same way (nothing written, and a refusal or the
+// model's answer), whatever the page. [English, Italian, what happens]
+describe("the author-intent gate: English and Italian end the same way", () => {
+  const REFUSED = /I did not run the tool|Non ho eseguito il tool/;
+  const rows = [
+    ["don't update the plot", "non aggiornare la trama", "refused"],
+    ["I don't want to update the plot", "non voglio aggiornare la trama", "refused"],
+    ["without updating the plot", "senza aggiornare la trama", "refused"],
+    ["avoid updating the plot", "evita di aggiornare la trama", "refused"],
+    ["stop updating the plot", "ferma l'aggiornamento della trama", "refused"],
+    ["do not create a chapter", "non creare un capitolo", "refused"],
+    ["let's not create a chapter", "non creiamo un capitolo", "refused"],
+    ["don't write the resume", "non scrivere il riassunto", "refused"],
+    ["do not add a paragraph", "non aggiungere un paragrafo", "refused"],
+    ["don't save a note", "non salvare un appunto", "refused"],
+    ["how do I update the plot?", "come si aggiorna la trama?", "answered"],
+    ["should I create a chapter about the storm?", "dovrei creare un capitolo sulla tempesta?", "answered"],
+    ["can I update the plot?", "posso aggiornare la trama?", "answered"],
+    ["what happens if I update the plot?", "cosa succede se aggiorno la trama?", "answered"],
+  ] as const;
+  it.each(rows.flatMap(([en, it, outcome]) => [[en, outcome], [it, outcome]] as const))("«%s»: %s, nothing written", async (prompt, outcome) => {
+    mocks.complete.mockResolvedValue("A model answer.");
+    const message = await ask(prompt, onChapter, "en");
+    expect(mocks.commits).toEqual([]);
+    expect(message.mutation).toBeUndefined();
+    expect(message.action).toBeUndefined();
+    if (outcome === "refused") {
+      expect(message.text).toMatch(REFUSED);
+      expect(mocks.complete).not.toHaveBeenCalled();
+    } else {
+      expect(message.text).not.toMatch(REFUSED);
+    }
+  });
+
+  it("a request in another language never writes", async () => {
+    mocks.complete.mockResolvedValue("A model answer.");
+    for (const prompt of ["mets à jour l'intrigue", "crée un chapitre sur la tempête", "no crees un capítulo", "aktualisiere die Handlung"]) {
+      await ask(prompt, onChapter, "en");
+    }
     expect(mocks.commits).toEqual([]);
   });
 });

@@ -5,6 +5,7 @@ import { readFileWithSha, updateFile } from "@/github/githubClient";
 import { completeForTask, type PromptInput } from "./promptInput";
 import { buildSystemMessage, buildUserMessage, untrustedBlock } from "./prompt";
 import { makeAssistantMessage, noAiMessage } from "./messages";
+import { writerText } from "./writerText";
 import { parseMarkdown, renderMarkdown } from "./markdown";
 import { resolveTargetBody, unresolvedTargetMessage } from "./targets";
 
@@ -53,7 +54,7 @@ export async function summarizeCurrentContext(input: PromptInput, token?: string
     buildSystemMessage(input, "You are Narrarium's writing assistant. Summarize the current context clearly and concretely. Use compact paragraphs and bullet points when useful.", undefined, "tag"),
     buildUserMessage(input, currentRequest(input.prompt)),
   ], "copilot", { accountScope: input.accountScope, signal: input.signal, label: "copilot:summarize", onText: input.onText });
-  if (!answer) return noAiMessage();
+  if (!answer) return noAiMessage(writerText(input)("noAi"));
   return makeAssistantMessage("assistant", answer.trim());
 }
 
@@ -68,7 +69,7 @@ export async function reviewCurrentContext(input: PromptInput & { book: BookEntr
     buildSystemMessage(input, "You are Narrarium's editorial reviewer. Review the requested chapter or paragraph using the complete text supplied below. Do not claim that a repository file is missing when its contents are included. Give concrete strengths, issues, and specific next actions. Preserve facts; do not invent canon.", undefined, "tag"),
     buildUserMessage(input, request),
   ], "review", { accountScope: input.accountScope, signal: input.signal, label: "copilot:review", onText: input.onText });
-  if (!answer) return noAiMessage();
+  if (!answer) return noAiMessage(writerText(input)("noAi"));
   return makeAssistantMessage("assistant", answer.trim());
 }
 
@@ -84,6 +85,6 @@ export async function answerFromContext(input: PromptInput & { book: BookEntry |
     buildSystemMessage(input, "You are Narrarium's contextual writing copilot. Answer only from the provided repository context and the complete target text supplied below. Do not ask the user to attach or name a repository file when the text has already been loaded.", undefined, "tag"),
     buildUserMessage(input, request),
   ], capability, { accountScope: input.accountScope, signal: input.signal, label: capability, onText: input.onText });
-  if (!answer) return noAiMessage();
+  if (!answer) return noAiMessage(writerText(input)("noAi"));
   return makeAssistantMessage("assistant", answer.trim());
 }

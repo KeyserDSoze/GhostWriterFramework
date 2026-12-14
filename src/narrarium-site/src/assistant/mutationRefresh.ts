@@ -1,6 +1,7 @@
 import { getExistingLocalBookStructure } from "@/repository/repositoryService";
 import { useBooksStore } from "@/store/booksStore";
 import type { BookEntry } from "@/types/settings";
+import type { BookStructure } from "@/types/book";
 import type { AssistantMessage } from "@/assistant/store";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 
@@ -31,4 +32,16 @@ export async function refreshBookAfterMutation(input: {
   const local = await getExistingLocalBookStructure(input.book.id, input.book.owner, input.book.repo, input.branch, identity);
   // Without a working copy of that branch the structure stays invalidated: the book's pages load it again from their own working copy.
   if (local?.structure.loadedBranch === input.branch) useBooksStore.getState().setStructure(input.book.id, local.structure, generation);
+}
+
+/**
+ * The book's structure as the turn's own writes left it, for the calls that follow in the same turn («create chapter 5, then write its resume»): the same reload as
+ * `refreshBookAfterMutation`, which gives it back. `null` when the book has no working copy of the branch to read it from (the next calls then see what the turn began with).
+ */
+export async function reloadStructureAfterWrite(input: { book: BookEntry; token: string; branch: string }): Promise<BookStructure | null> {
+  const generation = useBooksStore.getState().invalidateStructure(input.book.id);
+  const local = await getExistingLocalBookStructure(input.book.id, input.book.owner, input.book.repo, input.branch, localWorkspaceScope());
+  if (local?.structure.loadedBranch !== input.branch) return null;
+  useBooksStore.getState().setStructure(input.book.id, local.structure, generation);
+  return local.structure;
 }

@@ -7,7 +7,7 @@ import { compareBranches, createBranchFromBase, createPullRequest, deleteFile, g
 import { confirmPullRequestProposal } from "@/assistant/pullRequestProposal";
 import { githubNeededMessage } from "@/assistant/tools/runtimeContract";
 import { githubRemoteAvailability } from "@/github/remoteAvailability";
-import { isBibleProposal, isOutlineProposal, sourceRevisionFromFiles } from "@/assistant/actionValidation";
+import { isBibleProposal, isOutlineProposal, recreatesFile, sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { markFileUpdatesUndone } from "@/assistant/multiFileOperation";
 import { optionalRepositoryRead } from "@/repository/repositoryError";
@@ -282,10 +282,12 @@ export function useApplyActions(c: PanelCtx) {
         if (!scriptResult) delivery = (await commitAndPushTextFileMutation({ token, book, branch, expectedRemoteHeadSha, mutations, message: messageText, signal })).delivery;
       }
       if (!ownsConfirmedMutation(operation)) return;
-      const nextUpdates = markFileUpdatesUndone(action.updates, applied.map((update) => update.path));
-      const nextRevisions = { ...action.sourceRevisions };
-      await Promise.all(applied.map(async (update) => { nextRevisions[update.path] = scriptResult?.revisions[update.path]?.hash ?? (update.previousContent == null ? null : await sha256Text(update.previousContent)); }));
-      useAssistantStore.getState().updateMessage(message.id, { action: { ...action, kind: "apply-file-updates", updates: nextUpdates, sourceRevision: sourceRevisionFromFiles(nextRevisions), sourceRevisions: nextRevisions, generatedAt: new Date().toISOString() }, text: `${message.text}\n\n${t("assistant.undoApplied")}`, mutation: { changedPaths: (scriptResult?.changedPaths ?? applied.map((update) => update.path)).sort(), refresh: "book-structure-and-context" } });
+      // A file the Undo put back has no update to apply again (the write that deleted it is not offered back as a proposal): it leaves the action with its revision.
+      const putBack = new Set(applied.filter((update) => recreatesFile(update)).map((update) => update.path));
+      const nextUpdates = markFileUpdatesUndone(action.updates, applied.map((update) => update.path)).filter((update) => !putBack.has(update.path));
+      const nextRevisions = Object.fromEntries(Object.entries(action.sourceRevisions ?? {}).filter(([path]) => !putBack.has(path)));
+      await Promise.all(applied.filter((update) => !putBack.has(update.path)).map(async (update) => { nextRevisions[update.path] = scriptResult?.revisions[update.path]?.hash ?? (update.previousContent == null ? null : await sha256Text(update.previousContent)); }));
+      useAssistantStore.getState().updateMessage(message.id, { action: !nextUpdates.length ? undefined : { ...action, kind: "apply-file-updates", updates: nextUpdates, sourceRevision: sourceRevisionFromFiles(nextRevisions), sourceRevisions: nextRevisions, generatedAt: new Date().toISOString() }, text: `${message.text}\n\n${t("assistant.undoApplied")}`, mutation: { changedPaths: (scriptResult?.changedPaths ?? applied.map((update) => update.path)).sort(), refresh: "book-structure-and-context" } });
       toastDelivery("undo", t("assistant.toastUndoApplied"), delivery, scriptResult?.warningCount ? scriptResult.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") : undefined);
       // As after applying: the message first, then the reload of the book, which ends this operation.
       await refreshBookAfterMutation({ book, token, branch }).catch(() => undefined);

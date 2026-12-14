@@ -158,6 +158,25 @@ describe.each([["en"], ["it"]] as const)("the card of «Proposed changes» for f
     expect(await text("notes/b.md"), "keeping the author's version writes nothing of the proposal").toBe(NOTE_B);
   }, 60_000);
 
+  it("after «Keep mine» on the file in conflict, the other file of the proposal can still be applied, and is written", async () => {
+    await setup(() => proposal([["notes/a.md", NOTE_A_NEW, NOTE_A], ["notes/b.md", NOTE_B_NEW, NOTE_B]]));
+    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: "notes/a.md", content: NOTE_A_EDITED }]);
+    mount();
+    fireEvent.click(within(await card()).getByRole("button", { name: i18n.t("assistant.applyAllFiles") }));
+    const choice = await screen.findByRole("group", { name: i18n.t("copilotApply.conflictChoice.title") });
+    fireEvent.click(within(choice).getByRole("button", { name: i18n.t("copilotApply.conflictChoice.keepMineFor", { file: "notes/a.md" }) }));
+    await waitFor(() => expect(statuses()).toEqual([["notes/b.md", "pending"]]));
+
+    const left = await card();
+    const details = Array.from(left.querySelectorAll("details"));
+    expect(details).toHaveLength(1);
+    fireEvent.click(within(details[0]).getByRole("button", { name: i18n.t("assistant.applyThisFile") }));
+
+    await waitFor(async () => expect(await text("notes/b.md")).toBe(NOTE_B_NEW));
+    expect(await text("notes/a.md"), "the author's version stays").toBe(NOTE_A_EDITED);
+    await waitFor(() => expect(stored().action?.kind).toBe("undo-file-updates"));
+  }, 60_000);
+
   it("says before applying that a scene of a frozen chapter is in the proposal, and applies it as asked", async () => {
     const path = `chapters/${FROZEN_SLUG}/001-the-water.md`;
     await setup(() => proposal([[path, FROZEN_SCENE_NEW, FROZEN_SCENE]]));

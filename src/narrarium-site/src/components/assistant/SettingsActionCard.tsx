@@ -2,13 +2,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, CircleAlert, Loader2, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { liveRouteChangeDeps, executeRouteChange, undoRouteChange } from "@/assistant/pages/routeChanges";
-import { executePilotEdit } from "@/assistant/pages/autopilot";
+import { liveRouteChangeDeps, undoRouteChange } from "@/assistant/pages/routeChanges";
+import { confirmSettingsAction } from "@/assistant/pages/settingsActionConfirm";
 import { useAssistantStore, type AssistantAction, type AssistantMessage } from "@/assistant/store";
 import type { SettingsActionOutcome } from "@/assistant/settingsActions";
-import { loadAutopilotRuntime } from "@/autopilot/loader";
 import { useSettingsStore } from "@/store/settingsStore";
-import { resolveWorkingCopyToken, type RoutingTaskKind } from "@/types/settings";
+import type { RoutingTaskKind } from "@/types/settings";
 import "@/i18n/settingsCopilot";
 
 type SettingsAction = Extract<AssistantAction, { kind: "confirm-route-change" | "confirm-pilot-edit" }>;
@@ -48,14 +47,7 @@ export function SettingsActionCard({ message, busy, enabled, branch }: SettingsA
     if (running || outcome) return;
     setRunning(true);
     try {
-      if (action.kind === "confirm-route-change") {
-        record(await executeRouteChange(action, await liveRouteChangeDeps(), italian));
-      } else {
-        const book = settings.books.find((entry) => entry.id === action.bookId);
-        record(await executePilotEdit({ action, book, branch, token: book ? resolveWorkingCopyToken(book, settings) : "", settings, italian, runtime: await loadAutopilotRuntime() }));
-      }
-    } catch (error) {
-      record({ status: "failed", text: error instanceof Error ? error.message : String(error), at: new Date().toISOString() });
+      await confirmSettingsAction(message, { branch });
     } finally {
       setRunning(false);
     }

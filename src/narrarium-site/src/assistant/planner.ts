@@ -2,6 +2,9 @@ import type { LoadedWriterContext } from "@/assistant/context";
 import type { AssistantAction } from "@/assistant/store";
 import { hasAssistantActionProvenance, sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import type { Chapter } from "@/types/book";
+import { matchPageContained } from "@/assistant/navigationResolver";
+import { buildNavigationTargets } from "@/assistant/voice/navigationTargets";
+import i18next from "i18next";
 import { resolveChapterTarget, resolveParagraphTarget } from "@/assistant/targetRules";
 import { isReaderEvaluationsNavigationPrompt } from "@/assistant/orchestratorRules";
 
@@ -32,6 +35,8 @@ export function readAloudReplaySource(action: ReadAloudAction): { bookId: string
     ? { bookId: action.bookId, owner: action.owner, repo: action.repo, branch: action.branch }
     : null;
 }
+
+const pageLabel = (key: string): string => String(i18next.t(key));
 
 const READ_KEYWORDS = /\b(leggi|leggimi|leggile|leggilo|riproduci|ascolta|recita|read|read aloud|read out|play)\b/i;
 const NAV_KEYWORDS = /\b(apri|apre|aprimi|vai|va'|vammi|portami|mostra|mostrami|naviga|open|go to|goto|show me|show|navigate|take me|jump to)\b/i;
@@ -84,10 +89,10 @@ export function resolveNavigateAction(
 ): NavigateAction | null {
   const lower = prompt.toLowerCase();
   if (!NAV_KEYWORDS.test(lower)) return null;
-  if (/\b(impostazion|settings|preferenz)\b/.test(lower) && !/\b(libro|book)\b/.test(lower)) {
-    return { kind: "navigate", to: `/app/settings`, label: "Settings" };
+  if (!bookId) {
+    const page = matchPageContained(prompt, buildNavigationTargets({ t: pageLabel }));
+    return page ? { kind: "navigate", to: page.to, label: page.label } : null;
   }
-  if (!bookId) return null;
   const base = `/app/books/${bookId}`;
   const routeTarget = routeNavigationTarget(context);
   const chapterResolution = resolveChapterTarget(prompt, context.structure?.chapters ?? [], context.chapter);
@@ -110,25 +115,9 @@ export function resolveNavigateAction(
     return { kind: "navigate", to: `${base}/chapters/${chapter.slug}/paragraphs/${paragraph.number}`, label: `${chapter.title} · ${paragraph.title}` };
   }
 
-  if (/\b(reader|lettore|lettura)\b/.test(lower)) {
-    return { kind: "navigate", to: `${base}/reader`, label: "Reader" };
-  }
-  if (/\b(research|ricerca|ricerche)\b/.test(lower)) {
-    return { kind: "navigate", to: `${base}/research`, label: "Research" };
-  }
-  if (/\b(export|esporta|esportazione|epub|pdf)\b/.test(lower)) {
-    return { kind: "navigate", to: `${base}/export`, label: "Export" };
-  }
-  if (/\b(dashboard|cruscotto|panoramica)\b/.test(lower)) {
-    return { kind: "navigate", to: `${base}/dashboard`, label: "Dashboard" };
-  }
-  if (/\b(assets|risorse|immagini|media)\b/.test(lower)) {
-    return { kind: "navigate", to: `${base}/assets`, label: "Assets" };
-  }
-  if (/\b(ghostwriter|ghostwriters|autor)\b/.test(lower)) {
-    return { kind: "navigate", to: `${base}/ghostwriters`, label: "Ghostwriters" };
-  }
-  if (/\b(impostazion|settings|preferenz)\b/.test(lower)) return { kind: "navigate", to: `${base}/settings`, label: "Book settings" };
+  // The pages of the app and of the book: the one table the voice commands read too (`voice/navigationTargets.ts`); the chapters are resolved below, with the open page as the default.
+  const page = matchPageContained(prompt, buildNavigationTargets({ bookId, t: pageLabel }), (target) => target.id.startsWith("chapter:") || (target.id === "page:book" && (chapterResolution.explicit || paragraphResolution.explicit)));
+  if (page) return { kind: "navigate", to: page.to, label: page.label };
 
   if (/\b(paragrafo|paragraph|scena|scene)\b/.test(lower) && routeTarget?.paragraphNum) {
     return { kind: "navigate", to: `${base}/chapters/${routeTarget.chapterId}/paragraphs/${routeTarget.paragraphNum}`, label: `Paragraph ${routeTarget.paragraphNum}` };

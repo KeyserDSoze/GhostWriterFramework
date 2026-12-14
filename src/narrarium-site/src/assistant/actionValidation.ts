@@ -110,7 +110,16 @@ export function isWholeProposal(action: AssistantAction): boolean {
   return (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") && Array.isArray(action.updates) && action.updates.length > 0 && wholeUpdates(action.updates);
 }
 
-function validUpdates(updates: unknown, many = false): boolean {
+/**
+ * An update of an Undo that puts back a file the write deleted (a legacy record the readers' evaluation replaced): the file is gone now (`content: null`, no hash) and
+ * the text it had is kept. It is run only if the file is still absent when the Undo is taken.
+ */
+export function recreatesFile(update: unknown): boolean {
+  const entry = update as { content?: unknown; appliedHash?: unknown; previousContent?: unknown } | null;
+  return Boolean(entry) && typeof entry === "object" && entry!.content === null && entry!.appliedHash === null && typeof entry!.previousContent === "string";
+}
+
+function validUpdates(updates: unknown, many = false, undoOfWrite = false): boolean {
   if (!Array.isArray(updates) || updates.length === 0) return false;
   const whole = many || wholeUpdates(updates);
   const deletable = deletableWholeUpdates(updates);
@@ -118,7 +127,7 @@ function validUpdates(updates: unknown, many = false): boolean {
   return updates.every((update) => (
     update && typeof update === "object"
     && safePath((update as { path?: unknown }).path)
-    && (typeof (update as { content?: unknown }).content === "string" || (deletable && (update as { content?: unknown }).content === null && isDeletableProposalPath((update as { path: string }).path)))
+    && (typeof (update as { content?: unknown }).content === "string" || (deletable && (update as { content?: unknown }).content === null && isDeletableProposalPath((update as { path: string }).path)) || (undoOfWrite && recreatesFile(update)))
   ));
 }
 
@@ -133,7 +142,7 @@ export function isValidAssistantActionShape(action: AssistantAction): boolean {
   if (!action || typeof action !== "object" || typeof action.kind !== "string") return false;
   if (action.kind === "apply-paragraph-rewrite") return safePath(action.paragraphPath) && typeof action.proposedBody === "string";
   // The Undo of a write the chat made at once (and the proposal it becomes once taken) may hold every file the writer wrote, the evaluations of a whole chapter: the app made it, not a model.
-  if (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") return validUpdates(action.updates, (IMMEDIATE_WRITER_IDS as readonly string[]).includes(action.toolId ?? "")) && revisionsMatchUpdates(action);
+  if (action.kind === "apply-file-updates" || action.kind === "undo-file-updates") return validUpdates(action.updates, (IMMEDIATE_WRITER_IDS as readonly string[]).includes(action.toolId ?? ""), action.kind === "undo-file-updates" && (IMMEDIATE_WRITER_IDS as readonly string[]).includes(action.toolId ?? "")) && revisionsMatchUpdates(action);
   if (action.kind === "switch-book-branch") return typeof action.branchName === "string" && isValidGitBranchName(action.branchName);
   if (action.kind === "confirm-create-pull-request") return isValidGitBranchName(action.base) && isValidGitBranchName(action.head) && action.base !== action.head
     && typeof action.title === "string" && action.title.trim().length > 0 && typeof action.body === "string"
