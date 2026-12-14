@@ -130,7 +130,7 @@ export async function auditNavigationFromPrompt(input: PromptInput & { book: Boo
   const params = operation === "open" ? auditFiltersFromPrompt(input.prompt) : new URLSearchParams();
   const query = params.toString();
   const href = `${auditTargetHref(structure, target)}${query ? `?${query}` : ""}`;
-  const said = t(`audit.verb.${operation}`, { title: resolved.title });
+  const said = t(`auditReport.verb.${operation}`, { title: resolved.title });
   const toolId = operation === "run" ? "run-audit" : operation === "open" ? "open-audit" : operation === "update" ? "update-audit" : "delete-audit";
   if (operation === "open") {
     return { id: crypto.randomUUID(), role: "assistant", text: said, action: { kind: "navigate", to: href, label: t("auditReport.label") } };
