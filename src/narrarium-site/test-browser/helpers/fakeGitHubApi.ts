@@ -15,8 +15,10 @@ export interface FakeApiRepository {
   description?: string;
   archived?: boolean;
   branch?: string;
-  /** What it holds: a Narrarium book (`book.md`), nothing, or other files. Default: a book. */
-  holds?: "book" | "empty" | "other";
+  /** What it holds: a Narrarium book of the old layout (`book.md`), a project (`project.md`, given by `projectMd`), nothing, or other files. Default: a book. */
+  holds?: "book" | "project" | "empty" | "other";
+  /** The text of its `project.md`, served raw when it holds a project. */
+  projectMd?: string;
 }
 
 export interface FakeApiOptions {
@@ -93,6 +95,8 @@ export function installFakeGitHubApi(options: FakeApiOptions = {}) {
       const result = page(items, url);
       return json({ total_count: items.length, repositories: result.slice }, 200, result.headers);
     }
+    const project = /^\/repos\/([^/]+)\/([^/]+)\/contents\/project\.md$/.exec(path);
+    if (project) { const found = find(project[1], project[2]); return found?.holds === "project" ? new Response(found.projectMd ?? "", { status: 200, headers: { "content-type": "application/vnd.github.raw" } }) : json({ message: "Not Found" }, 404); }
     const contents = /^\/repos\/([^/]+)\/([^/]+)\/contents\/book\.md$/.exec(path);
     if (contents) { const found = find(contents[1], contents[2]); return found && (found.holds ?? "book") === "book" ? json({ name: "book.md" }) : json({ message: "Not Found" }, 404); }
     const ref = /^\/repos\/([^/]+)\/([^/]+)\/git\/ref\/heads\/.+$/.exec(path);

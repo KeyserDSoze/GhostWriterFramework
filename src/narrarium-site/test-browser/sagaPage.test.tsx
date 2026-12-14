@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOOK_FILE, SAGA_FILE, addBookToSaga, readBookSagaLink, readSagaManifest, sagaManifestChanges } from "narrarium-engine";
+import { BOOK_FILE, SAGA_FILE, addBookToSaga, newSagaManifest, readBookSagaLink, readSagaManifest, sagaManifestChanges } from "narrarium-engine";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(async () => true), reload: vi.fn(), structure: null as unknown }));
 
@@ -22,7 +22,9 @@ import { browserSagaPorts } from "@/saga/sagaPorts";
 import { openSagaProject } from "@/saga/sagaView";
 import { addExistingBookToSaga, createSagaProject, updateVolume } from "@/saga/sagaActions";
 import { chooseOption, polyfillRadix } from "./helpers/radix";
+import { addSagaToProject, browserProjectPorts, createProject } from "@/project/projectActions";
 import { createLocalOnlyBook, resetLocalWorkspace } from "./helpers/localFirst";
+import { sagaRepositoryFiles } from "@/saga/sagaModel";
 import { accessibilityProblems } from "./helpers/a11y";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
@@ -51,12 +53,14 @@ function open(saga: BookEntry) {
   );
 }
 
+/** A project with books that are in no saga, and a saga that lists none yet. */
 async function sagaWith(...titles: string[]): Promise<{ saga: BookEntry; books: BookEntry[] }> {
-  const { entry: saga } = await createSagaProject(ports(), { title: "The Glass Chronicles", language: "en", description: "Three books of glass." });
-  const books: BookEntry[] = [];
-  for (const title of titles) books.push((await createLocalOnlyBook(title)).book);
-  useSettingsStore.setState((state) => ({ settings: { ...state.settings, books: [...state.settings.books, ...books] } }));
-  return { saga, books };
+  if (!titles.length) return { saga: (await createSagaProject(ports(), { title: "The Glass Chronicles", language: "en", description: "Three books of glass." })).entry, books: [] };
+  const projectPorts = browserProjectPorts({ save: mocks.save });
+  const created = await createProject(projectPorts, { storage: "local-only", title: "The Glass Chronicles", language: "en", books: titles.map((title) => ({ title })) });
+  const outcome = await addSagaToProject(projectPorts, created.entries[0], { title: "The Glass Chronicles", description: "Three books of glass." });
+  if (outcome.status !== "done") throw new Error(JSON.stringify(outcome));
+  return { saga: entryOf(outcome.entries[0].id), books: created.entries.map((entry) => entryOf(entry.id)) };
 }
 
 async function add(saga: BookEntry, book: BookEntry) {
@@ -116,7 +120,7 @@ describe.each(["en", "it"] as const)("the page of a saga (%s)", (language) => {
     expect(accessibilityProblems()).toEqual([]);
   });
 
-  it("adds an existing book of the library: both repositories and the library say it", async () => {
+  it("adds a book of the saga's project: the saga, the book and the library say it, in one commit", async () => {
     const { saga, books: [book, other] } = await sagaWith("The First Pane", "A Lone Novel");
     open(entryOf(saga.id));
     expect(await screen.findByText(t("saga.page.volumes.empty"))).toBeInTheDocument();
@@ -126,13 +130,38 @@ describe.each(["en", "it"] as const)("the page of a saga (%s)", (language) => {
 
     await waitFor(() => expect(status()).toHaveTextContent(t("saga.page.result.added", { book: "The First Pane", order: 1 })));
     const link = await linkOf(book);
-    expect(link.uid).toMatch(/^bk-/);
+    expect(link.uid).toBe(book.bookUid);
     expect(link.saga).toBe((await manifestOf(saga)).id);
     expect((await manifestOf(saga)).books.map((entry) => entry.ref)).toEqual([`book:${link.uid}`]);
     expect(entryOf(book.id).sagaId).toBe(saga.id);
     expect(entryOf(other.id).sagaId).toBeUndefined();
     await waitFor(async () => expect(await volumes()).toHaveLength(1));
-    expect(screen.getByRole("link", { name: t("saga.page.add.createNew") })).toHaveAttribute("href", `/app/books/add?saga=${saga.id}`);
+  });
+
+  it("creates a new book in the saga's project right on the page: no navigation, its folder, its line in project.md and its link in one commit", async () => {
+    const { saga } = await sagaWith();
+    open(entryOf(saga.id));
+    expect(await screen.findByText(t("saga.page.volumes.empty"))).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(t("saga.page.add.newTitle")), { target: { value: "Alessandro" } });
+    fireEvent.click(screen.getByRole("button", { name: t("saga.page.add.createSubmit") }));
+
+    await waitFor(() => expect(status()).toHaveTextContent(t("saga.page.result.bookCreated", { book: "Alessandro" })));
+    const book = library().find((entry) => entry.name === "Alessandro")!;
+    expect(book).toMatchObject({ root: "books/book_001", projectId: saga.projectId, sagaId: saga.id });
+    expect((await manifestOf(saga)).books.map((entry) => [entry.title, entry.readingOrder])).toEqual([["Alessandro", 1]]);
+    expect(await linkOf(book)).toEqual({ uid: book.bookUid, saga: (await manifestOf(saga)).id });
+    expect(screen.getByTestId("where")).toHaveTextContent(`/app/books/${saga.id}/saga`);
+    await waitFor(async () => expect(await volumes()).toHaveLength(1));
+  });
+
+  it("says a saga of its own repository (the old layout) takes no volumes any more, and offers no form", async () => {
+    const copy = await createLocalOnlyBook("Old", sagaRepositoryFiles(newSagaManifest({ title: "Old", language: "en" })));
+    const old: BookEntry = { ...copy.book, kind: "saga" };
+    useSettingsStore.setState((state) => ({ settings: { ...state.settings, books: [old] } }));
+    open(old);
+    expect(await screen.findByText(t("saga.page.add.legacy"))).toBeInTheDocument();
+    expect(screen.queryByLabelText(t("saga.page.add.newTitle"))).toBeNull();
   });
 
   it("moves a volume with the arrows: only the reading order changes", async () => {
@@ -178,19 +207,16 @@ describe.each(["en", "it"] as const)("the page of a saga (%s)", (language) => {
     // The saga's side was written, the book's was not: as after a failure between the two commits.
     const sagaStore = storeOf(saga);
     const file = (await sagaStore.read(SAGA_FILE))!;
-    const bookStore = storeOf(book);
-    const bookFile = (await bookStore.read(BOOK_FILE))!;
-    await bookStore.commit([{ path: BOOK_FILE, content: bookFile.content.replace("type: book", "type: book\nuid: bk-halfdone0001"), expectedHash: bookFile.hash }], "uid");
-    const added = addBookToSaga(readSagaManifest(file.content).value, { ref: "book:bk-halfdone0001", title: "The First Pane" }, new Date());
+    const added = addBookToSaga(readSagaManifest(file.content).value, { ref: `book:${book.bookUid}`, title: "The First Pane" }, new Date());
     await sagaStore.commit(sagaManifestChanges(file, added.manifest), "half");
     open(entryOf(saga.id));
 
     const issues = await screen.findByRole("region", { name: t("saga.page.issues.title") });
-    expect(within(issues).getByText(/bk-halfdone0001/)).toHaveTextContent("The First Pane");
+    expect(within(issues).getByText(/The First Pane/)).toBeInTheDocument();
     fireEvent.click(within(issues).getByRole("button", { name: t("saga.page.issues.repair") }));
 
     await waitFor(() => expect(status()).toHaveTextContent(t("saga.page.result.repaired", { book: "The First Pane" })));
-    expect(await linkOf(book)).toEqual({ uid: "bk-halfdone0001", saga: (await manifestOf(saga)).id });
+    expect(await linkOf(book)).toEqual({ uid: book.bookUid, saga: (await manifestOf(saga)).id });
     expect(entryOf(book.id).sagaId).toBe(saga.id);
     await waitFor(() => expect(screen.queryByRole("region", { name: t("saga.page.issues.title") })).not.toBeInTheDocument());
   });

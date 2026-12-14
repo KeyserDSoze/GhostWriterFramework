@@ -52,12 +52,16 @@ async function repositoryOf(page: Page, bookId: string): Promise<string> {
   return repoId!;
 }
 
+// A book made in the app is the first book of a new project: its files are in its folder of the repository.
+const BOOK_ROOT = "books/book_001";
+
 async function write(page: Page, repoId: string, writes: Array<{ path: string; text: string }>): Promise<void> {
-  const result = await page.evaluate(({ repoId, writes }) => window.__narrariumE2e!.writePrimaryFiles(repoId, writes), { repoId, writes });
+  const result = await page.evaluate(({ repoId, writes }) => window.__narrariumE2e!.writePrimaryFiles(repoId, writes), { repoId, writes: writes.map((file) => ({ ...file, path: `${BOOK_ROOT}/${file.path}` })) });
   expect(result.error).toBeNull();
 }
 
-async function fileText(page: Page, repoId: string, path: string): Promise<string | null> {
+async function fileText(page: Page, repoId: string, bookPath: string): Promise<string | null> {
+  const path = `${BOOK_ROOT}/${bookPath}`;
   return page.evaluate(({ repoId, path }) => new Promise<string | null>((resolve, reject) => {
     const open = indexedDB.open("narrarium-local-repositories");
     open.onerror = () => reject(open.error);

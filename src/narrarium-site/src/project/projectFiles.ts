@@ -31,7 +31,7 @@ export function projectReadme(title: string, folders: readonly string[]): string
     ...books,
     "- `sagas/` holds a saga: its `saga.md` and the canon its books share.",
     "- `reader/` is the reader site; its `.env` points `NARRARIUM_BOOK_ROOT` at the book.",
-    "- `.github/`, `.opencode/`, `.claude/`, `.vscode/`, `scripts/` and `manuscript.yaml` are the tooling of the whole repository.",
+    "- `.github/`, `.opencode/`, `.claude/`, `.vscode/`, and `scripts/` are the tooling of the whole repository; `manuscript.yaml` and `build/` are each book's, in its folder.",
     "",
   ].join("\n");
 }
@@ -42,8 +42,8 @@ export interface BookFolderInput extends InitialBookInput {
 }
 
 /**
- * The files of one book, relative to its folder: the site's scaffold (`buildInitialBookFiles`, without the repository's `README.md`), plus the files the
- * template's own book has and the scaffold lacks, except the ones the site owns (when a template is given), plus the outline of the chosen size. Sorted by path.
+ * The files of one book, relative to its folder: the site's scaffold (`buildInitialBookFiles`, without the repository's `README.md`), with the files the
+ * template's own book has laid over them, except the ones the site owns (when a template is given: what the scaffolder writes wins, as it always did), plus the outline of the chosen size. Sorted by path.
  */
 export function bookFolderFiles(template: BookTemplate | null, input: BookFolderInput): ProjectFileSpec[] {
   const files = new Map<string, string>();
@@ -52,7 +52,7 @@ export function bookFolderFiles(template: BookTemplate | null, input: BookFolder
     const prefix = `${TEMPLATE_BOOK_ROOT}/`;
     for (const file of templateFiles(template, input.title)) {
       const relative = file.path.slice(prefix.length);
-      if (file.path.startsWith(prefix) && !isSiteOwnedPath(relative) && !files.has(relative)) files.set(relative, file.content);
+      if (file.path.startsWith(prefix) && !isSiteOwnedPath(relative)) files.set(relative, file.content);
     }
   }
   for (const file of input.files ?? []) files.set(file.path, file.content);

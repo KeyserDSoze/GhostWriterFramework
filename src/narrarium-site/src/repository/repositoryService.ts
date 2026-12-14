@@ -1649,7 +1649,7 @@ export async function recloneLocalWorkingCopy(input: {
   signal?: AbortSignal;
   /** A recovery that tells its steps, limits its requests and can be stopped before the copy is replaced. */
   recovery?: RecoveryContext;
-}): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; cloned: boolean }> {
+}): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; cloned: boolean; healed?: { root: string; bookUid?: string } }> {
   if (!input.branch) throw new Error("An exact branch is required to re-clone a local working copy.");
   const recovering = input.recovery;
   const scope = operationScope({ bookId: input.bookId, owner: input.book.owner, repo: input.book.repo, branch: input.branch, accountIdentity: input.accountIdentity });
@@ -1696,7 +1696,15 @@ export async function recloneLocalWorkingCopy(input: {
     }
     recovering.facts({ localFiles: stored });
   }
-  const result = { meta, structure: await buildLocalBookStructure(meta, input.book), cloned: true };
+  // An entry from before the repository became a project has no root: the project says which one it is (the same correction as when the book is opened).
+  let healed: { root: string; bookUid?: string } | undefined;
+  let structure: BookStructure;
+  try { structure = await buildLocalBookStructure(meta, input.book); } catch (error) {
+    if (!isRepositoryLayoutError(error) || !error.healed) throw error;
+    healed = error.healed;
+    structure = await buildLocalBookStructure(meta, { ...input.book, root: healed.root, ...(healed.bookUid ? { bookUid: healed.bookUid } : {}) });
+  }
+  const result = { meta, structure, cloned: true, ...(healed ? { healed } : {}) };
   await addLocalRepoLog(result.meta.id, scope, "reset", "Recloned local working copy");
   return result;
 }

@@ -20,12 +20,14 @@ const mocks = vi.hoisted(() => ({
   created: [] as Array<{ kind: "local" | "github"; book?: BookEntry; files?: Array<{ path: string; content: string }> }>,
 }));
 
+// A new book is the first book of a new project: the repository is made with every file of the project, the book's in `books/book_001/`.
 vi.mock("@/repository/repositoryService", () => ({
-  createLocalOnlyBookRepository: vi.fn(async (input: { book: BookEntry; files?: Array<{ path: string; content: string }> }) => {
+  createLocalOnlyProjectRepository: vi.fn(async (input: { book: BookEntry; files: Array<{ path: string; content: string }> }) => {
     mocks.created.push({ kind: "local", book: input.book, files: input.files });
     return {};
   }),
 }));
+const BOOK = "books/book_001/";
 // The repository is made by the creation service (see bookRepository.test.ts for the service itself): this page gives it the files and shows its result.
 vi.mock("@/github/bookRepository", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/github/bookRepository")>()),
@@ -109,10 +111,10 @@ describe("the sizes of a new book", () => {
     await waitFor(() => expect(mocks.created).toHaveLength(1));
     const preset = AUTOPILOT_PRESETS.find((entry) => entry.id === id)!;
     const files = created().files!;
-    const brief = files.find((file) => file.path === "outline/_brief.md")!;
+    const brief = files.find((file) => file.path === `${BOOK}outline/_brief.md`)!;
     expect(parseOutlineBrief(brief.content).brief.wordsPerScene).toBe(preset.wordsPerScene);
-    const entries = files.filter((file) => parseOutlineChapterPath(file.path));
-    expect(entries.map((file) => parseOutlineChapterPath(file.path)!.number)).toEqual(Array.from({ length: preset.chapters }, (_, index) => index + 1));
+    const entries = files.filter((file) => file.path.startsWith(BOOK) && parseOutlineChapterPath(file.path.slice(BOOK.length)));
+    expect(entries.map((file) => parseOutlineChapterPath(file.path.slice(BOOK.length))!.number)).toEqual(Array.from({ length: preset.chapters }, (_, index) => index + 1));
     for (const entry of entries) {
       const document = parseMarkdown(entry.content);
       expect(document.frontmatter.title, entry.path).toBeUndefined();
@@ -127,7 +129,7 @@ describe("the sizes of a new book", () => {
     title("The Glass Harbor");
     createLocal();
     await waitFor(() => expect(mocks.created).toHaveLength(1));
-    expect(created().files).toBeUndefined();
+    expect(created().files!.some((file) => file.path.startsWith(`${BOOK}outline/`))).toBe(false);
     expect(created().book?.startPreset).toBeUndefined();
   });
 
@@ -141,9 +143,10 @@ describe("the sizes of a new book", () => {
     fireEvent.click(screen.getByRole("button", { name: t("addBook.createRepo") }));
     await waitFor(() => expect(mocks.created).toHaveLength(1));
     expect(created().kind).toBe("github");
-    expect((created().files ?? []).filter((file) => parseOutlineChapterPath(file.path))).toHaveLength(AUTOPILOT_PRESETS[0].chapters);
+    expect((created().files ?? []).filter((file) => file.path.startsWith(BOOK) && parseOutlineChapterPath(file.path.slice(BOOK.length)))).toHaveLength(AUTOPILOT_PRESETS[0].chapters);
     const paths = (created().files ?? []).map((file) => file.path);
-    for (const path of ["book.md", "outline/_brief.md", "reader/package.json", ".github/workflows/deploy-reader-pages.yml", ".github/copilot-instructions.md", "opencode.jsonc"]) expect(paths, path).toContain(path);
+    for (const path of ["project.md", `${BOOK}book.md`, `${BOOK}outline/_brief.md`, "reader/package.json", ".github/workflows/deploy-reader-pages.yml", ".github/copilot-instructions.md", "opencode.jsonc"]) expect(paths, path).toContain(path);
+    expect(paths).not.toContain("book.md");
     expect(vi.mocked(createCompleteBookRepository)).toHaveBeenCalledWith(expect.objectContaining({ token: "github_pat_test", name: "book-the-glass-harbor", visibility: "private", existing: "error", pages: "skip" }));
     expect(useSettingsStore.getState().settings.books[useSettingsStore.getState().settings.books.length - 1]?.startPreset).toBe("story");
     // The result stays on the screen until the user opens the book: what could not be done is on it.

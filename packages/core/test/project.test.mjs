@@ -32,13 +32,13 @@ test("a project is written as project.md, books/book_001 and the tooling once at
     const result = await initializeProjectRepo(root, { title: "Names", language: "it" });
     assert.equal(result.folder, "book_001");
     assert.equal(result.bookRootPath, path.join(root, "books", "book_001"));
-    for (const file of ["project.md", "opencode.jsonc", "manuscript.yaml", ".github/copilot-instructions.md", ".opencode/commands/resume-book.md", "scripts/run-manuscript.mjs", "books/book_001/book.md", "books/book_001/chapters", "books/book_001/conversations/README.md"]) {
+    for (const file of ["project.md", "opencode.jsonc", "books/book_001/manuscript.yaml", ".github/copilot-instructions.md", ".opencode/commands/resume-book.md", "scripts/run-manuscript.mjs", "books/book_001/book.md", "books/book_001/chapters", "books/book_001/conversations/README.md"]) {
       assert.ok(await exists(path.join(root, file)), `${file} exists`);
     }
     for (const file of ["book.md", "chapters", ".opencode", ".github", "opencode.jsonc", "manuscript.yaml"]) {
-      assert.equal(await exists(path.join(root, file)), file === ".opencode" || file === ".github" || file === "opencode.jsonc" || file === "manuscript.yaml", `${file} at the root`);
+      assert.equal(await exists(path.join(root, file)), file === ".opencode" || file === ".github" || file === "opencode.jsonc", `${file} at the root (manuscript.yaml is the book's, in its folder)`);
     }
-    for (const file of [".opencode", ".github", ".claude", ".vscode", "opencode.jsonc", "manuscript.yaml", "scripts/run-manuscript.mjs"]) {
+    for (const file of [".opencode", ".github", ".claude", ".vscode", "opencode.jsonc", "scripts/run-manuscript.mjs"]) {
       assert.equal(await exists(path.join(root, "books", "book_001", file)), false, `${file} is not repeated in the book folder`);
     }
     const layout = await detectLayout(root);
@@ -236,17 +236,71 @@ test("the manuscript runner of a project builds the chosen book from the project
     const runner = path.join(root, "scripts", "run-manuscript.mjs");
     const only = spawnSync(process.execPath, [runner, "--full-only"], { cwd: root, env, encoding: "utf8" });
     assert.equal(only.status, 0, only.stderr);
-    assert.match(only.stdout, /--book-root books\/book_001 --config manuscript\.yaml --full-only/);
+    assert.match(only.stdout, /--book-root books\/book_001 --config books\/book_001\/manuscript\.yaml --full-only/);
 
     await addBookToProjectRepo(root, { title: "Marta" });
+    assert.ok(await exists(path.join(root, "books/book_002/manuscript.yaml")), "a book added later has its own manuscript.yaml");
     const ambiguous = spawnSync(process.execPath, [runner], { cwd: root, env, encoding: "utf8" });
     assert.notEqual(ambiguous.status, 0);
     assert.match(ambiguous.stderr, /several books/);
     const chosen = spawnSync(process.execPath, [runner, "--book", "books/book_002", "--sample-only"], { cwd: root, env, encoding: "utf8" });
     assert.equal(chosen.status, 0, chosen.stderr);
-    assert.match(chosen.stdout, /--book-root books\/book_002 --config manuscript\.yaml --sample-only/);
+    assert.match(chosen.stdout, /--book-root books\/book_002 --config books\/book_002\/manuscript\.yaml --sample-only/);
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(bin, { recursive: true, force: true });
+  }
+});
+
+test("the conversation export of a project writes into the book folder; the plugin of a book repository is unchanged", async () => {
+  const root = await temp();
+  const bookRoot = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names", language: "it" });
+    const plugin = path.join(root, ".opencode", "plugins", "conversation-export.js");
+    assert.match(await readFile(plugin, "utf8"), /resolveConversationsRoot/);
+    const uid = (await detectLayout(root)).manifest.books[0].uid;
+    const run = async (env) => {
+      const previous = process.env.NARRARIUM_BOOK;
+      if (env === undefined) delete process.env.NARRARIUM_BOOK;
+      else process.env.NARRARIUM_BOOK = env;
+      try {
+        const client = { session: { get: async () => ({ data: { title: "T", createdAt: 1 } }), messages: async () => ({ data: [{ info: { id: "m", role: "user" }, parts: [{ type: "text", text: "hi" }] }] }) } };
+        const { ConversationExportPlugin } = await import(`${plugin}?${Math.random()}`);
+        const hooks = await ConversationExportPlugin({ client, worktree: root, directory: root });
+        await hooks.event({ event: { type: "session.idle", properties: { sessionID: "ses_1" }, sessionID: "ses_1" } });
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      } finally {
+        if (previous === undefined) delete process.env.NARRARIUM_BOOK;
+        else process.env.NARRARIUM_BOOK = previous;
+      }
+    };
+    await run(undefined);
+    assert.ok(await exists(path.join(root, "books", "book_001", "conversations", "RESUME.md")));
+    assert.equal(await exists(path.join(root, "conversations", "RESUME.md")), false);
+    await rm(path.join(root, "books", "book_001", "conversations", "RESUME.md"));
+    await run(uid);
+    assert.ok(await exists(path.join(root, "books", "book_001", "conversations", "RESUME.md")));
+
+    await initializeBookRepo(bookRoot, { title: "Solo", language: "en" });
+    const bookPlugin = await readFile(path.join(bookRoot, ".opencode", "plugins", "conversation-export.js"), "utf8");
+    assert.doesNotMatch(bookPlugin, /resolveConversationsRoot/);
+    assert.match(bookPlugin, /path\.join\(root, "conversations"\)/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(bookRoot, { recursive: true, force: true });
+  }
+});
+
+test("upgrading a project's tooling never re-creates a manuscript.yaml at the root", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names" });
+    assert.equal(await exists(path.join(root, "manuscript.yaml")), false);
+    const { upgradeProjectTooling } = await import("../dist/index.js");
+    await upgradeProjectTooling(root, {});
+    assert.equal(await exists(path.join(root, "manuscript.yaml")), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

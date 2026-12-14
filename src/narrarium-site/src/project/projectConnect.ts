@@ -15,7 +15,8 @@ export async function fetchRepositoryProject(input: { token: string; owner: stri
   const octokit = createTrackedGitHubClient(input.token);
   try {
     const { data } = await octokit.rest.repos.getContent({ owner: input.owner, repo: input.repo, path: "project.md", ref: input.branch, mediaType: { format: "raw" }, request: { signal: input.signal } });
-    const reading = readProjectManifest(typeof data === "string" ? data : null);
+    const text = typeof data === "string" ? data : data instanceof ArrayBuffer ? new TextDecoder().decode(data) : null;
+    const reading = readProjectManifest(text);
     return { manifest: reading.manifest, problems: reading.problems };
   } catch (error) {
     if ((error as { status?: number }).status === 404) return { manifest: null, problems: [] };

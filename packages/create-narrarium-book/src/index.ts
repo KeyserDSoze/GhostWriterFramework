@@ -160,8 +160,8 @@ async function runCreate(args: ParsedArgs) {
         : ["- Install Python dependencies: `pip install -r scripts/requirements-manuscript.txt`"]),
       "- Build manuscript in VS Code: Ctrl+Shift+B (default build task)",
       "- Or run manually: `python scripts/build_manuscript.py`",
-      "- Configure export settings in `manuscript.yaml`",
-      "- Output: build/manuscript.docx (full) + build/manuscript-sample.docx (first 5 chapters)",
+      "- Configure export settings in the book's `manuscript.yaml` (`books/book_001/manuscript.yaml`)",
+      "- Output: books/book_001/build/manuscript.docx (full) + manuscript-sample.docx (first 5 chapters)",
     ].join("\n"),
   );
 }
@@ -227,8 +227,8 @@ async function runUpgrade(args: ParsedArgs) {
         : []),
       "- Build manuscript in VS Code: Ctrl+Shift+B (default build task)",
       "- Or run manually: `python scripts/build_manuscript.py`",
-      "- Configure export settings in `manuscript.yaml`",
-      "- Output: build/manuscript.docx (full) + build/manuscript-sample.docx (first 5 chapters)",
+      "- Configure export settings in the book's `manuscript.yaml` (`books/book_001/manuscript.yaml`)",
+      "- Output: books/book_001/build/manuscript.docx (full) + manuscript-sample.docx (first 5 chapters)",
     ].join("\n"),
   );
 }
@@ -525,7 +525,7 @@ async function writeProjectReadme(targetPath: string, title: string, bookFolder:
       "- `project.md` lists the books of this repository (and its sagas).",
       `- \`${bookFolder}/\` is the book: \`book.md\`, \`chapters/\`, the canon folders, the Synopsis, the editorial and autopilot state.`,
       "- `reader/` is the reader site; its `.env` points `NARRARIUM_BOOK_ROOT` at the book.",
-      "- `.github/`, `.opencode/`, `.claude/`, `.vscode/`, `scripts/` and `manuscript.yaml` are the tooling of the whole repository.",
+      "- `.github/`, `.opencode/`, `.claude/`, `.vscode/`, and `scripts/` are the tooling of the whole repository; `manuscript.yaml` and `build/` are each book's, in its folder.",
       "",
       "With the Narrarium MCP tools pass `rootPath` = this folder and `bookFolder` = the book folder (omitted: the only book). Other books go in `books/book_002/`, `books/book_003/`, and in `project.md`.",
       "",

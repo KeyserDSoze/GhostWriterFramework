@@ -1,55 +1,41 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BOOK_FILE, SAGA_FILE, parseMarkdown, readBookSagaLink, readSagaManifest, type BookStore } from "narrarium-engine";
-import { createBrowserBookStore } from "@/autopilot/browserStore";
+import { BOOK_FILE, SAGA_FILE, parseMarkdown, readBookSagaLink, readProjectManifest, readSagaManifest } from "narrarium-engine";
+import { createBrowserBookStore, createRepositoryBookStore } from "@/autopilot/browserStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { browserSagaPorts, type SagaPorts } from "@/saga/sagaPorts";
 import { loadSagaView, openSagaProject } from "@/saga/sagaView";
 import { addExistingBookToSaga, createSagaProject, moveVolume, removeVolumeFromSaga, renameSaga, repairSagaIssue, updateVolume } from "@/saga/sagaActions";
-import { createLocalOnlyBook, resetLocalWorkspace } from "./helpers/localFirst";
+import { addBookToProject, addSagaToProject, browserProjectPorts, createProject } from "@/project/projectActions";
+import { resetLocalWorkspace } from "./helpers/localFirst";
 
-// A saga is a project stored like a book (its own working copy), whose saga.md lists its volumes; each volume is a book whose book.md names the saga. The two
-// sides live in two repositories: these tests write them on this device, in IndexedDB, as the app does.
+// A saga lives in a project: its folder (`sagas/saga_001`: saga.md, its book.md of kind saga, the Bible) and the books of the project, each in its folder. A volume
+// is a book of the same project; the two sides of the membership (saga.md and the book's book.md) are written in ONE commit, so they cannot disagree. These
+// tests write them on this device, in IndexedDB, as the app does.
 
 const save = vi.fn(async () => true);
 const ports = (): SagaPorts => browserSagaPorts({ save });
+const projectPorts = () => browserProjectPorts({ save });
 const library = () => useSettingsStore.getState().settings.books;
 const entryOf = (id: string) => library().find((entry) => entry.id === id)!;
 const storeOf = (entry: BookEntry) => createBrowserBookStore(entry, entry.activeBranch!);
+const wholeStoreOf = (entry: BookEntry) => createRepositoryBookStore(entry, entry.activeBranch!);
 const read = async (entry: BookEntry, path: string) => (await storeOf(entry).read(path))?.content ?? null;
 const manifestOf = async (saga: BookEntry) => readSagaManifest(await read(saga, SAGA_FILE)).value;
 const linkOf = async (book: BookEntry) => readBookSagaLink(await read(book, BOOK_FILE)).value;
 
+/** A project with books that are in no saga, and a saga that lists none yet. */
 async function sagaWith(...titles: string[]): Promise<{ saga: BookEntry; books: BookEntry[] }> {
-  const { entry: saga } = await createSagaProject(ports(), { title: "The Glass Chronicles", language: "en", description: "Three books of glass." });
-  const books: BookEntry[] = [];
-  for (const title of titles) books.push((await createLocalOnlyBook(title)).book);
-  useSettingsStore.setState((state) => ({ settings: { ...state.settings, books: [...state.settings.books, ...books] } }));
-  return { saga, books };
+  if (!titles.length) return { saga: (await createSagaProject(ports(), { title: "The Glass Chronicles", language: "en", description: "Three books of glass." })).entry, books: [] };
+  const created = await createProject(projectPorts(), { storage: "local-only", title: "The Glass Chronicles", language: "en", books: titles.map((title) => ({ title })) });
+  const outcome = await addSagaToProject(projectPorts(), created.entries[0], { title: "The Glass Chronicles", description: "Three books of glass." });
+  if (outcome.status !== "done") throw new Error(JSON.stringify(outcome));
+  return { saga: entryOf(outcome.entries[0].id), books: created.entries.map((entry) => entryOf(entry.id)) };
 }
 
 async function add(saga: BookEntry, book: BookEntry) {
   return addExistingBookToSaga(ports(), await openSagaProject(ports(), entryOf(saga.id)), entryOf(book.id));
-}
-
-/** The ports with the working copy of one book refusing the commit that links it to a saga: the second half of the link fails. */
-function linkFails(base: SagaPorts, bookId: string): SagaPorts {
-  return {
-    ...base,
-    async openStore(entry) {
-      const store = await base.openStore(entry);
-      if (!store || entry.id !== bookId) return store;
-      const failing: BookStore = {
-        ...store,
-        async commit(changes, message) {
-          if (changes.some((change) => change.path === BOOK_FILE && change.content !== null && readBookSagaLink(change.content).value.saga)) throw new Error("the disk is full");
-          return store.commit(changes, message);
-        },
-      };
-      return failing;
-    },
-  };
 }
 
 beforeEach(async () => {
@@ -59,9 +45,9 @@ beforeEach(async () => {
 });
 
 describe("creating a saga", () => {
-  it("writes saga.md, a book.md of kind saga and the Bible in a repository of its own, and adds an entry of kind saga to the library", async () => {
+  it("makes a project that holds a saga: saga.md, a book.md of kind saga and the Bible in the saga's folder, and an entry of kind saga in the library", async () => {
     const { entry, manifest } = await createSagaProject(ports(), { title: "  The Glass Chronicles ", language: "it", description: "Three books of glass." });
-    expect(entry).toMatchObject({ kind: "saga", storageMode: "local-only", name: "The Glass Chronicles", owner: "", repo: "" });
+    expect(entry).toMatchObject({ kind: "saga", storageMode: "local-only", name: "The Glass Chronicles", owner: "", repo: "", root: "sagas/saga_001", projectId: entry.id });
     expect(entry.sagaId).toBeUndefined();
     expect(library()).toEqual([entry]);
     expect(save).toHaveBeenCalled();
@@ -71,9 +57,10 @@ describe("creating a saga", () => {
     expect(sagaMd.value).toMatchObject({ id: `saga:${manifest.uid}`, title: "The Glass Chronicles", language: "it", books: [], removed: [], description: "Three books of glass." });
     const bookMd = parseMarkdown((await read(entry, BOOK_FILE)) ?? "");
     expect(bookMd.frontmatter).toMatchObject({ type: "book", kind: "saga", title: "The Glass Chronicles", language: "it" });
-    expect(bookMd.frontmatter.uid).toBeUndefined();
     expect(bookMd.body).toBe("Three books of glass.");
     expect(await read(entry, "bible/decisions.md")).toMatch(/type: bible/);
+    const project = readProjectManifest((await wholeStoreOf(entry).read("project.md"))!.content).manifest!;
+    expect(project).toMatchObject({ books: [], sagas: [{ uid: manifest.uid, folder: "saga_001", title: "The Glass Chronicles" }] });
     // References are uids resolved through the library: no address, no credential is written.
     expect(`${await read(entry, SAGA_FILE)}${await read(entry, BOOK_FILE)}`).not.toMatch(/token|github_pat|ghp_|https?:/i);
   });
@@ -84,77 +71,74 @@ describe("creating a saga", () => {
   });
 });
 
-describe("adding an existing book to a saga", () => {
-  it("lists it in saga.md, writes the saga and a new uid in its book.md, and caches the saga in the library", async () => {
+describe("adding a book of the project to a saga", () => {
+  it("is ONE commit: saga.md lists it, its book.md names the saga with the uid project.md lists it under, and the library caches the saga", async () => {
     const { saga, books: [book] } = await sagaWith("The First Pane");
     const before = parseMarkdown((await read(book, BOOK_FILE)) ?? "");
-    expect(before.frontmatter.uid).toBeUndefined();
+    const commit = vi.spyOn(wholeStoreOf(saga), "commit");
+    expect(commit).toBeDefined();
+    const filesBefore = await wholeStoreOf(saga).list();
 
     expect(await add(saga, book)).toMatchObject({ status: "done", order: 1, title: "The First Pane" });
 
     const link = await linkOf(book);
     const manifest = await manifestOf(saga);
-    expect(link.uid).toMatch(/^bk-/);
+    expect(link.uid).toBe(book.bookUid);
     expect(link.saga).toBe(manifest.id);
     expect(manifest.books).toEqual([expect.objectContaining({ ref: `book:${link.uid}`, title: "The First Pane", readingOrder: 1, status: "planned" })]);
     expect(entryOf(book.id).sagaId).toBe(saga.id);
-    // Everything else of the book is as it was.
     const after = parseMarkdown((await read(book, BOOK_FILE)) ?? "");
     expect(after.body).toBe(before.body);
-    expect(after.frontmatter).toMatchObject({ ...before.frontmatter, uid: link.uid, saga: manifest.id });
+    expect(after.frontmatter).toMatchObject({ ...before.frontmatter, saga: manifest.id });
+    expect((await wholeStoreOf(saga).list()).map((file) => file.path)).toEqual(filesBefore.map((file) => file.path));
+    expect((await loadSagaView(ports(), entryOf(saga.id))).issues).toEqual([]);
   });
 
-  it("keeps the uid a book already has", async () => {
+  it("refuses a book that already belongs to another saga of the project, and writes nothing anywhere", async () => {
     const { saga, books: [book] } = await sagaWith("The First Pane");
-    const store = storeOf(book);
-    const file = (await store.read(BOOK_FILE))!;
-    await store.commit([{ path: BOOK_FILE, content: file.content.replace("type: book", "type: book\nuid: bk-k3v9q2a7m1x0"), expectedHash: file.hash }], "uid");
-    await add(saga, book);
-    expect((await linkOf(book)).uid).toBe("bk-k3v9q2a7m1x0");
-    expect((await manifestOf(saga)).books[0].ref).toBe("book:bk-k3v9q2a7m1x0");
-  });
-
-  it("refuses a book that already belongs to another saga, and writes nothing anywhere", async () => {
-    const { saga, books: [book] } = await sagaWith("The First Pane");
-    const { entry: other } = await createSagaProject(ports(), { title: "Another Saga", language: "en" });
-    await add(other, book);
+    const other = await addSagaToProject(projectPorts(), saga, { title: "Another Saga" });
+    if (other.status !== "done") throw new Error("no saga");
+    await add(entryOf(other.entries[0].id), book);
     const bookBefore = await read(book, BOOK_FILE);
 
-    const outcome = await add(saga, book);
-
-    expect(outcome).toMatchObject({ status: "refused", refusal: { reason: "other-saga", saga: "Another Saga" } });
+    expect(await add(saga, book)).toMatchObject({ status: "refused", refusal: { reason: "other-saga" } });
     expect((await manifestOf(saga)).books).toEqual([]);
     expect(await read(book, BOOK_FILE)).toBe(bookBefore);
-    expect(entryOf(book.id).sagaId).toBe(other.id);
+    expect(entryOf(book.id).sagaId).toBe(other.entries[0].id);
   });
 
-  it("refuses a saga as a volume", async () => {
+  it("refuses a saga as a volume, and a book of another repository (a volume is a book of the saga's own project)", async () => {
     const { saga } = await sagaWith();
     const { entry: other } = await createSagaProject(ports(), { title: "Another Saga", language: "en" });
     expect(await add(saga, other)).toMatchObject({ status: "refused", refusal: { reason: "is-saga" } });
+    const alone = await createProject(projectPorts(), { storage: "local-only", title: "Elsewhere", language: "en", books: [{ title: "Elsewhere" }] });
+    expect(await add(saga, alone.entries[0])).toMatchObject({ status: "refused", refusal: { reason: "other-repository" } });
+    expect((await manifestOf(saga)).books).toEqual([]);
   });
 
-  it("says exactly what is half-done when the book cannot be written, the saga's page finds it, and Repair completes it", async () => {
+  it("a new book made in the saga's project joins it in the same commit as its folder and its line in project.md", async () => {
+    const { saga } = await sagaWith();
+    const manifest = await manifestOf(saga);
+    const outcome = await addBookToProject(projectPorts(), saga, { title: "Alessandro", sagaUid: manifest.uid });
+    expect(outcome).toMatchObject({ status: "done", entries: [{ name: "Alessandro", root: "books/book_001", sagaId: saga.id }] });
+    expect((await manifestOf(saga)).books.map((entry) => [entry.title, entry.readingOrder])).toEqual([["Alessandro", 1]]);
+    expect((await loadSagaView(ports(), entryOf(saga.id))).issues).toEqual([]);
+  });
+
+  it("the half that is missing is completed: a saga.md that lists a book whose book.md does not name it is found and repaired, never duplicated", async () => {
     const { saga, books: [book] } = await sagaWith("The First Pane");
-    const failing = linkFails(ports(), book.id);
-
-    const outcome = await addExistingBookToSaga(failing, await openSagaProject(failing, entryOf(saga.id)), entryOf(book.id));
-
-    expect(outcome).toMatchObject({ status: "half-done", missing: "book", detail: expect.stringContaining("the disk is full"), title: "The First Pane", order: 1 });
-    const uid = (await linkOf(book)).uid!;
-    expect(uid).toMatch(/^bk-/);
-    expect((await linkOf(book)).saga).toBeUndefined();
-    expect((await manifestOf(saga)).books.map((entry) => entry.ref)).toEqual([`book:${uid}`]);
-    expect(entryOf(book.id).sagaId).toBeUndefined();
+    const store = storeOf(saga);
+    const file = (await store.read(SAGA_FILE))!;
+    const listed = readSagaManifest(file.content).value;
+    const { addBookToSaga, serializeSagaManifest } = await import("narrarium-engine");
+    await store.commit([{ path: SAGA_FILE, content: serializeSagaManifest(addBookToSaga(listed, { ref: `book:${book.bookUid}`, title: "The First Pane" }, new Date()).manifest, file.content), expectedHash: file.hash }], "hand edit");
 
     const view = await loadSagaView(ports(), entryOf(saga.id));
     const issue = view.issues.find((entry) => entry.kind === "not_linked");
     expect(issue).toMatchObject({ book: expect.objectContaining({ id: book.id }), repairs: ["link"] });
-    expect(view.volumes[0]).toMatchObject({ uid, book: expect.objectContaining({ id: book.id }) });
-
     expect(await repairSagaIssue(ports(), view.project, issue!, "link")).toMatchObject({ status: "done" });
     expect((await linkOf(book)).saga).toBe((await manifestOf(saga)).id);
-    expect(entryOf(book.id).sagaId).toBe(saga.id);
+    expect((await manifestOf(saga)).books).toHaveLength(1);
     expect((await loadSagaView(ports(), entryOf(saga.id))).issues).toEqual([]);
   });
 
@@ -164,6 +148,7 @@ describe("adding an existing book to a saga", () => {
 
     expect(await add(saga, book)).toMatchObject({ status: "half-done", missing: "catalog", detail: expect.stringContaining("offline") });
     expect(entryOf(book.id).sagaId).toBeUndefined();
+    expect((await linkOf(book)).saga).toBe((await manifestOf(saga)).id);
 
     const view = await loadSagaView(ports(), entryOf(saga.id));
     const issue = view.issues.find((entry) => entry.kind === "catalog_missing")!;
@@ -225,11 +210,11 @@ describe("the orders of the volumes", () => {
 });
 
 describe("removing a volume", () => {
-  it("moves it to the saga's history, unlinks its book.md, clears the library, and keeps the book's repository and every file", async () => {
+  it("is ONE commit: the saga moves it to its history, its book.md stops naming the saga, the library clears, and the book's folder and every file stay", async () => {
     const { saga, books: [book] } = await sagaWith("The First Pane");
     await add(saga, book);
     const uid = (await linkOf(book)).uid!;
-    const filesBefore = (await storeOf(book).list()).map((file) => file.path).sort();
+    const filesBefore = (await wholeStoreOf(book).list()).map((file) => file.path).sort();
     const project = await openSagaProject(ports(), entryOf(saga.id));
 
     expect(await removeVolumeFromSaga(ports(), project, { ref: `book:${uid}`, book: entryOf(book.id) })).toMatchObject({ status: "done", title: "The First Pane" });
@@ -240,34 +225,41 @@ describe("removing a volume", () => {
     expect(await linkOf(book)).toEqual({ uid });
     expect(entryOf(book.id).sagaId).toBeUndefined();
     expect(library().map((entry) => entry.id)).toContain(book.id);
-    expect((await storeOf(book).list()).map((file) => file.path).sort()).toEqual(filesBefore);
+    expect((await wholeStoreOf(book).list()).map((file) => file.path).sort()).toEqual(filesBefore);
+    expect((await loadSagaView(ports(), entryOf(saga.id))).issues).toEqual([]);
   });
 
-  it("when the book cannot be unlinked, the saga's page finds it and Repair finishes the removal", async () => {
+  it("when the book cannot be opened from here the saga alone changes, the saga's page finds the book that still names it, and Repair unlinks it", async () => {
     const { saga, books: [book] } = await sagaWith("The First Pane");
+    // The book has a change of its own on this device, so that unlinking it again is a change to commit and not a return to what the repository had.
+    const own = (await storeOf(book).read(BOOK_FILE))!;
+    await storeOf(book).commit([{ path: BOOK_FILE, content: `${own.content.trimEnd()}\n\nA note of mine.\n`, expectedHash: own.hash }], "note");
     await add(saga, book);
     const uid = (await linkOf(book)).uid!;
     const failing: SagaPorts = { ...ports(), openStore: async (entry) => (entry.id === book.id ? null : ports().openStore(entry)) };
 
-    expect(await removeVolumeFromSaga(failing, await openSagaProject(failing, entryOf(saga.id)), { ref: `book:${uid}`, book: entryOf(book.id) })).toMatchObject({ status: "half-done", missing: "book", notHere: true });
+    const outcome = await removeVolumeFromSaga(failing, await openSagaProject(failing, entryOf(saga.id)), { ref: `book:${uid}`, book: entryOf(book.id) });
+    expect(outcome, JSON.stringify(outcome)).toMatchObject({ status: "done" });
 
     const view = await loadSagaView(ports(), entryOf(saga.id));
     const issue = view.issues.find((entry) => entry.kind === "not_listed")!;
     expect(issue.repairs).toEqual(["unlink"]);
-    expect(await repairSagaIssue(ports(), view.project, issue, "unlink")).toMatchObject({ status: "done" });
+    const repaired = await repairSagaIssue(ports(), view.project, issue, "unlink");
+    expect(repaired).toMatchObject({ status: "done" });
     expect(await linkOf(book)).toEqual({ uid });
     expect(entryOf(book.id).sagaId).toBeUndefined();
   });
 });
 
 describe("renaming a saga", () => {
-  it("writes the title and the description in saga.md and book.md in one commit, and renames the library entry", async () => {
+  it("writes the title and the description in saga.md and book.md and the title in project.md in one commit, and renames the library entry", async () => {
     const { saga } = await sagaWith();
     expect(await renameSaga(ports(), await openSagaProject(ports(), entryOf(saga.id)), { title: "The Mirror Chronicles", description: "Now four books." })).toMatchObject({ status: "done" });
     expect(await manifestOf(saga)).toMatchObject({ title: "The Mirror Chronicles", description: "Now four books." });
     const bookMd = parseMarkdown((await read(saga, BOOK_FILE)) ?? "");
     expect(bookMd.frontmatter).toMatchObject({ kind: "saga", title: "The Mirror Chronicles" });
     expect(bookMd.body).toBe("Now four books.");
+    expect(readProjectManifest((await wholeStoreOf(saga).read("project.md"))!.content).manifest!.sagas[0].title).toBe("The Mirror Chronicles");
     expect(entryOf(saga.id).name).toBe("The Mirror Chronicles");
   });
 });

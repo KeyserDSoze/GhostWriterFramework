@@ -36,7 +36,7 @@ function Where() {
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={["/app/books/new"]}>
-      <Routes><Route path="/app/books/new" element={<AddBookPage />} /><Route path="/app/books/:bookId" element={<p>The book</p>} /></Routes>
+      <Routes><Route path="/app/books/new" element={<AddBookPage />} /><Route path="/app/books/:bookId" element={<p>The book</p>} /><Route path="/app/projects/:projectId" element={<p>The project</p>} /></Routes>
       <Where />
     </MemoryRouter>,
   );
@@ -83,10 +83,11 @@ describe("creating a book on GitHub from the page that adds one", () => {
     expect(input).toMatchObject({ token: "ghp_test", owner: "acme", name: "book-the-glass-harbor", visibility: "public", pages: "enable", existing: "error", description: "Narrarium book: The Glass Harbor" });
     const paths = input.files.map((file) => file.path);
     expect(paths.length).toBeGreaterThan(130);
-    for (const path of ["book.md", "reader/package.json", PAGES_WORKFLOW_PATH, ".github/copilot-instructions.md", ".opencode/commands/resume-book.md", ".vscode/mcp.json", "scripts/sync-script-ledger.mjs"]) expect(paths, path).toContain(path);
+    for (const path of ["project.md", "books/book_001/book.md", "reader/package.json", PAGES_WORKFLOW_PATH, ".github/copilot-instructions.md", ".opencode/commands/resume-book.md", ".vscode/mcp.json", "scripts/sync-script-ledger.mjs"]) expect(paths, path).toContain(path);
     const readerPackage = input.files.find((file) => file.path === "reader/package.json");
     expect(readerPackage && "content" in readerPackage && JSON.parse(readerPackage.content)).toMatchObject({ name: "the-glass-harbor-reader", dependencies: { narrarium: expect.stringMatching(/^\^\d+\.\d+\.\d+$/) } });
-    const book = input.files.find((file) => file.path === "book.md");
+    expect(paths).not.toContain("book.md");
+    const book = input.files.find((file) => file.path === "books/book_001/book.md");
     expect(book && "content" in book && book.content).toContain("title: The Glass Harbor");
     const entry = useSettingsStore.getState().settings.books[useSettingsStore.getState().settings.books.length - 1];
     expect(entry).toMatchObject({ owner: "acme", repo: "book-the-glass-harbor", activeBranch: "main", name: "The Glass Harbor" });
@@ -198,12 +199,12 @@ describe("creating a book on GitHub from the page that adds one", () => {
     const region = await screen.findByRole("region", { name: "La repository è pronta" });
     expect(within(region).getByText(/questo token non può scrivere i file dei workflow/)).toBeInTheDocument();
     expect(within(region).getByRole("button", { name: "Copia il workflow" })).toBeInTheDocument();
-    expect(create.mock.calls[0][0].files.find((file) => file.path === "book.md")).toMatchObject({ content: expect.stringContaining("language: it") });
+    expect(create.mock.calls[0][0].files.find((file) => file.path === "books/book_001/book.md")).toMatchObject({ content: expect.stringContaining("language: it") });
   });
 });
 
 describe("starting from a repository that is there", () => {
-  const listed = (holds: "book" | "empty" | "other", extra: Record<string, unknown> = {}) => github({ repositories: [{ owner: "ada", name: "giungla", holds, ...extra }] });
+  const listed = (holds: "book" | "project" | "empty" | "other", extra: Record<string, unknown> = {}) => github({ repositories: [{ owner: "ada", name: "giungla", holds, ...extra }] });
 
   it("lists the repositories first, asks nothing about a title or a size for a book that is there, and adds it as it is (nothing is written)", async () => {
     listed("book");
@@ -220,6 +221,28 @@ describe("starting from a repository that is there", () => {
     const books = useSettingsStore.getState().settings.books;
     expect(books[books.length - 1]).toMatchObject({ owner: "ada", repo: "giungla", name: "giungla" });
     expect(books[books.length - 1].bookToken).toBeUndefined();
+  });
+
+  it("a repository that is a project is added as it is: every book and saga its project.md lists gets an entry that shares the repository (nothing is written)", async () => {
+    const { addBookToProject, addSagaToProject, newProjectManifest, serializeProjectManifest } = await import("narrarium-engine");
+    let manifest = newProjectManifest({ title: "La storia dei nomi", language: "it" });
+    const now = new Date("2026-12-14T10:00:00.000Z");
+    manifest = addSagaToProject(manifest, { title: "La storia dei nomi" }, now).manifest;
+    manifest = addBookToProject(manifest, { title: "Alessandro" }, now).manifest;
+    manifest = addBookToProject(manifest, { title: "Marta" }, now).manifest;
+    listed("project", { projectMd: serializeProjectManifest(manifest) });
+    renderPage();
+    chooseOption(screen.getAllByRole("combobox")[0], "GitHub");
+    await pickRepository("giungla");
+    const button = await screen.findByRole("button", { name: t("github.picker.action.connectBook") });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toMatch(/^\/app\/projects\/[0-9a-f-]{36}$/));
+    expect(create).not.toHaveBeenCalled();
+    const books = useSettingsStore.getState().settings.books;
+    expect(books.map((entry) => [entry.kind ?? "book", entry.name, entry.root])).toEqual([["saga", "La storia dei nomi", "sagas/saga_001"], ["book", "Alessandro", "books/book_001"], ["book", "Marta", "books/book_002"]]);
+    expect(new Set(books.map((entry) => entry.projectId))).toEqual(new Set([books[0].id]));
+    expect(books.every((entry) => entry.owner === "ada" && entry.repo === "giungla" && entry.bookUid && entry.projectTitle === "La storia dei nomi")).toBe(true);
   });
 
   it("writes the new book into an empty repository, with the title, and does not make a new one", async () => {

@@ -18,7 +18,6 @@ import {
   planNewProject,
   planPaths,
   planSagaInProject,
-  projectHasTooling,
   type BookInProjectInput,
   type NewProjectInput,
   type PlannedEntity,
@@ -223,7 +222,7 @@ export interface AddBookInput extends Omit<BookInProjectInput, "template"> {}
 /**
  * A new book in the project the entry belongs to (the same working copy that is already on the device), as one commit: its folder and files, its line in
  * `project.md` and, when it joins a saga (`sagaUid`), the saga's volume and the book's link. The first book of a project that holds only a saga brings the
- * tooling (it loads the template for that). The commit is published by the normal sync; nothing is created on GitHub.
+ * tooling too (the template is loaded for both). The commit is published by the normal sync; nothing is created on GitHub.
  */
 export async function addBookToProject(ports: ProjectPorts, entry: BookEntry, input: AddBookInput): Promise<ProjectOutcome> {
   if (!input.title.trim()) return { status: "refused", reason: "no-title" };
@@ -231,7 +230,8 @@ export async function addBookToProject(ports: ProjectPorts, entry: BookEntry, in
   if (isOutcome(project)) return project;
   const sagaItem = input.sagaUid ? project.manifest?.sagas.find((item) => item.uid === input.sagaUid) : undefined;
   const snapshot = sagaItem ? await readProjectSnapshot(project.store, sagaItem.folder) : project.snapshot;
-  const template = projectHasTooling(snapshot.paths) ? null : await ports.loadTemplate();
+  // The template carries the files of a book the site does not write itself (the book's `manuscript.yaml`), and the tooling a project without any needs.
+  const template = await ports.loadTemplate();
   return commitPlan(ports, project, planBookInProject(snapshot, { ...input, template }, ports.now()));
 }
 

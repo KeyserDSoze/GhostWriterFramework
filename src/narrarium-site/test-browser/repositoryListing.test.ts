@@ -117,19 +117,25 @@ describe("what goes wrong", () => {
 
 describe("what a repository holds", () => {
   const target = { owner: "ada", repo: "book", defaultBranch: "main" };
-  it("is a book when book.md is at its root", async () => {
-    reply((url) => (url.pathname.endsWith("/contents/book.md") ? { body: { name: "book.md" } } : { status: 500 }));
+  const has = (url: URL, file: string) => url.pathname.endsWith(`/contents/${file}`);
+  it("is a Narrarium project when project.md is at its root", async () => {
+    reply((url) => (has(url, "project.md") ? { body: { name: "project.md" } } : { status: 500 }));
     expect(await inspectRepository("ghp_x", target)).toBe("book");
     expect(calls).toHaveLength(1);
   });
-  it("is empty when there is no book.md and no branch", async () => {
-    reply((url) => (url.pathname.endsWith("/contents/book.md") ? { status: 404, body: { message: "This repository is empty." } } : { status: 409, body: { message: "Git Repository is empty." } }));
+  it("is still a book when only book.md is at its root (a repository of the old layout)", async () => {
+    reply((url) => (has(url, "project.md") ? { status: 404 } : has(url, "book.md") ? { body: { name: "book.md" } } : { status: 500 }));
+    expect(await inspectRepository("ghp_x", target)).toBe("book");
+    expect(calls).toHaveLength(2);
+  });
+  it("is empty when there is no project.md, no book.md and no branch", async () => {
+    reply((url) => (has(url, "project.md") || has(url, "book.md") ? { status: 404, body: { message: "This repository is empty." } } : { status: 409, body: { message: "Git Repository is empty." } }));
     expect(await inspectRepository("ghp_x", target)).toBe("empty");
   });
-  it("is something else when it has a branch but no book.md", async () => {
-    reply((url) => (url.pathname.endsWith("/contents/book.md") ? { status: 404 } : { body: { object: { sha: "a" } } }));
+  it("is something else when it has a branch but no project.md or book.md", async () => {
+    reply((url) => (has(url, "project.md") || has(url, "book.md") ? { status: 404 } : { body: { object: { sha: "a" } } }));
     expect(await inspectRepository("ghp_x", target)).toBe("other");
-    expect(calls[1].url).toBe("/repos/ada/book/git/ref/heads/main");
+    expect(calls[2].url).toBe("/repos/ada/book/git/ref/heads/main");
   });
   it("passes a refusal on instead of guessing", async () => {
     reply(() => ({ status: 403, body: { message: "Resource not accessible" } }));

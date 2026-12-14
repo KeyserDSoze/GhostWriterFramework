@@ -23,11 +23,12 @@ test("a new repository is a project: project.md, books/book_001, the tooling onc
     assert.equal(layout.manifest.books[0].folder, "book_001");
 
     assert.equal(await exists(path.join(root, "book.md")), false, "no book at the repository root");
-    for (const file of ["project.md", "README.md", "package.json", "opencode.jsonc", "manuscript.yaml", ".github/workflows/deploy-reader-pages.yml", ".github/copilot-instructions.md", "scripts/run-manuscript.mjs", "scripts/sync-script-ledger.mjs", "books/book_001/book.md", "books/book_001/chapters/001-the-arrival/chapter.md", "reader/.env"]) {
+    for (const file of ["project.md", "README.md", "package.json", "opencode.jsonc", "books/book_001/manuscript.yaml", ".github/workflows/deploy-reader-pages.yml", ".github/copilot-instructions.md", "scripts/run-manuscript.mjs", "scripts/sync-script-ledger.mjs", "books/book_001/book.md", "books/book_001/chapters/001-the-arrival/chapter.md", "reader/.env"]) {
       assert.ok(await exists(path.join(root, file)), `${file} exists`);
     }
     assert.equal(await exists(path.join(root, "books/book_001/.github")), false, "the tooling is not repeated in the book folder");
     assert.equal(await exists(path.join(root, "books/book_001/opencode.jsonc")), false);
+    assert.equal(await exists(path.join(root, "manuscript.yaml")), false, "the manuscript config is the book's, not the repository's");
 
     assert.match(await readFile(path.join(root, "reader/.env"), "utf8"), /^NARRARIUM_BOOK_ROOT=\.\.\/books\/book_001$/m);
     assert.equal(await readFile(path.join(root, "reader/scripts/book-config.mjs"), "utf8"), 'export const defaultBookRoot = "../books/book_001";\n');

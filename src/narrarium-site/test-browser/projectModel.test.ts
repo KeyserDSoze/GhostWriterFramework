@@ -37,7 +37,9 @@ describe("a new project", () => {
     expect(files["books/book_001/book.md"]).toMatch(/^language: it$/m);
     expect(files["book.md"]).toBeUndefined();
     expect(files["books/book_001/README.md"]).toBeUndefined();
-    for (const path of ["README.md", "package.json", "opencode.jsonc", "manuscript.yaml", ".github/workflows/deploy-reader-pages.yml", "reader/.env", "scripts/run-manuscript.mjs", "books/book_001/chapters/.gitkeep"].filter((path) => !path.endsWith(".gitkeep"))) expect(files[path], path).toBeDefined();
+    expect(files["books/book_001/manuscript.yaml"]).toBeDefined();
+    expect(files["manuscript.yaml"]).toBeUndefined();
+    for (const path of ["README.md", "package.json", "opencode.jsonc", ".github/workflows/deploy-reader-pages.yml", "reader/.env", "scripts/run-manuscript.mjs", "books/book_001/chapters/.gitkeep"].filter((path) => !path.endsWith(".gitkeep"))) expect(files[path], path).toBeDefined();
     expect(files["reader/.env"]).toMatch(/^NARRARIUM_BOOK_ROOT=\.\.\/books\/book_001$/m);
     expect(files["README.md"]).toMatch(/^# Alessandro/);
     expect(JSON.parse(files["package.json"]).name).toBe("alessandro");
@@ -93,12 +95,14 @@ describe("a new project", () => {
     expect(filesOf(plan)["books/book_001/outline/book.md"]).toBe("brief");
   });
 
-  it("the scaffold of a book has every file the template's own book has, so the template's book is never needed to make one", () => {
+  it("the scaffold of a book lacks only the book's manuscript.yaml of the template's own book, which a book made with the template gets", () => {
     const own = bookFolderFiles(null, { title: "Probe", language: "en", uid: "bk-aaaaaaaaaaaa" });
     const ownPaths = new Set(own.map((file) => file.path));
     const templateBook = templateFiles(template, "Probe").filter((file) => file.path.startsWith("books/book_001/")).map((file) => file.path.slice("books/book_001/".length)).filter((path) => !isSiteOwnedPath(path));
-    expect(templateBook.filter((path) => !ownPaths.has(path))).toEqual([]);
-    expect(bookFolderFiles(template, { title: "Probe", language: "en", uid: "bk-aaaaaaaaaaaa" })).toEqual(own);
+    expect(templateBook.filter((path) => !ownPaths.has(path))).toEqual(["manuscript.yaml"]);
+    const withTemplate = bookFolderFiles(template, { title: "Probe", language: "en", uid: "bk-aaaaaaaaaaaa" });
+    expect(withTemplate.map((file) => file.path)).toEqual([...ownPaths, "manuscript.yaml"].sort());
+    expect(withTemplate.find((file) => file.path === "manuscript.yaml")!.content).toMatch(/output_dir: build/);
   });
 
   it("the README says what is where", () => {

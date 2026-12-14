@@ -53,7 +53,8 @@ async function addFiles(page: Page, bookId: string): Promise<void> {
   }));
   const repoId = repositories.find((repository) => repository.bookId === bookId)?.id;
   expect(repoId, JSON.stringify(repositories)).toBeTruthy();
-  const result = await page.evaluate(({ repoId, files }) => window.__narrariumE2e!.writePrimaryFiles(repoId!, files), { repoId, files });
+  // A book made in the app is the first book of a new project: its files are in its folder of the repository.
+  const result = await page.evaluate(({ repoId, files }) => window.__narrariumE2e!.writePrimaryFiles(repoId!, files), { repoId, files: files.map((file) => ({ ...file, path: `books/book_001/${file.path}` })) });
   expect(result.error).toBeNull();
 }
 

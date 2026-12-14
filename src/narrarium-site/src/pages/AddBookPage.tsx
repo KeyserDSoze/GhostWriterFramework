@@ -46,8 +46,8 @@ export function AddBookPage() {
   // `?kind=saga` creates a saga (a project with a saga); `?project=<id>` adds the book to that project, in the saga `?saga=<entry id>` when it has one.
   const [searchParams] = useSearchParams();
   const projects = libraryProjects(settings.books);
-  const requestedProject = searchParams.get("project");
   const requestedSaga = settings.books.find((entry) => entry.id === searchParams.get("saga") && entry.kind === "saga");
+  const requestedProject = searchParams.get("project") ?? (requestedSaga?.root ? requestedSaga.projectId ?? requestedSaga.id : null);
   const [destination, setDestination] = useState<"new" | "existing">(() => (requestedProject && projects.some((project) => project.projectId === requestedProject) ? "existing" : "new"));
   const [projectChoice, setProjectChoice] = useState(() => (requestedProject && projects.some((project) => project.projectId === requestedProject) ? requestedProject : projects[0]?.projectId ?? ""));
   const [sagaChoice, setSagaChoice] = useState(() => requestedSaga?.bookUid ?? "none");

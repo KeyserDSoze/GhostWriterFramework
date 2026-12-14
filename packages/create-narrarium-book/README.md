@@ -41,7 +41,7 @@ Every new repository is a **project** (`project.md`, schema 2); there is no othe
 npx create-narrarium-book my-project --title "My Book" --language en
 ```
 
-The repository gets `project.md` (the manifest), `README.md`, the first book in `books/book_001/`, the tooling once at the root (`.github/`, `.opencode/`, `.claude/`, `.vscode/`, `scripts/`, `opencode.jsonc`, `manuscript.yaml`) and the reader in `reader/`, which reads `../books/book_001` (`NARRARIUM_BOOK_ROOT` in `reader/.env`, in `book-config` and in the Pages workflow). `npm run sync:script-ledger` and `npm run export:manuscript` work on the book; `export:manuscript -- --book books/book_002` chooses another one. `--upgrade` detects a project by its `project.md` and upgrades the tooling at the root and each book in its folder.
+The repository gets `project.md` (the manifest), `README.md`, the first book in `books/book_001/`, the tooling once at the root (`.github/`, `.opencode/`, `.claude/`, `.vscode/`, `scripts/`, `opencode.jsonc`) and the reader in `reader/`, which reads `../books/book_001` (`NARRARIUM_BOOK_ROOT` in `reader/.env`, in `book-config` and in the Pages workflow). `npm run sync:script-ledger` and `npm run export:manuscript` work on the book; The manuscript config and its `build/` output are the book's (`books/book_001/manuscript.yaml`); `export:manuscript -- --book books/book_002` chooses another book. `--upgrade` detects a project by its `project.md` and upgrades the tooling at the root and each book in its folder.
 
 ## Upgrade an existing book repo
 
