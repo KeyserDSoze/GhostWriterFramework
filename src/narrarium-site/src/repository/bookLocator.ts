@@ -87,3 +87,12 @@ export function bookCacheKey(book: { owner: string; repo: string; root?: string 
 export function workingCopyOwnerId(book: { id: string; projectId?: string }): string {
   return book.projectId ?? book.id;
 }
+
+/** The entries of a repository (files, tree nodes) that belong to a book, with book-relative paths; the same entries, untouched, for a book at the root. */
+export function scopeToBookRoot<T extends { path?: string }>(entries: readonly T[], root: string): T[] {
+  if (!root) return [...entries];
+  const prefix = `${root}/`;
+  return entries
+    .filter((entry) => (entry.path ?? "").startsWith(prefix) && (entry.path ?? "").length > prefix.length)
+    .map((entry) => ({ ...entry, path: (entry.path ?? "").slice(prefix.length) }));
+}

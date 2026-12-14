@@ -1,4 +1,5 @@
 import { AUTOPILOT_LOCK_PREFIX } from "@/branches/locks";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import {
   AutopilotBusyError,
   AutopilotSession,
@@ -652,7 +653,7 @@ export class BrowserAutopilotRuntime {
       return;
     }
     try {
-      await syncFullRepository({ bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity(), token });
+      await syncFullRepository({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity(), token });
     } catch (error) {
       // The engine reports a failed publication in the activity: in the author's words, not GitHub's.
       if (isRepositoryError(error)) throw new Error(repositoryErrorDescription(error, (key, options) => i18n.t(key, options)));
@@ -728,7 +729,7 @@ export class BrowserAutopilotRuntime {
   private async reloadStructure(bookId: string): Promise<void> {
     try {
       const book = findBook(bookId);
-      const loaded = await getExistingLocalBookStructure(book.id, book.owner, book.repo, resolveBookBranch(book), currentRepositoryScopeIdentity());
+      const loaded = await getExistingLocalBookStructure(workingCopyOwnerId(book), book.owner, book.repo, resolveBookBranch(book), currentRepositoryScopeIdentity(), { entry: book });
       if (loaded) useBooksStore.getState().setStructure(book.id, loaded.structure);
     } catch {
       // The pages reload the structure themselves when they open.
@@ -1010,7 +1011,7 @@ export class BrowserAutopilotRuntime {
     if (book && host === "browser") {
       const branch = resolveBookBranch(book);
       heldElsewhere = await this.lockHeldElsewhere(book.id);
-      workingCopy = Boolean(await getExistingLocalBookStructure(book.id, book.owner, book.repo, branch, scope).catch(() => null));
+      workingCopy = Boolean(await getExistingLocalBookStructure(workingCopyOwnerId(book), book.owner, book.repo, branch, scope, { entry: book }).catch(() => null));
       if (workingCopy && !heldElsewhere) {
         // The state as the book saved it: the session's snapshot shows a run of this host that nobody runs as paused («Interrupted»), which it is
         // to the author, while here it is the run to resume.
@@ -1173,7 +1174,7 @@ export class BrowserAutopilotRuntime {
       }
       const token = resolveGitHubRemoteToken(book, settings());
       if (!isUsableGitHubToken(token)) throw new AutopilotSetupError("github-token");
-      await syncFullRepository({ bookId: book.id, owner: book.owner, repo: book.repo, branch: resolveBookBranch(book), accountIdentity: currentRepositoryScopeIdentity(), token });
+      await syncFullRepository({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch: resolveBookBranch(book), accountIdentity: currentRepositoryScopeIdentity(), token });
       const outcome = syncOutcome("published");
       this.recordSync(bookId, outcome);
       return outcome;
@@ -1822,7 +1823,7 @@ export class BrowserAutopilotRuntime {
       // The browser publishes the book with its own token, whichever way the server signs in to GitHub afterwards.
       const token = resolveGitHubRemoteToken(book, settings());
       if (!isUsableGitHubToken(token)) throw new AutopilotSetupError("github-token");
-      await syncFullRepository({ bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity(), token });
+      await syncFullRepository({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity(), token });
       storage = { kind: "github", owner: book.owner, repo: book.repo, branch };
       // The server's own GitHub connection: no copy of any token travels, and the server refuses the registration (`412 github_connection_required`) while it is not connected.
       if (consent.githubAuth === "connection") githubAuth = "connection";
@@ -2096,7 +2097,7 @@ export class BrowserAutopilotRuntime {
     if (!isUsableGitHubToken(token)) throw new AutopilotSetupError("github-token");
     const meta = await getLocalRepository(book.owner, book.repo, branch, captureRepositoryOperationScope());
     if (!meta) throw new LocalWorkingCopyMissingError();
-    const target = { bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity(), token };
+    const target = { bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity(), token };
     const status = await localStatus(meta.id);
     if (status.dirty > 0 || status.ahead > 0) {
       if (!request.push) return syncOutcome("local-changes");

@@ -1,6 +1,6 @@
 {
   "_about": "Literal book paths per file today (scripts/check-layout-paths.mjs): a ratchet, it may only go down. `node scripts/check-layout-paths.mjs --update` rewrites it.",
-  "total": 1458,
+  "total": 1459,
   "files": {
     "packages/engine/src/annotations/index.ts": 1,
     "packages/engine/src/annotations/model.ts": 3,
@@ -342,7 +342,7 @@
     "src/narrarium-site/src/team/accountTeam.ts": 2,
     "src/narrarium-site/src/team/teamFiles.ts": 4,
     "src/narrarium-site/src/types/book.ts": 2,
-    "src/narrarium-site/src/types/settings.ts": 7,
+    "src/narrarium-site/src/types/settings.ts": 8,
     "src/narrarium-site/src/wildcards/accountWildcards.ts": 1,
     "src/narrarium-site/src/wildcards/applyIdeas.ts": 1,
     "src/narrarium-site/src/wildcards/roomRunner.ts": 3

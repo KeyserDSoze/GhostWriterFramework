@@ -77,6 +77,14 @@ NARRARIUM_BOOK_ROOT=..
 # EPUBCHECK_JAR=/absolute/path/to/epubcheck.jar
 ```
 
+The book root is any folder that holds a `book.md`, not only the repository root. For a **project** (layout 2: `project.md` at the repository root, books in `books/book_001/…`) the reader in `reader/` points at the book folder:
+
+```bash
+NARRARIUM_BOOK_ROOT=../books/book_001
+```
+
+`create-narrarium-book --layout 2` writes this in `.env`, in `book-config` and in the Pages workflow (`buildPagesWorkflow({ readerDir: "reader", bookRoot: "../books/book_001" })`; the option is relative to the reader's folder and defaults to `.`, which is layout 1). The reader shows one book; to publish another book of the project, point `NARRARIUM_BOOK_ROOT` at its folder.
+
 `npm run dev` watches the linked book repo, regenerates the EPUB on changes, and triggers a full browser reload.
 `npm run build` refreshes the EPUB automatically before Astro builds the site.
 

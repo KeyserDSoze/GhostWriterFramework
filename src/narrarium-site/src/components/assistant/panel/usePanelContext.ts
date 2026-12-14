@@ -1,4 +1,5 @@
 import { directSecretPath } from "@/assistant/secretPolicy";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { invalidateAssistantSecretContext } from "@/assistant/store";
 import { loadWriterContext } from "@/assistant/context";
 import { scrollBehavior } from "@/lib/motion";
@@ -22,7 +23,7 @@ export function usePanelContext(c: PanelCtx) {
       setContextSummary(ctx.summary);
       setContextFiles(ctx.loadedFilePaths);
       setAvailableCount(ctx.availableFiles.length);
-      setSessionContext(ctx.book && ctx.branch && ctx.noteTargetPath ? { bookId: ctx.book.id, owner: ctx.book.owner, repo: ctx.book.repo, branch: ctx.branch, noteTargetPath: ctx.noteTargetPath } : undefined);
+      setSessionContext(ctx.book && ctx.branch && ctx.noteTargetPath ? { bookId: workingCopyOwnerId(ctx.book), owner: ctx.book.owner, repo: ctx.book.repo, branch: ctx.branch, noteTargetPath: ctx.noteTargetPath } : undefined);
     }).catch((error) => {
       if (!active) return;
       setContextFiles([]);

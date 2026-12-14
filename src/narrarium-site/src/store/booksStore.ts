@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { BookStructure, Paragraph } from "@/types/book";
 import type { LegacyAdoptionTarget } from "@/auth/legacyAdoptionConsent";
+import type { RepositoryLayoutErrorCode } from "@/repository/repositoryLayoutError";
 
 export interface CloneProgress {
   done: number;
@@ -16,7 +17,7 @@ export const LEGACY_REPOSITORY_CHANGED = "LEGACY_REPOSITORY_CHANGED" as const;
 export type LegacyBookStructureErrorCode = typeof LEGACY_REPOSITORY_AUTH_REQUIRED | typeof LEGACY_REPOSITORY_COPY_CONFLICT | typeof LEGACY_REPOSITORY_ADOPTION_DECLINED | typeof LEGACY_REPOSITORY_CHANGED;
 
 export interface BookStructureLoadError {
-  code: LegacyBookStructureErrorCode | "BOOK_STRUCTURE_LOAD_FAILED";
+  code: LegacyBookStructureErrorCode | RepositoryLayoutErrorCode | "BOOK_STRUCTURE_LOAD_FAILED";
   message?: string;
   adoptionTarget?: LegacyAdoptionTarget;
   /** The copy could not be brought to this device for want of a GitHub credential: the alert offers to connect GitHub. */

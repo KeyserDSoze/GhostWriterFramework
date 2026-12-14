@@ -374,6 +374,19 @@ export class GitRepository implements GitRunner {
     return head;
   }
 
+  /**
+   * What identifies the book's files as they are committed: the commit for a book at the root (as ever); for a book under a root, the tree of its folder, which changes when its own files
+   * do and not when another book of the repository commits. `undefined` when the folder is not in `HEAD` yet.
+   */
+  async bookRevision(): Promise<string | undefined> {
+    if (!this.pathPrefix) return this.head();
+    try {
+      return (await this.git(["rev-parse", "--verify", "--quiet", `HEAD:${this.pathPrefix}`])).stdout.trim() || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** A path of the book as the repository has it. */
   private inRepository(file: string): string {
     return this.pathPrefix ? `${this.pathPrefix}/${file}` : file;

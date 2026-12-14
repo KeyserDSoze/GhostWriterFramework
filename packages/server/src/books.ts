@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, rmdir } from "node:fs/promises";
+import { lstat, mkdir, readdir, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import {
   AiUnavailableError,
@@ -20,6 +20,12 @@ import {
   type GithubConflictsResponse,
   GITHUB_AUTH_MODES,
   GITHUB_CONNECTION_ERROR_CODES,
+  PROJECT_FILE,
+  RootedStorePathError,
+  detectLayout,
+  entityRoots,
+  normalizeRoot,
+  type EntityRoot,
   type GitHubAuthMode,
   type RegisterBookRequest,
   type ResolveGithubConflictsRequest,
@@ -33,7 +39,7 @@ import { assertBookId, assertBookToken, assertNewBookId, publicLabel, type DataD
 import { HttpError } from "./errors.js";
 import { renameReplacing } from "./files.js";
 import { FileBookStore, KeyedMutex } from "./fs-store.js";
-import { GitRepository } from "./git.js";
+import { GitRepository, type GithubPolicy } from "./git.js";
 import { GithubConflictError } from "./github-conflicts.js";
 import type { GitHubTokenSource } from "./github-connection.js";
 import { ResolutionJob } from "./resolution.js";
@@ -41,10 +47,34 @@ import { spendSettingsOf, type SpendLedger, type SpendScope, type SpendSettings 
 
 export { HttpError };
 
+/**
+ * One working copy of one repository, shared by every book of it that this server hosts (layout schema 2: several books under roots). A book of schema 1 is alone in its checkout: its
+ * directory is the book's, its turn-taking is the book's, nothing is shared. The books of one checkout take turns on one mutex, so that no commit, pull or push of one overlaps one of another.
+ */
+export interface ProjectCheckout {
+  /** The id of the book that owns the directory (`BookEntry.projectId` of the site): `books/<key>/repo`. */
+  readonly key: string;
+  readonly directory: string;
+  readonly storage: StoredBook["storage"];
+  /** One writer at a time in the working tree and in git's index. */
+  readonly mutex: KeyedMutex;
+  /** git on the working copy as a whole (the books use views of it: `GitRepository.view`); `null` when git is not installed. */
+  readonly git: GitRepository | null;
+  /** The books that work in it. */
+  readonly members: Set<string>;
+}
+
+/** Layout schema 2 as the server needs it: the repository has no `project.md` (the book is at the root), or it has and these are its entities. */
+type ResolvedLayout = { schema: 1 } | { schema: 2; entities: EntityRoot[] };
+
 export interface BookRuntime {
   book: StoredBook;
   store: FileBookStore;
   git: GitRepository | null;
+  /** The working copy the book shares with the other books of its repository. */
+  checkout: ProjectCheckout;
+  /** Set when the repository's layout is not the one the book was registered with (a migrated repository, a newer schema): nothing is written or run until the author registers the book again. */
+  layoutError?: HttpError;
   session: AutopilotSession;
   /** «Resolve the proposals» (the Director decides the drafts that wait), in memory. */
   resolution: ResolutionJob;
@@ -146,6 +176,67 @@ class Transaction {
   }
 }
 
+/** The book that owns the working copy of a book's repository: its own id unless it shares one. */
+const projectOf = (book: StoredBook): string => book.projectId ?? book.bookId;
+
+/** `project.md` is a layout marker of the repository, not a file of a book: a book registered at the root refuses it, and the books of a project are looked up in it. */
+async function readLayout(directory: string): Promise<ResolvedLayout> {
+  const file = path.join(directory, PROJECT_FILE);
+  const present = await lstat(file).then(() => true, (error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return false;
+    throw error;
+  });
+  if (!present) return { schema: 1 };
+  const content = (await new FileBookStore(directory).read(PROJECT_FILE))?.content ?? null;
+  const layout = detectLayout((name) => (name === PROJECT_FILE ? content : null), new Set([PROJECT_FILE]));
+  if (layout.schema === "unsupported") {
+    const why = layout.reason === "newer_schema"
+      ? `project.md was written by a newer Narrarium (schema_version ${layout.schemaVersion ?? "?"}): update the server to host this repository.`
+      : `project.md cannot be read (${layout.problems[0] ?? "it is not valid"}): fix it in the repository.`;
+    throw new HttpError(422, "layout_unsupported", `This repository has a layout this server does not know: ${why}`);
+  }
+  if (layout.schema !== 2) return { schema: 1 };
+  return { schema: 2, entities: entityRoots(layout) };
+}
+
+/**
+ * Where a registered book lives in its repository. A repository without `project.md` holds one book at its root (`root` must be empty). A project holds its books under roots: the book is
+ * the one `bookUid` names (the manifest is the truth, `root` a cache of it), else the one at `root`, else the only one. A project that has no entry for the book is `404 book_not_in_project`.
+ */
+function resolveBookRoot(layout: ResolvedLayout, wanted: { root: string; bookUid?: string }): { root: string; bookUid?: string } {
+  if (layout.schema === 1) {
+    if (wanted.root) throw new HttpError(409, "project_required", `This repository has no project.md: its book is at the repository root, not at \`${wanted.root}\`.`);
+    return { root: "" };
+  }
+  const { entities } = layout;
+  const found = (wanted.bookUid ? entities.find((entity) => entity.uid === wanted.bookUid) : undefined)
+    ?? (!wanted.bookUid && wanted.root ? entities.find((entity) => entity.root === wanted.root) : undefined)
+    ?? (!wanted.bookUid && !wanted.root && entities.filter((entity) => entity.kind === "book").length === 1 ? entities.find((entity) => entity.kind === "book") : undefined);
+  if (found) return { root: found.root, ...(found.uid ? { bookUid: found.uid } : {}) };
+  if (!wanted.bookUid && !wanted.root && entities.filter((entity) => entity.kind === "book").length > 1) {
+    throw new HttpError(400, "book_root_required", "This repository holds several books: say which one with `root` or `bookUid`.");
+  }
+  throw new HttpError(404, "book_not_in_project", `project.md has no entry for ${wanted.bookUid ? `the book ${wanted.bookUid}` : wanted.root ? `the book at \`${wanted.root}\`` : "a book"}.`);
+}
+
+/** What a registration says of where the book lives, checked for its form: a safe root, a uid, and the id of the book that owns the working copy. */
+function layoutRequest(bookId: string, request: RegisterBookRequest, existing: StoredBook | undefined): { projectId: string; root: string; bookUid?: string } {
+  const { projectId, root, bookUid } = request;
+  if (projectId !== undefined && typeof projectId !== "string") throw new HttpError(400, "invalid_request", "`projectId` must be a book id.");
+  if (root !== undefined && typeof root !== "string") throw new HttpError(400, "invalid_request", "`root` must be a folder path of the repository.");
+  if (bookUid !== undefined && (typeof bookUid !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(bookUid))) throw new HttpError(400, "invalid_request", "`bookUid` must be the uid of the book in its project.md.");
+  let normalized = "";
+  try {
+    normalized = root === undefined ? existing?.root ?? "" : normalizeRoot(root);
+  } catch (error) {
+    if (error instanceof RootedStorePathError) throw new HttpError(400, "invalid_root", "`root` must be a safe folder path of the repository, like `books/book_001`.");
+    throw error;
+  }
+  const owner = projectId === undefined ? existing ? projectOf(existing) : bookId : assertBookId(projectId);
+  if (owner !== bookId && !existing) assertNewBookId(owner);
+  return { projectId: owner, root: normalized, ...(bookUid !== undefined ? { bookUid } : root === undefined && existing?.bookUid ? { bookUid: existing.bookUid } : {}) };
+}
+
 /** Books hosted by the server, each with its working copy and its autopilot session. */
 export class BookRegistry {
   private readonly runtimes = new Map<string, BookRuntime>();
@@ -153,6 +244,10 @@ export class BookRegistry {
   private readonly arriving = new Set<string>();
   /** `register` and `remove` of one book never overlap. */
   private readonly locks = new KeyedMutex();
+  /** The registrations and removals of the books of one repository never overlap either: they put the working copy they share in place, or take it away. */
+  private readonly projectLocks = new KeyedMutex();
+  /** The working copies, by the id of the book that owns each: a book of schema 1 is alone in its own. */
+  private readonly checkouts = new Map<string, ProjectCheckout>();
   /** Set once an update is accepted: the server only finishes what it is doing and then restarts. */
   private maintenance = false;
   /** The fingerprint of the conflicts with GitHub that the list last gave for each book: what a resolution that sends none was chosen from. */
@@ -209,6 +304,7 @@ export class BookRegistry {
    * that resumes one and the server's own resume after a restart (`afterRestart`) all come here, so that no way of starting a run skips one of them.
    */
   async startRun(runtime: BookRuntime, start: StartOptions & { force?: boolean; afterRestart?: boolean }): Promise<void> {
+    this.assertLayoutOk(runtime);
     await this.assertStartAllowed();
     await runtime.session.start(start);
   }
@@ -227,9 +323,50 @@ export class BookRegistry {
    * and the write tools of the MCP endpoint both come here, so that a change made through either reaches GitHub the same way.
    */
   async commitFiles(runtime: BookRuntime, changes: BookFileChange[], message: string): Promise<BookCommitResult> {
+    this.assertLayoutOk(runtime);
     const result = await runtime.store.commit(changes, message);
     if (runtime.book.storage.kind === "github" && runtime.git && !runtime.session.running) await this.syncGitHub(runtime.book.bookId).catch(() => undefined);
     return result;
+  }
+
+  /** The books of a working copy that are at work now; a pull or a push of the copy is told which, so that the autopilot's own files of a book that runs here are never taken from GitHub. */
+  private policyFor(runtime: BookRuntime, active = runtime.session.running): GithubPolicy {
+    const roots = (): Map<string, boolean> => {
+      const running = new Map<string, boolean>();
+      for (const bookId of runtime.checkout.members) {
+        const member = this.runtimes.get(bookId);
+        if (member) running.set(member.book.root ?? "", (running.get(member.book.root ?? "") ?? false) || member.session.running);
+      }
+      return running;
+    };
+    return { runActive: active, runActiveIn: (root) => (root === (runtime.book.root ?? "") ? active : roots().get(root) ?? false) };
+  }
+
+  /** Whether any book that shares this book's working copy has a run going (a book of schema 1 shares it with none). */
+  private checkoutRunning(runtime: BookRuntime): boolean {
+    return [...runtime.checkout.members].some((bookId) => this.runtimes.get(bookId)?.session.running);
+  }
+
+  /**
+   * Whether the repository still has the layout the book was registered with, read from the working copy as it is now: a repository that was migrated to a project (or back), or whose `project.md`
+   * is of a newer schema or lost its entry for the book, is not one the book can be written to. The book says so (`error`) until it is registered again; nothing is written to the repository root meanwhile.
+   */
+  async verifyLayout(runtime: BookRuntime): Promise<void> {
+    try {
+      const layout = await readLayout(runtime.checkout.directory);
+      const root = runtime.book.root ?? "";
+      if (layout.schema === 1 && root) throw new HttpError(409, "layout_changed", `The repository has no project.md any more, and the book is registered at \`${root}\`: register it again.`);
+      if (layout.schema === 2 && !root) throw new HttpError(409, "layout_changed", "The repository now has a project.md (layout 2) and the book is registered at the repository root: register it again with its root.");
+      if (layout.schema === 2 && !layout.entities.some((entity) => entity.root === root)) throw new HttpError(404, "book_not_in_project", `project.md has no entry for the book at \`${root}\` any more.`);
+      runtime.layoutError = undefined;
+    } catch (error) {
+      runtime.layoutError = error instanceof HttpError ? error : new HttpError(409, "layout_unreadable", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** Refuse to write, or to run, in a repository whose layout is not the book's (see `verifyLayout`). */
+  assertLayoutOk(runtime: BookRuntime): void {
+    if (runtime.layoutError) throw runtime.layoutError;
   }
 
   /** Stop every autopilot at once (the owner switched AI spending off): each pauses, and the call in flight is abandoned. */
@@ -271,7 +408,9 @@ export class BookRegistry {
       try {
         const runtime = this.instantiate(book);
         // A server that stopped in the middle of a change of the copy (a merge, a rebase, git's lock) finds it as it was before that change.
-        if (runtime.git && existsSync(path.join(runtime.store.root, ".git")) && await runtime.git.recover()) this.options.log(`Book ${book.bookId}: an interrupted git operation was undone.`);
+        if (runtime.git && existsSync(path.join(runtime.checkout.directory, ".git")) && await runtime.git.recover()) this.options.log(`Book ${book.bookId}: an interrupted git operation was undone.`);
+        await this.verifyLayout(runtime);
+        if (runtime.layoutError) this.options.log(`Book ${book.bookId}: ${runtime.layoutError.code}: ${runtime.layoutError.message}`);
       } catch (error) {
         this.options.log(`Book ${book.bookId} could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -279,12 +418,46 @@ export class BookRegistry {
   }
 
   /** The git side of a working copy; `null` when git is not installed. Git runs in a private home inside the data folder. */
-  private makeGit(directory: string, storage: StoredBook["storage"], token: () => string | undefined): GitRepository | null {
+  private makeGit(directory: string, storage: StoredBook["storage"], token: () => string | undefined, roots?: () => readonly string[]): GitRepository | null {
     if (!this.options.gitAvailable) return null;
     const remote = storage.kind === "github"
       ? { owner: storage.owner, repo: storage.repo, branch: storage.branch, token, url: this.options.githubRemoteUrl?.(storage.owner, storage.repo) }
       : undefined;
-    return new GitRepository(directory, remote, { home: this.data.file("private", "git-home") });
+    return new GitRepository(directory, remote, { home: this.data.file("private", "git-home"), ...(roots ? { roots } : {}) });
+  }
+
+  /**
+   * The working copy of a book's repository: the one that exists (the books of one repository share it), else a new one. A book cannot join a copy that holds another repository, and a copy
+   * that other books work in cannot be given another storage.
+   */
+  private checkoutOf(book: StoredBook): ProjectCheckout {
+    const key = projectOf(book);
+    const existing = this.checkouts.get(key);
+    if (existing && sameStorage(existing.storage, book.storage)) {
+      existing.members.add(book.bookId);
+      return existing;
+    }
+    if (existing && [...existing.members].some((member) => member !== book.bookId)) {
+      throw new HttpError(409, "project_storage_mismatch", "The books that share a working copy must be stored in the same repository and branch.");
+    }
+    const members = new Set<string>([book.bookId]);
+    const roots = () => [...members].map((member) => this.runtimes.get(member)?.book.root ?? (member === book.bookId ? book.root ?? "" : "")).filter((root, index, all) => all.indexOf(root) === index);
+    const checkout: ProjectCheckout = {
+      key,
+      directory: this.data.bookDirectory(key),
+      storage: book.storage,
+      mutex: new KeyedMutex(),
+      git: this.makeGit(this.data.bookDirectory(key), book.storage, () => undefined, roots),
+      members,
+    };
+    this.checkouts.set(key, checkout);
+    return checkout;
+  }
+
+  /** A book leaves its working copy; the copy is forgotten when no book is left in it. */
+  private leaveCheckout(runtime: BookRuntime): void {
+    runtime.checkout.members.delete(runtime.book.bookId);
+    if (!runtime.checkout.members.size && this.checkouts.get(runtime.checkout.key) === runtime.checkout) this.checkouts.delete(runtime.checkout.key);
   }
 
   private instantiate(book: StoredBook): BookRuntime {
@@ -293,16 +466,22 @@ export class BookRegistry {
       previous.session.pause("now");
       previous.unsubscribe();
     }
-    const directory = this.data.bookDirectory(book.bookId);
-    const git = this.makeGit(directory, book.storage, () => this.tokenCache.get(book.bookId));
+    const checkout = this.checkoutOf(book);
+    if (previous && previous.checkout !== checkout) this.leaveCheckout(previous);
+    const root = book.root ?? "";
+    const git = checkout.git?.view(root, () => this.tokenCache.get(book.bookId)) ?? null;
     const { calls, callsEnabled } = this.options;
-    const store = new FileBookStore(directory, {
-      afterWrite: async (paths, message) => git && existsSync(path.join(directory, ".git")) ? git.commit(paths, message) : undefined,
+    // The book's own folder of the working copy: every path the engine, the autopilot, the editorial files and the memory see is relative to it, as it is for a book at the root. The files of the other
+    // books and of the project are out of its reach, and the stores of the books of one repository take turns on the repository's one mutex.
+    const store = new FileBookStore(root ? path.join(checkout.directory, ...root.split("/")) : checkout.directory, {
+      mutex: checkout.mutex,
+      afterWrite: async (paths, message) => git && existsSync(path.join(checkout.directory, ".git")) ? git.commit(paths, message) : undefined,
     });
     const runtime: BookRuntime = {
       book,
       store,
       git,
+      checkout,
       resolution: new ResolutionJob(),
       session: new (this.options.autopilotSession ?? AutopilotSession)({
         bookId: book.bookId,
@@ -332,8 +511,13 @@ export class BookRegistry {
             await this.refreshToken(book.bookId);
             try {
               // The run is active: the autopilot's own files are its own, whatever GitHub holds.
-              const result = await store.exclusive(() => git.pull({ runActive: true }));
-              if (result.changed) this.options.onBookChanged(book.bookId);
+              const result = await store.exclusive(() => git.pull(this.policyFor(runtime, true)));
+              if (result.changed) {
+                // GitHub may have moved the book (a migrated repository): the run stops rather than write where the book no longer is.
+                await this.verifyLayout(runtime);
+                this.assertLayoutOk(runtime);
+                this.options.onBookChanged(book.bookId);
+              }
             } catch (error) {
               // A conflict stops the run (the author chooses); the book says it too, with how many files, until it is resolved.
               if (error instanceof GithubConflictError) {
@@ -392,7 +576,7 @@ export class BookRegistry {
     const { bookId } = runtime.book;
     try {
       await this.refreshToken(bookId);
-      await runtime.store.exclusive(() => git.push({ runActive: runtime.session.running }));
+      await runtime.store.exclusive(() => git.push(this.policyFor(runtime)));
       runtime.lastSync = { at: new Date().toISOString(), ok: true, message: "Pushed to GitHub.", head: await git.head() };
     } catch (error) {
       const message = redactSecrets(error instanceof Error ? error.message : String(error), [this.tokenCache.get(bookId) ?? ""]).slice(0, PUBLISH_MESSAGE_CHARACTERS);
@@ -434,6 +618,7 @@ export class BookRegistry {
     this.assertNotInMaintenance();
     assertBookToken(request.githubToken);
     assertGithubAuth(request);
+    const wish = layoutRequest(bookId, request, this.runtimes.get(bookId)?.book);
     // A new book needs a free place; one that is already hosted (or being registered right now) never does.
     const isNew = !this.runtimes.has(bookId) && !this.arriving.has(bookId);
     if (isNew) {
@@ -442,18 +627,22 @@ export class BookRegistry {
       this.arriving.add(bookId);
     }
     try {
-      return await this.locks.run(bookId, () => this.registerExclusive(bookId, request));
+      return await this.locks.run(bookId, () => this.projectLocks.run(wish.projectId, () => this.registerExclusive(bookId, request, wish)));
     } finally {
       if (isNew) this.arriving.delete(bookId);
     }
   }
 
-  private async registerExclusive(bookId: string, request: RegisterBookRequest): Promise<ServerBookSummary> {
+  private async registerExclusive(bookId: string, request: RegisterBookRequest, wish: { projectId: string; root: string; bookUid?: string }): Promise<ServerBookSummary> {
     this.assertNotInMaintenance();
     const title = typeof request.title === "string" && request.title.trim() ? request.title.trim().slice(0, 300) : bookId;
     const storage = validStorage(request.storage);
     const existing = this.runtimes.get(bookId);
     const unchanged = existing !== undefined && sameStorage(existing.book.storage, storage);
+    if (existing && projectOf(existing.book) !== wish.projectId) throw new HttpError(409, "project_change", "A hosted book keeps the working copy it was registered with: remove the book from the server and register it again to move it to another project.");
+    const mates = [...this.runtimes.values()].filter((other) => projectOf(other.book) === wish.projectId && other.book.bookId !== bookId);
+    if (mates.some((other) => !sameStorage(other.book.storage, storage))) throw new HttpError(409, "project_storage_mismatch", "The books that share a working copy must be stored in the same repository and branch.");
+    if (existing && !unchanged && mates.length) throw new HttpError(409, "project_shared", "Other books of this repository work in the same working copy: remove them from the server before changing where this one is stored.");
     if (existing?.session.running && !unchanged) throw new HttpError(409, "busy", "Pause the autopilot before changing where the book is stored.");
     if (request.githubAuth === "connection" && storage.kind !== "github") throw new HttpError(400, "invalid_request", "`githubAuth: \"connection\"` is for a book stored on GitHub: a local book has nothing to sign in to.");
     // A book that moves off GitHub leaves the connection behind, whatever it used there.
@@ -472,9 +661,36 @@ export class BookRegistry {
       }
     }
     const now = new Date().toISOString();
-    const book: StoredBook = { bookId, title, storage, ...(mode === "connection" ? { githubAuth: "connection" as const } : {}), createdAt: existing?.book.createdAt ?? now, updatedAt: now };
-    if (existing && !unchanged) return this.move(existing, book, registration, token);
-    return existing ? this.update(existing, book, registration) : this.create(book, registration, token);
+    const book: StoredBook = { bookId, title, storage, ...(mode === "connection" ? { githubAuth: "connection" as const } : {}), ...(wish.projectId !== bookId ? { projectId: wish.projectId } : {}), createdAt: existing?.book.createdAt ?? now, updatedAt: now };
+    if (existing && !unchanged) return this.move(existing, book, registration, token, wish);
+    return existing ? this.update(existing, book, registration, wish) : this.create(book, registration, token, wish);
+  }
+
+  /** Bring a working copy that other books work in up to date with GitHub, on its own turn, with a token that is not yet any book's. */
+  private async pullCheckout(key: string, storage: StoredBook["storage"], token: string | undefined): Promise<void> {
+    const git = this.makeGit(this.data.bookDirectory(key), storage, () => token);
+    if (!git) return;
+    const turn = this.checkouts.get(key)?.mutex;
+    const pull = () => git.pull();
+    await (turn ? turn.run("write", pull) : pull());
+  }
+
+  /**
+   * Put the book where the repository says it lives (see `resolveBookRoot`), in the working copy at `directory` (the one the book works in, or the one that is about to be put in place): the
+   * book as it is stored, with its root and uid when it is not at the repository root. Two books never live at the same place.
+   */
+  private async place(book: StoredBook, directory: string, wish: { root: string; bookUid?: string }, refresh?: () => Promise<void>): Promise<StoredBook> {
+    let layout = await readLayout(directory);
+    // A book that the project of the working copy does not list yet may be one that GitHub lists: the copy is brought up to date once, and the book looked for again.
+    if (refresh && layout.schema === 2 && !layout.entities.some((entity) => (wish.bookUid ? entity.uid === wish.bookUid : entity.root === wish.root))) {
+      await refresh().catch(() => undefined);
+      layout = await readLayout(directory);
+    }
+    const where = resolveBookRoot(layout, wish);
+    const taken = [...this.runtimes.values()].find((other) => other.book.bookId !== book.bookId && projectOf(other.book) === projectOf(book) && (other.book.root ?? "") === where.root);
+    if (taken) throw new HttpError(409, "root_in_use", `Another book of this server (${taken.book.bookId}) already lives at ${where.root ? `\`${where.root}\`` : "the root"} of this repository.`);
+    const { root: _root, bookUid: _uid, ...rest } = book;
+    return { ...rest, ...(where.root ? { root: where.root } : {}), ...(where.bookUid ? { bookUid: where.bookUid } : {}) };
   }
 
   /**
@@ -495,8 +711,17 @@ export class BookRegistry {
   }
 
   /** A book that is hosted already, with the storage it had: its token and entry are updated together, its runtime (and a run in progress) kept. */
-  private async update(existing: BookRuntime, book: StoredBook, request: RegisterBookRequest): Promise<ServerBookSummary> {
+  private async update(existing: BookRuntime, registered: StoredBook, request: RegisterBookRequest, wish: { root: string; bookUid?: string }): Promise<ServerBookSummary> {
+    const book = await this.place(registered, existing.checkout.directory, wish, registered.storage.kind === "github" ? async () => {
+      await this.refreshToken(registered.bookId);
+      await existing.store.exclusive(async () => {
+        await existing.git?.pull(this.policyFor(existing));
+      });
+    } : undefined);
     const { bookId } = book;
+    // A book that the repository now keeps somewhere else (a migrated repository) is put there, with its runtime made again: only when no run holds its folder.
+    const moved = (book.root ?? "") !== (existing.book.root ?? "");
+    if (moved && existing.session.running) throw new HttpError(409, "busy", "Pause the autopilot before the book moves to another place of its repository.");
     const transaction = new Transaction();
     try {
       await this.persist(book, request, transaction);
@@ -505,12 +730,17 @@ export class BookRegistry {
       throw error;
     }
     // The same book again keeps its runtime: its session, its listeners and a run in progress.
-    const runtime = existing;
+    let runtime = existing;
+    if (moved) {
+      runtime = this.instantiate(book);
+      runtime.lastSync = existing.lastSync;
+    }
     runtime.book = book;
     try {
       if (book.storage.kind === "github") await this.refreshToken(bookId);
-      // A running book is never cloned or synced from here: the run owns its folder.
-      if (!runtime.session.running) await this.prepareRepository(runtime);
+      // A running book is never cloned or synced from here: the run owns its folder (and so does a run of another book of the same working copy).
+      if (!this.checkoutRunning(runtime)) await this.prepareRepository(runtime);
+      await this.verifyLayout(runtime);
       runtime.error = undefined;
     } catch (error) {
       runtime.error = error instanceof Error ? error.message : String(error);
@@ -526,9 +756,11 @@ export class BookRegistry {
    * a folder of its own; then the token and the entry are stored, the clone is put in place and the runtime is made. If any of it
    * fails the registration is undone: no token, no entry, no runtime, and no folder that this call made.
    */
-  private async create(book: StoredBook, request: RegisterBookRequest, token: string | undefined): Promise<ServerBookSummary> {
-    const { bookId, storage } = book;
-    const directory = this.data.bookDirectory(bookId);
+  private async create(registered: StoredBook, request: RegisterBookRequest, token: string | undefined, wish: { root: string; bookUid?: string }): Promise<ServerBookSummary> {
+    const { bookId, storage } = registered;
+    let book = registered;
+    const key = projectOf(registered);
+    const directory = this.data.bookDirectory(key);
     const parent = path.dirname(directory);
     const folderExisted = existsSync(directory);
     const parentExisted = existsSync(parent);
@@ -539,14 +771,17 @@ export class BookRegistry {
       // A working copy that is already there (put there by its owner, or left by a crash) is used as it is; otherwise a GitHub book is cloned.
       if (storage.kind === "github" && this.options.gitAvailable && !existsSync(path.join(directory, ".git"))) {
         try {
-          staged = await this.stage(bookId, storage, () => token);
+          staged = await this.stage(key, storage, () => token);
         } catch (error) {
           throw new HttpError(502, "repository_unavailable", error instanceof Error ? error.message : String(error));
         }
       }
+      // Where the book lives is read from the copy it will work in, before anything is stored: a repository that has no entry for it, or a layout this server does not know, leaves no trace.
+      const joining = !staged && storage.kind === "github" && this.options.gitAvailable && existsSync(path.join(directory, ".git"));
+      book = await this.place(registered, staged?.directory ?? directory, wish, joining ? () => this.pullCheckout(key, storage, token) : undefined);
       await this.persist(book, request, transaction);
       if (staged) {
-        const trashed = await this.swapIn(bookId, staged.directory);
+        const trashed = await this.swapIn(key, staged.directory);
         transaction.onRollback(async () => {
           await rm(directory, { recursive: true, force: true });
           if (trashed) await renameReplacing(trashed, directory);
@@ -557,6 +792,7 @@ export class BookRegistry {
       transaction.onRollback(async () => {
         made.unsubscribe();
         this.runtimes.delete(bookId);
+        this.leaveCheckout(made);
         this.tokenCache.delete(bookId);
       });
       if (storage.kind === "github") await this.refreshToken(bookId);
@@ -583,7 +819,7 @@ export class BookRegistry {
   /** Make sure the working copy exists and, for a GitHub book, is up to date. */
   private async prepareRepository(runtime: BookRuntime): Promise<void> {
     const { book, git } = runtime;
-    const directory = this.data.bookDirectory(book.bookId);
+    const directory = runtime.checkout.directory;
     if (book.storage.kind === "github" && git) {
       if (existsSync(path.join(directory, ".git"))) {
         // A copy that conflicts with GitHub is still a book: `lastSync` says it, and the author resolves it.
@@ -592,8 +828,8 @@ export class BookRegistry {
         });
         return;
       }
-      const staged = await this.stage(book.bookId, book.storage, () => this.tokenCache.get(book.bookId));
-      await runtime.store.exclusive(() => this.swapIn(book.bookId, staged.directory));
+      const staged = await this.stage(runtime.checkout.key, book.storage, () => this.tokenCache.get(book.bookId));
+      await runtime.store.exclusive(() => this.swapIn(runtime.checkout.key, staged.directory));
       runtime.lastSync = { at: new Date().toISOString(), ok: true, message: "Cloned from GitHub.", head: staged.head };
     } else {
       await mkdir(directory, { recursive: true });
@@ -605,8 +841,8 @@ export class BookRegistry {
    * Build a working copy next to the final one (a clone, or an empty repository), so the copy in place
    * stays untouched until the new one is complete.
    */
-  private async stage(bookId: string, storage: StoredBook["storage"], token: () => string | undefined): Promise<{ directory: string; head: string | undefined }> {
-    const final = this.data.bookDirectory(bookId);
+  private async stage(projectId: string, storage: StoredBook["storage"], token: () => string | undefined): Promise<{ directory: string; head: string | undefined }> {
+    const final = this.data.bookDirectory(projectId);
     const parent = path.dirname(final);
     await mkdir(parent, { recursive: true, mode: 0o700 });
     for (const entry of await readdir(parent)) if (entry.startsWith("repo.new-")) await rm(path.join(parent, entry), { recursive: true, force: true });
@@ -627,9 +863,9 @@ export class BookRegistry {
   }
 
   /** Put a staged working copy in place; the copy it replaces goes to the trash, never to waste (and its place in the trash is returned). */
-  private async swapIn(bookId: string, staged: string): Promise<string | undefined> {
-    const directory = this.data.bookDirectory(bookId);
-    const trashed = await this.data.moveToTrash(bookId);
+  private async swapIn(projectId: string, staged: string): Promise<string | undefined> {
+    const directory = this.data.bookDirectory(projectId);
+    const trashed = await this.data.moveToTrash(projectId);
     try {
       await renameReplacing(staged, directory);
     } catch (error) {
@@ -644,24 +880,30 @@ export class BookRegistry {
    * Change where a book is stored: the new copy is built first, the token and the entry are stored, and only then is the new copy put in
    * place. A failure at any step leaves the old copy, the old registration and the old token as they were.
    */
-  private async move(existing: BookRuntime, book: StoredBook, request: RegisterBookRequest, token: string | undefined): Promise<ServerBookSummary> {
-    const { bookId } = book;
+  private async move(existing: BookRuntime, registered: StoredBook, request: RegisterBookRequest, token: string | undefined, wish: { root: string; bookUid?: string }): Promise<ServerBookSummary> {
+    const { bookId } = registered;
+    const key = projectOf(registered);
     let staged: { directory: string; head: string | undefined };
     try {
-      staged = await this.stage(bookId, book.storage, () => token);
+      staged = await this.stage(key, registered.storage, () => token);
     } catch (error) {
       throw new HttpError(502, "repository_unavailable", error instanceof Error ? error.message : String(error));
     }
-    if (existing.session.running) {
+    let book = registered;
+    try {
+      if (existing.session.running) throw new HttpError(409, "busy", "Pause the autopilot before changing where the book is stored.");
+      // The new copy is read before the old one is touched: a repository that has no entry for the book, or a layout this server does not know, changes nothing.
+      book = await this.place(registered, staged.directory, wish);
+    } catch (error) {
       await rm(staged.directory, { recursive: true, force: true }).catch(() => undefined);
-      throw new HttpError(409, "busy", "Pause the autopilot before changing where the book is stored.");
+      throw error;
     }
-    const directory = this.data.bookDirectory(bookId);
+    const directory = this.data.bookDirectory(key);
     const transaction = new Transaction();
     try {
       await this.persist(book, request, transaction);
       // No commit of the old copy is in flight while it moves to the trash.
-      const trashed = await existing.store.exclusive(() => this.swapIn(bookId, staged.directory));
+      const trashed = await existing.store.exclusive(() => this.swapIn(key, staged.directory));
       transaction.onRollback(async () => {
         await rm(directory, { recursive: true, force: true });
         if (trashed) await renameReplacing(trashed, directory);
@@ -680,17 +922,20 @@ export class BookRegistry {
 
   async remove(bookId: string): Promise<void> {
     assertBookId(bookId);
-    return this.locks.run(bookId, async () => {
+    return this.locks.run(bookId, () => this.projectLocks.run(projectOf(this.get(bookId).book), async () => {
       const runtime = this.get(bookId);
       if (runtime.session.running) throw new HttpError(409, "busy", "Pause the autopilot before removing the book from the server.");
+      // The working copy of a repository that other books work in stays: only this book's own things go. The last book takes the copy to the trash with it.
+      const shared = [...runtime.checkout.members].some((member) => member !== bookId);
       // No commit or sync of the book is in the middle of its folder while that folder goes to the trash.
-      await runtime.store.exclusive(() => this.data.removeBook(bookId));
+      await runtime.store.exclusive(() => this.data.removeBook(bookId, { projectId: runtime.checkout.key, keepCheckout: shared }));
       await this.options.calls?.forget(bookId).catch((error) => this.options.log(`The AI call records of ${bookId} could not be let go: ${error instanceof Error ? error.message : String(error)}`));
       runtime.unsubscribe();
       this.runtimes.delete(bookId);
+      this.leaveCheckout(runtime);
       this.tokenCache.delete(bookId);
       this.options.spend.forgetBook(bookId);
-    });
+    }));
   }
 
   async syncGitHub(bookId: string): Promise<ServerBookSummary> {
@@ -701,7 +946,7 @@ export class BookRegistry {
     try {
       // One at a time per book, and never during a commit: a pull rewrites files, two pulls fight over git's index lock.
       await runtime.store.exclusive(async () => {
-        const policy = { runActive: runtime.session.running };
+        const policy = this.policyFor(runtime);
         const pulled = await git.pull(policy);
         await git.push(policy);
         runtime.lastSync = { at: new Date().toISOString(), ok: true, message: pulled.changed ? "Pulled and pushed." : "Up to date.", head: await git.head() };
@@ -714,6 +959,8 @@ export class BookRegistry {
       runtime.lastSync = { at: new Date().toISOString(), ok: false, message: error instanceof Error ? error.message : String(error) };
       throw new HttpError(409, "sync_failed", runtime.lastSync.message);
     } finally {
+      // What GitHub brought in may have changed the layout of the repository: the book says so at once.
+      await this.verifyLayout(runtime);
       this.options.onBookChanged(bookId);
     }
     return this.summary(runtime);
@@ -741,7 +988,7 @@ export class BookRegistry {
     const git = this.githubOf(runtime);
     await this.refreshToken(bookId);
     try {
-      const listing = await runtime.store.exclusive(() => git.githubConflicts(page, { runActive: runtime.session.running }));
+      const listing = await runtime.store.exclusive(() => git.githubConflicts(page, this.policyFor(runtime)));
       this.listedConflicts.set(bookId, listing.fingerprint);
       return listing;
     } catch (error) {
@@ -763,7 +1010,7 @@ export class BookRegistry {
     const publish = (await runtime.session.snapshot()).summary?.publish ?? DEFAULT_PUBLISH;
     const fingerprint = request.fingerprint ?? this.listedConflicts.get(bookId);
     try {
-      const result = await runtime.store.exclusive(() => git.resolveGithubConflicts({ ...request, ...(fingerprint ? { fingerprint } : {}) }, { runActive: false, push: publish !== "off" }));
+      const result = await runtime.store.exclusive(() => git.resolveGithubConflicts({ ...request, ...(fingerprint ? { fingerprint } : {}) }, { ...this.policyFor(runtime, false), push: publish !== "off" }));
       const { counts } = result;
       const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
       runtime.lastSync = {
@@ -778,21 +1025,25 @@ export class BookRegistry {
     } catch (error) {
       throw this.gitFailure(bookId, error);
     } finally {
+      await this.verifyLayout(runtime);
       this.options.onBookChanged(bookId);
     }
   }
 
   async summary(runtime: BookRuntime): Promise<ServerBookSummary> {
     const snapshot = await runtime.session.snapshot();
-    const revision = (runtime.git && existsSync(path.join(runtime.store.root, ".git")) ? await runtime.git.head() : undefined) ?? await runtime.store.contentRevision();
-    // Why the book cannot be used: the repository failed, or the autopilot's state file exists but cannot be read.
-    const error = runtime.error ?? snapshot.stateError?.message;
+    const revision = (runtime.git && existsSync(path.join(runtime.checkout.directory, ".git")) ? await runtime.git.bookRevision() : undefined) ?? await runtime.store.contentRevision();
+    // Why the book cannot be used: the repository failed, its layout is not the book's, or the autopilot's state file exists but cannot be read.
+    const error = runtime.error ?? runtime.layoutError?.message ?? snapshot.stateError?.message;
     return {
       bookId: runtime.book.bookId,
       title: runtime.book.title,
       storage: runtime.book.storage,
       hasGithubToken: Boolean(await this.data.bookToken(runtime.book.bookId)),
       ...(runtime.book.storage.kind === "github" ? { githubAuth: runtime.book.githubAuth ?? "token" } : {}),
+      ...(runtime.book.projectId ? { projectId: runtime.book.projectId } : {}),
+      ...(runtime.book.root ? { root: runtime.book.root } : {}),
+      ...(runtime.book.bookUid ? { bookUid: runtime.book.bookUid } : {}),
       ready: existsSync(runtime.store.root),
       revision,
       // What the live session says: the pause that waits, the limits of the run and where the book is published (the state file alone says none of them, and nothing of the server's default).

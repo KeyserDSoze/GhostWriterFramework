@@ -1,33 +1,7 @@
 import { detectLayout, entityRoots, type EntityRoot, type RepositoryLayout } from "narrarium-engine";
+import { REFUSAL_MESSAGES, RepositoryLayoutError, type LayoutEntryRef, type RepositoryLayoutErrorCode } from "@/repository/repositoryLayoutError";
 
-/** Why the site refuses to open a book of a repository, with nothing written. The texts are `bookStructureError.<code>` (EN and IT). */
-export type RepositoryLayoutErrorCode =
-  | "LAYOUT_NEWER_SCHEMA"
-  | "LAYOUT_UNREADABLE"
-  | "LAYOUT_ROOT_MISSING"
-  | "LAYOUT_ROOT_UNKNOWN";
-
-export const REPOSITORY_LAYOUT_ERROR_CODES: readonly RepositoryLayoutErrorCode[] = ["LAYOUT_NEWER_SCHEMA", "LAYOUT_UNREADABLE", "LAYOUT_ROOT_MISSING", "LAYOUT_ROOT_UNKNOWN"];
-
-export class RepositoryLayoutError extends Error {
-  /** For `LAYOUT_ROOT_UNKNOWN`: the root and uid the book has in the project now, when the project says it unambiguously (the entry is a stale cache of `project.md`). */
-  readonly healed?: { root: string; bookUid?: string };
-  constructor(readonly code: RepositoryLayoutErrorCode, message: string, options: { healed?: { root: string; bookUid?: string } } = {}) {
-    super(message);
-    this.name = "RepositoryLayoutError";
-    if (options.healed) this.healed = options.healed;
-  }
-}
-
-export function isRepositoryLayoutError(error: unknown): error is RepositoryLayoutError {
-  return error instanceof RepositoryLayoutError;
-}
-
-export interface LayoutEntryRef {
-  root?: string;
-  bookUid?: string;
-  kind?: "book" | "saga";
-}
+export { isRepositoryLayoutError, RepositoryLayoutError, type LayoutEntryRef, type RepositoryLayoutErrorCode } from "@/repository/repositoryLayoutError";
 
 export type EntryLayoutResolution =
   | { ok: true; schema: 1 | 2; root: string; entity?: EntityRoot }
@@ -63,16 +37,23 @@ export function layoutOfFiles(paths: Iterable<string>, readText: (path: string) 
   return detectLayout(readText, new Set(paths));
 }
 
-const REFUSAL_MESSAGES: Record<RepositoryLayoutErrorCode, string> = {
-  LAYOUT_NEWER_SCHEMA: "This repository was written by a newer version of Narrarium (its project.md has a newer schema). Update the app; nothing was changed.",
-  LAYOUT_UNREADABLE: "This repository has a project.md that Narrarium cannot read. It was not opened and nothing was changed.",
-  LAYOUT_ROOT_MISSING: "This book is set to live in a folder of its repository, but the repository has no project.md. It was not opened and nothing was changed.",
-  LAYOUT_ROOT_UNKNOWN: "This book is not listed in the project.md of its repository. It was not opened and nothing was changed.",
-};
-
 /** Throws `RepositoryLayoutError` when the book cannot be opened in this layout; returns the resolved root otherwise. Pure over the files, so it writes nothing. */
 export function assertEntryLayout(layout: RepositoryLayout, entry: LayoutEntryRef): string {
   const resolution = resolveEntryLayout(layout, entry);
   if (resolution.ok) return resolution.root;
   throw new RepositoryLayoutError(resolution.code, REFUSAL_MESSAGES[resolution.code], resolution.healed ? { healed: resolution.healed } : {});
+}
+
+/**
+ * The root of a book among the files of its repository, or an error that refuses to open it. A repository without `project.md` is schema 1 and costs one set
+ * lookup; one with it is read by the engine's `detectLayout`. `files` may hold any file of the repository (binary ones included): only `project.md` and `book.md` are read.
+ */
+export function resolveRootOfFiles(files: ReadonlyArray<{ path: string; kind?: string; text?: string }>, entry: LayoutEntryRef = {}): string {
+  const projectFile = files.find((file) => file.path === "project.md");
+  if (!projectFile) {
+    if ((entry.root ?? "") !== "") throw new RepositoryLayoutError("LAYOUT_ROOT_MISSING", REFUSAL_MESSAGES.LAYOUT_ROOT_MISSING);
+    return "";
+  }
+  const textOf = (path: string): string | null => files.find((file) => file.path === path)?.text ?? null;
+  return assertEntryLayout(layoutOfFiles(files.map((file) => file.path), textOf), entry);
 }

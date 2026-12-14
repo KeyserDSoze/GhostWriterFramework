@@ -118,6 +118,13 @@ export interface StoredBook {
   storage: ServerBookStorage;
   /** `connection`: the book uses the server's own GitHub connection and keeps no token (absent: a token copy, as before). */
   githubAuth?: "connection";
+  /**
+   * Layout schema 2 (`SERVER_FEATURE_LAYOUT_2`), written only for a book that is not alone at the root of its repository, so that the file of every other book stays as it always was: the id of
+   * the book that owns the working copy this book shares (`bookDirectory(projectId)`; absent: the book's own id), where the book lives in the repository (`books/book_001`; absent: the root) and its uid.
+   */
+  projectId?: string;
+  root?: string;
+  bookUid?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -456,19 +463,29 @@ export class DataDirectory {
    * Forget a book and its GitHub token. Its working copy is moved to the trash, never deleted: if that
    * fails nothing else is changed.
    */
-  async removeBook(bookId: string): Promise<void> {
+  async removeBook(bookId: string, options: { projectId?: string; keepCheckout?: boolean } = {}): Promise<void> {
     assertBookId(bookId);
-    const trashed = await this.moveToTrash(bookId);
+    const projectId = assertBookId(options.projectId ?? bookId);
+    if (options.keepCheckout) {
+      // Other books of the repository work in the working copy: it stays where it is, and only what is this book's own goes (its records, its entry, its token).
+      await this.moveAiCallsToTrash(bookId);
+      await this.forgetBook(bookId);
+      await this.setBookToken(bookId, null);
+      if (projectId !== bookId) await fs.rm(path.join(this.root, "books", bookId), { recursive: true, force: true });
+      return;
+    }
+    const trashed = await this.moveToTrash(projectId);
     try {
       // The records of its AI calls go with it, so that what the owner can bring back within the fourteen days is the whole book.
       await this.moveAiCallsToTrash(bookId, trashed);
     } catch (error) {
-      if (trashed) await renameReplacing(trashed, this.bookDirectory(bookId)).catch(() => undefined);
+      if (trashed) await renameReplacing(trashed, this.bookDirectory(projectId)).catch(() => undefined);
       throw error;
     }
     await this.forgetBook(bookId);
     await this.setBookToken(bookId, null);
     await fs.rm(path.join(this.root, "books", bookId), { recursive: true, force: true });
+    if (projectId !== bookId) await fs.rm(path.join(this.root, "books", projectId), { recursive: true, force: true });
   }
 
   /** Take a book out of the list of hosted books (its working copy and its token are not touched). */

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from "react";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { create } from "zustand";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useBooksStore } from "@/store/booksStore";
@@ -119,7 +120,7 @@ export function useReaderUpdate(book: BookEntry, remote?: ReaderUpdateInputs["re
   const syncNow = useCallback(async (): Promise<{ headSha: string | null } | null> => {
     if (useReaderUpdateStore.getState().entries[key]?.syncing) return null;
     patch(key, { syncing: true, syncFailure: null });
-    const target = { bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity() };
+    const target = { bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, accountIdentity: currentRepositoryScopeIdentity() };
     try {
       await syncFullRepository({ ...target, token });
       const local = await getLocalRepository(book.owner, book.repo, branch, captureRepositoryOperationScope()).catch(() => null);

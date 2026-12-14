@@ -1,3 +1,4 @@
+import type { LayoutEntryRef } from "@/repository/repositoryLayoutError";
 import { Octokit } from "@octokit/rest";
 import type { BookEntry } from "@/types/settings";
 import type { BookStructure } from "@/types/book";
@@ -426,17 +427,17 @@ async function ensureLocalBookStructureOnce(input: {
     // (cloneComplete === undefined) and interrupted clones (=== false) get healed here.
     if (existing.cloneComplete === true) {
       input.onProgress?.({ done: 1, total: 1, phase: "finalizing" });
-      return { meta: existing, structure: await buildLocalBookStructure(existing), cloned: false };
+      return { meta: existing, structure: await buildLocalBookStructure(existing, input.book), cloned: false };
     }
     if (existing.operationLease) {
-      const recovered = await recoverExpiredRepositoryLifecycle({ meta: existing, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope });
+      const recovered = await recoverExpiredRepositoryLifecycle({ meta: existing, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope, entry: input.book });
       return { meta: recovered.meta, structure: recovered.structure, cloned: false };
     }
     const classified = existing.cloneComplete === undefined && existing.cloneStatus === undefined
       ? await migrateLegacyLocalRepository({ meta: existing, token: input.token, accountIdentity: input.accountIdentity, scope })
       : existing;
-    if (classified.cloneComplete === true) return { meta: classified, structure: await buildLocalBookStructure(classified), cloned: false };
-    const repaired = await verifyAndRepairLocalRepository({ meta: classified, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope });
+    if (classified.cloneComplete === true) return { meta: classified, structure: await buildLocalBookStructure(classified, input.book), cloned: false };
+    const repaired = await verifyAndRepairLocalRepository({ meta: classified, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope, entry: input.book });
     return { meta: repaired.meta, structure: repaired.structure, cloned: false };
   }
 
@@ -521,7 +522,7 @@ async function ensureLocalBookStructureOnce(input: {
   await addLocalRepoLog(meta.id, scope, "clone", `Cloned ${blobs.length} files from ${meta.branch}`);
 
   const finalMeta = await getLocalRepository(input.book.owner, input.book.repo, resolvedBranch, scope) ?? meta;
-  return { meta: finalMeta, structure: await buildLocalBookStructure(finalMeta), cloned: true };
+  return { meta: finalMeta, structure: await buildLocalBookStructure(finalMeta, input.book), cloned: true };
 }
 
 export async function createLocalOnlyBookRepository(input: {
@@ -735,6 +736,8 @@ export async function verifyAndRepairLocalRepository(input: {
   accountIdentity: string;
   onProgress?: (progress: LocalCloneProgress) => void;
   scope?: RepositoryOperationScope;
+  /** The library entry of the book the structure is built for (its `root`): absent for a book at the root of its repository. */
+  entry?: LayoutEntryRef;
 }): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; repaired: number }> {
   const { meta, token } = input;
   const scope = input.scope ?? operationScope({ ...meta, accountIdentity: input.accountIdentity });
@@ -747,7 +750,7 @@ export async function verifyAndRepairLocalRepository(input: {
     const startedAt = new Date().toISOString();
     await diagnostic({ meta: claimed, scope, operationId: repairOperationId, operation: "repair", stage: "start", outcome: "started", startedAt });
     try {
-      const result = await withLifecycleHeartbeat(claimed.id, scope, repairOperationId, () => verifyAndRepairLocalRepositoryLeased(claimed, token, scope, repairOperationId, input.onProgress));
+      const result = await withLifecycleHeartbeat(claimed.id, scope, repairOperationId, () => verifyAndRepairLocalRepositoryLeased(claimed, token, scope, repairOperationId, input.onProgress, input.entry));
       await diagnostic({ meta: claimed, scope, operationId: repairOperationId, operation: "repair", stage: "finalize", outcome: "success", startedAt, durationMs: Date.now() - Date.parse(startedAt), fileCount: result.repaired });
       return result;
     } catch (error) {
@@ -765,6 +768,7 @@ export async function recoverExpiredRepositoryLifecycle(input: {
   accountIdentity: string;
   onProgress?: (progress: LocalCloneProgress) => void;
   scope?: RepositoryOperationScope;
+  entry?: LayoutEntryRef;
 }): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; repaired: number }> {
   const scope = input.scope ?? operationScope({ ...input.meta, accountIdentity: input.accountIdentity });
   assertRepositoryOperationScopeCurrent(scope);
@@ -777,13 +781,13 @@ export async function recoverExpiredRepositoryLifecycle(input: {
     const legacy = await getLocalRepositoryById(reclaimed.id, input.accountIdentity);
     if (!legacy) throw new RepositoryOwnershipChangedError();
     const migrated = await migrateLegacyLocalRepository({ meta: legacy, token: input.token, accountIdentity: input.accountIdentity, scope });
-    if (migrated.cloneComplete === true) return { meta: migrated, structure: await buildLocalBookStructure(migrated), repaired: 0 };
+    if (migrated.cloneComplete === true) return { meta: migrated, structure: await buildLocalBookStructure(migrated, input.entry), repaired: 0 };
   } else if (reclaimed.cloneStatus === "repairing") {
     await releaseLocalRepositoryRepair(reclaimed.id, scope, operationId);
   }
   const retryable = await getLocalRepositoryById(reclaimed.id, input.accountIdentity);
   if (!retryable) throw new RepositoryOwnershipChangedError();
-  return verifyAndRepairLocalRepository({ meta: retryable, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope });
+  return verifyAndRepairLocalRepository({ meta: retryable, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope, ...(input.entry ? { entry: input.entry } : {}) });
 }
 
 async function verifyAndRepairLocalRepositoryLeased(
@@ -792,6 +796,7 @@ async function verifyAndRepairLocalRepositoryLeased(
   scope: RepositoryOperationScope,
   repairOperationId: string,
   onProgress?: (progress: LocalCloneProgress) => void,
+  entry?: LayoutEntryRef,
 ): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; repaired: number }> {
   const octokit = trackedOctokit(token, { accountIdentity: scope.accountIdentity, owner: meta.owner, repo: meta.repo, branch: meta.branch });
   // Verify against the head the local repo claims to be at, so we restore exactly that
@@ -854,22 +859,22 @@ async function verifyAndRepairLocalRepositoryLeased(
   if (missing.length || unexpectedClean.length) await addLocalRepoLog(meta.id, scope, "pull", `Repaired ${missing.length} missing and ${unexpectedClean.length} unexpected clean file(s) on ${meta.branch}`);
 
   const updated = await getLocalRepository(meta.owner, meta.repo, meta.branch, scope) ?? meta;
-  return { meta: updated, structure: await buildLocalBookStructure(updated), repaired: missing.length };
+  return { meta: updated, structure: await buildLocalBookStructure(updated, entry), repaired: missing.length };
 }
 
-export async function getExistingLocalBookStructure(bookId: string, owner: string, repo: string, branch: string, accountIdentity: string, options: { includeIncomplete?: boolean } = {}): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure } | null> {
+export async function getExistingLocalBookStructure(bookId: string, owner: string, repo: string, branch: string, accountIdentity: string, options: { includeIncomplete?: boolean; entry?: LayoutEntryRef } = {}): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure } | null> {
   const scope = operationScope({ bookId, owner, repo, branch, accountIdentity });
   const meta = await getLocalRepository(owner, repo, branch, scope);
   if (meta && meta.bookId !== bookId) return null;
   if (meta?.cloneComplete !== true && !options.includeIncomplete) return null;
-  return meta ? { meta, structure: await buildLocalBookStructure(meta) } : null;
+  return meta ? { meta, structure: await buildLocalBookStructure(meta, options.entry) } : null;
 }
 
 /** The most recently used complete working copy of a book on this device, whatever its branch: where a GitHub book keeps working when GitHub cannot be used. */
-export async function latestCompleteLocalBookStructure(bookId: string, owner: string, repo: string, accountIdentity: string): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure } | null> {
+export async function latestCompleteLocalBookStructure(bookId: string, owner: string, repo: string, accountIdentity: string, entry?: LayoutEntryRef): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure } | null> {
   const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
   const meta = (await listLocalRepositoriesByBook(bookId, accountIdentity)).find((row) => row.cloneComplete === true && same(row.owner, owner) && same(row.repo, repo));
-  return meta ? getExistingLocalBookStructure(bookId, owner, repo, meta.branch, accountIdentity) : null;
+  return meta ? getExistingLocalBookStructure(bookId, owner, repo, meta.branch, accountIdentity, entry ? { entry } : {}) : null;
 }
 
 export async function commitLocalChanges(target: ExactRepositoryTarget, message: string) {
@@ -1106,7 +1111,7 @@ export async function pullRemoteChangesLeased(meta: LocalRepositoryMeta, input: 
   }
 }
 
-export async function restoreRepositoryRecovery(input: ExactRepositoryTarget & { recoveryId: string }): Promise<{ recovery: LocalRepositoryRecovery; structure: BookStructure }> {
+export async function restoreRepositoryRecovery(input: ExactRepositoryTarget & { recoveryId: string; entry?: LayoutEntryRef }): Promise<{ recovery: LocalRepositoryRecovery; structure: BookStructure }> {
   const scope = operationScope(input);
   const target = await exactLocalRepository(input, scope, { allowIncomplete: true });
   const snapshot = await getLocalRecoverySnapshot(input.recoveryId, input.accountIdentity);
@@ -1125,7 +1130,7 @@ export async function restoreRepositoryRecovery(input: ExactRepositoryTarget & {
   });
   const meta = recovery.repository;
   await addLocalRepoLog(meta.id, scope, "reset", `Restored recovery snapshot ${recovery.id}`);
-  return { recovery, structure: await buildLocalBookStructure(meta) };
+  return { recovery, structure: await buildLocalBookStructure(meta, input.entry) };
 }
 
 export class AmbiguousLocalPushError extends Error {
@@ -1654,7 +1659,7 @@ export async function recloneLocalWorkingCopy(input: {
   recovering?.step("verify");
   let meta = await getLocalRepositoryById(existing.repository.id, input.accountIdentity);
   if (!meta) throw new RepositoryOwnershipChangedError("The local repository disappeared during re-clone.");
-  if (meta.cloneComplete !== true) meta = (await verifyAndRepairLocalRepository({ meta, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope })).meta;
+  if (meta.cloneComplete !== true) meta = (await verifyAndRepairLocalRepository({ meta, token: input.token, accountIdentity: input.accountIdentity, onProgress: input.onProgress, scope, entry: input.book })).meta;
   if (meta.cloneComplete !== true) throw new Error("The local working copy remains incomplete after re-clone.");
   if (recovering) {
     const stored = await countLocalFiles(meta.id);
@@ -1663,7 +1668,7 @@ export async function recloneLocalWorkingCopy(input: {
     }
     recovering.facts({ localFiles: stored });
   }
-  const result = { meta, structure: await buildLocalBookStructure(meta), cloned: true };
+  const result = { meta, structure: await buildLocalBookStructure(meta, input.book), cloned: true };
   await addLocalRepoLog(result.meta.id, scope, "reset", "Recloned local working copy");
   return result;
 }

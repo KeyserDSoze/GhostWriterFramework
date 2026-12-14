@@ -73,6 +73,10 @@ const report = await doctorBook("my-book");
 console.log(report.ok, report.issues);
 ```
 
+## Projects (layout 2)
+
+A repository can be a project: `project.md` at the root lists its books, each in `books/book_001/…`. Everything that takes a `rootPath` keeps taking a **book folder**, so `validateBook`, `doctorBook`, `createChapter`… work unchanged on `books/book_001`. The project-level helpers: `detectLayout(repo)`, `resolveBookRoot(repo, { book? })`, `listProjectBooks`, `validateProject`, `doctorProject`, `initializeProjectRepo`, `addBookToProjectRepo`, `upgradeProjectRepo`, `initializeProjectTooling`, and the manifest functions (`parseProjectManifest`, `serializeProjectManifest`, `newProjectManifest`, `allocateProjectFolder`). `initializeBookRepo(root, { scope: "book", uid })` writes only the book (no repository tooling), for a book folder. A new book repository is still layout 1 unless a project is asked for. See `docs/repository-spec.md`, «Layout 2: projects».
+
 ## Hidden canon and assets
 
 - use `known_from` and `reveal_in` to mark when canon is safe for public reader views

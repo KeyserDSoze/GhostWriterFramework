@@ -22,7 +22,8 @@ export function BookStructureErrorAlert({ error, reload }: { error: BookStructur
   const conflict = error.code === LEGACY_REPOSITORY_COPY_CONFLICT;
   const declined = error.code === LEGACY_REPOSITORY_ADOPTION_DECLINED;
   const changed = error.code === LEGACY_REPOSITORY_CHANGED;
-  const legacy = authRequired || conflict || declined || changed;
+  const layout = error.code.startsWith("LAYOUT_");
+  const legacy = authRequired || conflict || declined || changed || layout;
 
   function recover() {
     if (!user) return;
@@ -57,6 +58,8 @@ export function BookStructureErrorAlert({ error, reload }: { error: BookStructur
             <Button size="sm" variant="outline" onClick={declined ? () => setConfirmingAdoption(true) : reload}>{declined ? t("bookStructureError.reviewAdoption") : t("bookStructureError.retryInspect")}</Button>
             {declined && <Button size="sm" variant="ghost" onClick={() => navigate("/app/books")}>{t("common.cancel")}</Button>}
           </>
+        ) : layout ? (
+          <Button size="sm" variant="outline" onClick={reload}>{t("common.reloadBook")}</Button>
         ) : !legacy ? (
           <>
             {error.connectGitHub && <Button size="sm" asChild><Link to="/app/settings/github">{t("localFirst.connectGitHub")}</Link></Button>}

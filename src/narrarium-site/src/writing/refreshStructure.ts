@@ -1,4 +1,5 @@
 import { currentRepositoryScopeIdentity } from "@/repository/repositoryOperationScope";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { getExistingLocalBookStructure } from "@/repository/repositoryService";
 import { useBooksStore } from "@/store/booksStore";
 import type { BookEntry } from "@/types/settings";
@@ -9,11 +10,11 @@ import type { BookEntry } from "@/types/settings";
  * with it — what the author was just told (A73, A74) included. False when it cannot be read here (the screen shows the structure of another branch, or none;
  * there is no working copy; the reading failed): the caller reloads it the usual way. A reload or another branch that came meanwhile is not overwritten.
  */
-export async function refreshStructureInPlace(book: Pick<BookEntry, "id" | "owner" | "repo">, branch: string): Promise<boolean> {
+export async function refreshStructureInPlace(book: Pick<BookEntry, "id" | "owner" | "repo" | "projectId" | "root" | "bookUid" | "kind">, branch: string): Promise<boolean> {
   const books = useBooksStore.getState();
   if (books.structures[book.id]?.loadedBranch !== branch) return false;
   const generation = books.structureGenerations[book.id] ?? 0;
-  const local = await getExistingLocalBookStructure(book.id, book.owner, book.repo, branch, currentRepositoryScopeIdentity()).catch(() => null);
+  const local = await getExistingLocalBookStructure(workingCopyOwnerId(book), book.owner, book.repo, branch, currentRepositoryScopeIdentity(), { entry: book }).catch(() => null);
   if (!local || local.structure.loadedBranch !== branch) return false;
   const current = useBooksStore.getState();
   if (current.structures[book.id]?.loadedBranch === branch) current.setStructure(book.id, local.structure, generation);
@@ -21,7 +22,7 @@ export async function refreshStructureInPlace(book: Pick<BookEntry, "id" | "owne
 }
 
 /** `refreshStructureInPlace`, and the usual reload when it cannot be done. */
-export function refreshStructureAfterWrite(book: Pick<BookEntry, "id" | "owner" | "repo">, branch: string, reload: () => void): void {
+export function refreshStructureAfterWrite(book: Pick<BookEntry, "id" | "owner" | "repo" | "projectId" | "root" | "bookUid" | "kind">, branch: string, reload: () => void): void {
   void refreshStructureInPlace(book, branch).then((refreshed) => {
     if (!refreshed) reload();
   });

@@ -1,3 +1,4 @@
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import {
   BOOK_FILE,
   BookConflictError,
@@ -180,7 +181,7 @@ export async function writeSagaManifest(project: SagaProject): Promise<SagaOutco
  * names a book by the uid of its `book.md`, which is read and written in the working copy.
  */
 export async function bringWorkingCopy(book: BookEntry, input: { token: string; branch: string }): Promise<void> {
-  await ensureLocalBookStructure({ bookId: book.id, book, token: input.token, accountIdentity: currentRepositoryScopeIdentity(), branch: input.branch });
+  await ensureLocalBookStructure({ bookId: workingCopyOwnerId(book), book, token: input.token, accountIdentity: currentRepositoryScopeIdentity(), branch: input.branch });
 }
 
 /**

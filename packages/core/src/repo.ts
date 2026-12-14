@@ -1337,7 +1337,7 @@ export async function initializeProjectTooling(
     if (!isRepositoryToolingPath(directory)) continue;
     await mkdir(await assertContainedPath(root, directory, "Tooling directory path"), { recursive: true });
   }
-  for (const file of getManagedBookScaffoldFiles(options?.createSkills ?? true)) {
+  for (const file of getManagedBookScaffoldFiles(options?.createSkills ?? true, true)) {
     if (!isRepositoryToolingPath(file.relativePath)) continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
@@ -1412,7 +1412,7 @@ export async function upgradeBookRepo(
 /** Brings the managed scaffold files (and the two managed lines of `opencode.jsonc`) of a root up to date: `book` only the files of a book, `tooling` only the repository's, `all` both. Returns what changed. */
 async function syncManagedScaffold(root: string, createSkills: boolean, which: "all" | "book" | "tooling"): Promise<string[]> {
   const updated: string[] = [];
-  for (const file of getManagedBookScaffoldFiles(createSkills)) {
+  for (const file of getManagedBookScaffoldFiles(createSkills, which === "tooling")) {
     const tooling = isRepositoryToolingPath(file.relativePath);
     if ((which === "book" && tooling) || (which === "tooling" && !tooling)) continue;
     const filePath = await assertContainedPath(root, file.relativePath, "Managed scaffold path");
@@ -12224,13 +12224,13 @@ function buildManuscriptRequirements(): string {
   ].join("\n");
 }
 
-function buildManuscriptRunner(): string {
+function buildManuscriptRunner(project = false): string {
   return [
     "#!/usr/bin/env node",
     "// Thin wrapper that invokes the Python manuscript builder.",
     "// If Python is not installed it prints a friendly warning and exits cleanly.",
     'import { execFileSync } from "node:child_process";',
-    'import { existsSync } from "node:fs";',
+    project ? 'import { existsSync, readFileSync } from "node:fs";' : 'import { existsSync } from "node:fs";',
     'import { join, dirname } from "node:path";',
     'import { fileURLToPath } from "node:url";',
     "",
@@ -12258,8 +12258,31 @@ function buildManuscriptRunner(): string {
     "  process.exit(1);",
     "}",
     "",
-    "// Forward remaining CLI args to the Python script.",
-    'const args = [script, "--book-root", ".", ...process.argv.slice(2)];',
+    ...(project
+      ? [
+          "// A project (layout 2): the book is the one chosen with --book <folder or uid>, or the only book listed in project.md.",
+          "let rest = process.argv.slice(2);",
+          "let wanted;",
+          'const flag = rest.indexOf("--book");',
+          "if (flag >= 0) {",
+          "  wanted = rest[flag + 1];",
+          "  rest = rest.filter((_, index) => index !== flag && index !== flag + 1);",
+          "}",
+          'const manifest = existsSync("project.md") ? readFileSync("project.md", "utf8") : "";',
+          "const books = [...manifest.matchAll(/uid:\\s*(bk-[0-9a-z]+)\\W+folder:\\s*(book_\\d+)/g)].map((match) => ({ uid: match[1], folder: match[2] }));",
+          "const book = wanted ? books.find((entry) => entry.uid === wanted || entry.folder === wanted.replace(/^books[\\\\/]/, '')) : books.length === 1 ? books[0] : undefined;",
+          "if (!book) {",
+          '  console.error(books.length === 0 ? "No book found in project.md." : `${wanted ? `No book ${wanted}.` : "The project has several books: choose one with --book <folder>."} Books: ${books.map((entry) => entry.folder).join(", ")}`);',
+          "  process.exit(1);",
+          "}",
+          "",
+          "// Forward remaining CLI args to the Python script.",
+          'const args = [script, "--book-root", `books/${book.folder}`, "--config", "manuscript.yaml", ...rest];',
+        ]
+      : [
+          "// Forward remaining CLI args to the Python script.",
+          'const args = [script, "--book-root", ".", ...process.argv.slice(2)];',
+        ]),
     "try {",
     '  execFileSync(py, args, { stdio: "inherit" });',
     "} catch (err) {",
@@ -12398,7 +12421,7 @@ function buildAlternationPattern(values: string[]): string {
 
 // Files synced on every upgrade: skill templates, commands, plugins, readmes.
 // Do NOT include user-editable config files here.
-function getManagedBookScaffoldFiles(createSkills: boolean): Array<{ relativePath: string; content: string }> {
+function getManagedBookScaffoldFiles(createSkills: boolean, project = false): Array<{ relativePath: string; content: string }> {
   return [
     { relativePath: ".github/copilot-instructions.md", content: buildGithubCopilotInstructions() },
     ...(createSkills
@@ -12438,7 +12461,7 @@ function getManagedBookScaffoldFiles(createSkills: boolean): Array<{ relativePat
     { relativePath: "conversations/README.md", content: buildConversationsReadme() },
     { relativePath: "scripts/build_manuscript.py", content: buildManuscriptScript() },
     { relativePath: "scripts/requirements-manuscript.txt", content: buildManuscriptRequirements() },
-    { relativePath: "scripts/run-manuscript.mjs", content: buildManuscriptRunner() },
+    { relativePath: "scripts/run-manuscript.mjs", content: buildManuscriptRunner(project) },
   ];
 }
 

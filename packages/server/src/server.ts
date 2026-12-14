@@ -35,6 +35,7 @@ import {
   SERVER_API_VERSION,
   SERVER_FEATURE_GITHUB,
   SERVER_FEATURE_GITHUB_CONFLICTS,
+  SERVER_FEATURE_LAYOUT_2,
   SERVER_PACKAGE_NAME,
   encodeServerSentEvent,
   isResolvableCandidateId,
@@ -992,8 +993,8 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       serverId: data.config.serverId,
       label: publicLabel(data.config.label),
       git: gitAvailable,
-      // Only what a server may lack: the books on GitHub, and the resolution of their conflicts with GitHub, need git on this computer.
-      features: gitAvailable ? [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] : [],
+      // What a server may lack: the books on GitHub, and the resolution of their conflicts with GitHub, need git on this computer; the layout of a repository with several books (schema 2) is the version's.
+      features: [...(gitAvailable ? [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] : []), SERVER_FEATURE_LAYOUT_2],
       publicKey: data.publicKey,
       fingerprint: data.fingerprint,
       supervised,
@@ -1258,6 +1259,9 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
             storage: body.storage as never,
             ...(body.githubToken === null || typeof body.githubToken === "string" ? { githubToken: body.githubToken as string | null } : {}),
             ...(body.githubAuth !== undefined ? { githubAuth: body.githubAuth as never } : {}),
+            ...(body.projectId !== undefined ? { projectId: body.projectId as never } : {}),
+            ...(body.root !== undefined ? { root: body.root as never } : {}),
+            ...(body.bookUid !== undefined ? { bookUid: body.bookUid as never } : {}),
           });
         },
       },

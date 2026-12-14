@@ -29,6 +29,11 @@ export interface PagesWorkflowOptions {
     readerDir?: string;
     /** A custom domain: the site is then served from `/`. */
     pagesDomain?: string;
+    /**
+     * Where the book is, from the reader's folder (the value of `NARRARIUM_BOOK_ROOT` in the build step). `.` (the default) is what a book repository (layout 1) writes; a
+     * project (layout 2) keeps its books in `books/book_001`, so the reader at `reader/` reaches it as `../books/book_001`.
+     */
+    bookRoot?: string;
     /** setup-node's npm cache, which needs `<readerDir>/package-lock.json` in the repository (the default for the CLI). */
     npmCache?: boolean;
     /**
@@ -57,6 +62,7 @@ export interface PagesWorkflowUpgrade {
         pagesDomain?: string;
         npmCache: boolean;
         legacyPasswordSecret?: string;
+        bookRoot?: string;
     };
     /** In plain words, what committing `text` changes (for the dialog and the body of the commit). */
     changes: string[];

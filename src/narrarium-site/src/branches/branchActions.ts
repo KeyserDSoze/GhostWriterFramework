@@ -1,4 +1,5 @@
 import { defaultAutoSyncMode, withBookBranchMemory } from "@/branches/memory";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { chooseBranch, setBookAutoSync } from "@/branches/memoryEdits";
 import { saveSettingsNow } from "@/drive/useSettings";
 import { createBranchFromWorkingCopy, publishLocalBranch, type AutoSyncBranchResult } from "@/repository/branchSync";
@@ -35,11 +36,11 @@ export async function switchBranch(bookId: string, branch: string): Promise<void
 export async function createBranch(input: { bookId: string; from: string; name: string; publishNow: boolean; token: string }): Promise<{ published?: AutoSyncBranchResult; publishError?: unknown }> {
   const book = bookOf(input.bookId);
   const accountIdentity = currentRepositoryScopeIdentity();
-  await createBranchFromWorkingCopy({ bookId: book.id, owner: book.owner, repo: book.repo, branch: input.from, accountIdentity, newBranch: input.name });
+  await createBranchFromWorkingCopy({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch: input.from, accountIdentity, newBranch: input.name });
   await apply(chooseBranch(useSettingsStore.getState().settings, book, input.name, new Date().toISOString(), { createdHere: true }));
   if (!input.publishNow) return {};
   try {
-    return { published: await publishLocalBranch({ bookId: book.id, owner: book.owner, repo: book.repo, branch: input.name, accountIdentity, token: input.token }) };
+    return { published: await publishLocalBranch({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch: input.name, accountIdentity, token: input.token }) };
   } catch (error) {
     return { publishError: error };
   }

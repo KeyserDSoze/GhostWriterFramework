@@ -173,6 +173,32 @@ assets/
 .claude/skills/narrarium-book/SKILL.md
 ```
 
+## Layout 2: projects
+
+Everything above describes **layout 1**: the repository root is the book (`book.md` at the root). It stays the default and every tool keeps working on it.
+
+**Layout 2** makes the repository a *project*. `project.md` at the root (`type: project`, `schema_version: 2`, `uid: pj-…`) lists the books and sagas it holds; each book is the whole of what layout 1 has at the root, one folder down:
+
+```text
+project.md                    the manifest: title, language, books[], sagas[] (uid, folder, title), removed[]
+README.md
+.github/  .opencode/  .claude/  .vscode/  reader/  package.json  opencode.jsonc  manuscript.yaml
+scripts/                      tooling only (build_manuscript.py, run-manuscript.mjs, sync-script-ledger.mjs)
+books/
+  book_001/                   book.md (with `uid: bk-…`), chapters/, characters/, … outline/, autopilot/, editorial/, memory/ …
+  book_002/
+sagas/
+  saga_001/                   saga.md, book.md (kind: saga) and the shared canon
+canon/                        reserved, not read
+```
+
+- The folder of a book is `book_NNN` (three digits at least), never renamed and never reused; the title lives in the manifest (a cache of the book's own `book.md`, which is the truth).
+- A repository **without** `project.md` is layout 1. A `project.md` this version cannot read whole, or of a newer `schema_version`, is never treated as layout 1 and never rewritten.
+- Every function of `narrarium` that takes a `rootPath` takes the **book folder**: `validateBook(path.join(repo, "books/book_001"))`. `detectLayout(repo)`, `resolveBookRoot(repo, { book })` (a folder, `books/<folder>` or a uid; the only book when omitted; an error listing the books when ambiguous), `listProjectBooks`, `validateProject` / `doctorProject` (the manifest against the tree, then each book), `initializeProjectRepo`, `addBookToProjectRepo` and `upgradeProjectRepo` are the project-level helpers.
+- The MCP tools take the project as `rootPath` and the book as `bookFolder`.
+- `create-narrarium-book --layout 2` scaffolds a project; the reader's `NARRARIUM_BOOK_ROOT` (and the Pages workflow's) is `../books/book_001`.
+- The shape and the rules of `project.md` are the engine's (`narrarium-engine`, `project/manifest.ts`); `narrarium` repeats the minimum it needs because the engine depends on it. The design is in `docs-internal/repo-structure-spec.md`.
+
 ## Naming rules
 
 - directories and filenames use lowercase slugs

@@ -107,7 +107,7 @@ test("J5: a server with git announces its capabilities and nothing else: github 
   await withServer(async (server) => {
     const info = await (await fetch(`${server.url}/api/v1/info`)).json();
     assert.equal(info.git, true, "git is installed where the tests run");
-    assert.deepEqual(info.features, ["github", "github-conflicts"]);
+    assert.deepEqual(info.features, ["github", "github-conflicts", "layout-2"]);
   });
 });
 

@@ -1,6 +1,8 @@
 import type { Octokit } from "@octokit/rest";
 import { BookStructure, Chapter, Paragraph, BookFile, ResearchFile } from "@/types/book";
 import { LOCAL_BOOK_TOKEN } from "@/types/settings";
+import { normalizeRoot } from "narrarium-engine";
+import { inRoot, scopeToBookRoot } from "@/repository/bookLocator";
 import { applyLocalFileChangesAtomically, deleteLocalFileAtomically, getLocalFile, getLocalRepository, listLocalFiles, mutateLocalTextFilesAtomically, renameLocalTextFileAtomically, sha256Text, writeLocalBinaryScoped, type LocalFileAtomicWrite, type LocalTextFileMutation } from "@/repository/localRepository";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import {
@@ -44,6 +46,30 @@ async function canonicalizeStructuralTextChanges(
   if (!mutations.some((mutation) => SCRIPT_PATH_PATTERN.test(mutation.path))) return { mutations, result: null };
   const planned = await planCanonicalScriptMutation([...source].map(([path, content]) => ({ path, content })), mutations);
   return { mutations: planned.mutations, result: planned.result };
+}
+
+function bookScopedFiles<T extends { path: string }>(files: readonly T[], root: string): T[] {
+  return scopeToBookRoot(files, root);
+}
+
+/** Applies book-relative changes to the working copy of the repository, under the book's root. */
+async function applyBookLocalChanges(id: string, scope: ReturnType<typeof captureRepositoryOperationScope>, root: string, deletes: Iterable<string>, writes: LocalFileAtomicWrite[], expected: ReadonlyMap<string, string | null>): Promise<void> {
+  if (!root) return applyLocalFileChangesAtomically(id, scope, deletes, writes, expected);
+  return applyLocalFileChangesAtomically(
+    id,
+    scope,
+    [...deletes].map((path) => inRoot(root, path)),
+    writes.map((write) => ({ ...write, path: inRoot(root, write.path) })),
+    new Map([...expected].map(([path, hash]) => [inRoot(root, path), hash] as const)),
+  );
+}
+
+function bookTreeNodes<T extends { path?: string }>(nodes: readonly T[], root: string): T[] {
+  return scopeToBookRoot(nodes, root);
+}
+
+function repoTreeUpdates<T extends { path: string }>(updates: readonly T[], root: string): T[] {
+  return root ? updates.map((update) => ({ ...update, path: inRoot(root, update.path) })) : [...updates];
 }
 
 async function updateStructuralRef(
@@ -282,6 +308,7 @@ async function fetchFrontmatterMetadata(
   repo: string,
   branch: string,
   paths: string[],
+  root = "",
 ): Promise<Record<string, FrontmatterMetadata>> {
   const result: Record<string, FrontmatterMetadata> = {};
   const unique = [...new Set(paths)].filter(Boolean);
@@ -290,7 +317,7 @@ async function fetchFrontmatterMetadata(
     const chunk = unique.slice(i, i + CHUNK);
     const fields = chunk
       .map((p, idx) => {
-        const expression = JSON.stringify(`${branch}:${p}`);
+        const expression = JSON.stringify(`${branch}:${inRoot(root, p)}`);
         return `f${idx}: object(expression: ${expression}) { ... on Blob { text } }`;
       })
       .join("\n");
@@ -318,11 +345,13 @@ async function fetchFrontmatterMetadata(
   return result;
 }
 
+/** `root` is the folder of the book in its repository (`""`: the repository is the book): the structure holds book-relative paths, whatever the root. */
 export async function loadBookStructure(
   token: string,
   owner: string,
   repo: string,
   ref?: string,
+  root = "",
 ): Promise<BookStructure> {
   const octokit = createGitHubClient(token);
 
@@ -338,6 +367,7 @@ export async function loadBookStructure(
     recursive: "1",
   });
 
+  if (root) treeData.tree = scopeToBookRoot(treeData.tree, normalizeRoot(root));
   const allPaths = treeData.tree
     .filter((n) => n.type === "blob")
     .map((n) => n.path ?? "");
@@ -365,7 +395,7 @@ export async function loadBookStructure(
   let evaluationStyleId = "evaluation-style:main";
   if (allPaths.includes("book.md")) {
     try {
-      const { data } = await octokit.rest.repos.getContent({ owner, repo, path: "book.md", ref: branch });
+      const { data } = await octokit.rest.repos.getContent({ owner, repo, path: inRoot(root, "book.md"), ref: branch });
       if ("content" in data) {
         const raw = decodeContent(data.content);
         title = titleFromFrontmatter(raw, repo);
@@ -391,7 +421,7 @@ export async function loadBookStructure(
   const directorProfilePaths = allPaths.filter((p) => /^directors\/[^/]+\.md$/.test(p));
   const brainstormerProfilePaths = allPaths.filter((p) => /^brainstormers\/[^/]+\.md$/.test(p));
   const evaluationStylePaths = allPaths.filter((p) => /^evaluation-styles\/[^/]+\.md$/.test(p));
-  const metaMap = await fetchFrontmatterMetadata(octokit, owner, repo, branch, [...chapterMdPaths, ...paragraphPaths, ...paragraphArtifactPaths, ...canonPaths, ...notePaths, ...personaPaths, ...ghostwriterPaths, ...directorProfilePaths, ...brainstormerProfilePaths, ...evaluationStylePaths]);
+  const metaMap = await fetchFrontmatterMetadata(octokit, owner, repo, branch, [...chapterMdPaths, ...paragraphPaths, ...paragraphArtifactPaths, ...canonPaths, ...notePaths, ...personaPaths, ...ghostwriterPaths, ...directorProfilePaths, ...brainstormerProfilePaths, ...evaluationStylePaths], root);
 
   const artifactTargets: ParagraphArtifactTarget[] = paragraphPaths.map((path) => {
     const parts = path.split("/");
@@ -1024,9 +1054,10 @@ export async function renameParagraphWithCompanions(
   newParagraphPath: string,
   updatedPrimaryContent: string,
   commitMessage: string,
-  options: { expectedRemoteHeadSha?: string; expectedCurrentHash?: string; signal?: AbortSignal } = {},
+  options: { expectedRemoteHeadSha?: string; expectedCurrentHash?: string; signal?: AbortSignal; root?: string } = {},
 ): Promise<{ paragraph: Paragraph; canonical: CanonicalScriptMutationResult | null }> {
   options.signal?.throwIfAborted();
+  const root = normalizeRoot(options.root ?? "");
   const normalizedChapterPath = chapterPath.replace(/\/+$/, "");
   const chapterMatch = /^chapters\/([^/]+)$/.exec(normalizedChapterPath);
   if (!chapterMatch) throw new Error(`Invalid chapter path: ${chapterPath}`);
@@ -1147,7 +1178,7 @@ export async function renameParagraphWithCompanions(
   if (localId) {
     const localMeta = await getLocalRepository(owner, repo, branch, scope);
     if (options.expectedRemoteHeadSha && localMeta?.remoteHeadSha !== options.expectedRemoteHeadSha) throw new RepositoryError("The local repository is based on a different remote head.", "conflict", "update", 409);
-    const files = await listLocalFiles(localId);
+    const files = bookScopedFiles(await listLocalFiles(localId), root);
     const sourcePaths = preflight(files.map((file) => file.path));
     const primaryFile = files.find((file) => file.path === oldParagraph.path);
     if (primaryFile?.kind !== "text") {
@@ -1185,7 +1216,7 @@ export async function renameParagraphWithCompanions(
     const binarySources = [...deletes].filter((path) => files.find((file) => file.path === path)?.kind === "binary");
     const expected = new Map(canonical.mutations.flatMap((mutation) => mutation.expectedCurrentHash === undefined ? [] : [[mutation.path, mutation.expectedCurrentHash] as const]));
     for (const path of [...binarySources, ...binaryWrites.map((write) => write.path)]) expected.set(path, files.find((file) => file.path === path)?.currentHash ?? null);
-    await applyLocalFileChangesAtomically(localId, scope, new Set([...plannedDeletes, ...binarySources].filter((path) => !writePaths.has(path))), [...plannedWrites, ...binaryWrites], expected);
+    await applyBookLocalChanges(localId, scope, root, new Set([...plannedDeletes, ...binarySources].filter((path) => !writePaths.has(path))), [...plannedWrites, ...binaryWrites], expected);
     return { paragraph: updatedParagraph(sourcePaths), canonical: canonical.result };
   }
 
@@ -1199,7 +1230,7 @@ export async function renameParagraphWithCompanions(
   const { data: fullTree } = await octokit.rest.git.getTree({ owner, repo, tree_sha: currentTreeSha, recursive: "1" });
   if (fullTree.truncated) throw new RepositoryError("Repository tree is truncated; paragraph rename cannot safely continue.", "malformed", "update");
 
-  const blobs = fullTree.tree.filter((node) => node.type === "blob" && node.path);
+  const blobs = bookTreeNodes(fullTree.tree.filter((node) => node.type === "blob" && node.path), root);
   const sourcePaths = preflight(blobs.map((node) => node.path!));
   const isTextPath = (path: string) => /\.(?:md|mdx|json|txt|ya?ml|toml|xml|opf|ncx|xhtml|css|html|js|jsx|ts|tsx)$/i.test(path);
   type TreeEntry = { path: string; mode: "100644"; type: "blob"; sha?: string | null; content?: string };
@@ -1214,14 +1245,14 @@ export async function renameParagraphWithCompanions(
     const moved = destination !== null && destination !== path;
     if (moved) {
       if (path === oldParagraph.path) {
-        const current = await loadRemoteFileContentAtRef(token, owner, repo, path, currentCommitSha, options.signal);
+        const current = await loadRemoteFileContentAtRef(token, owner, repo, inRoot(root, path), currentCommitSha, options.signal);
         const original = current.content;
         if (options.expectedCurrentHash && current.sha !== options.expectedCurrentHash) throw new RepositoryError(`File changed since it was read: ${oldParagraph.path}`, "conflict", "update", 409);
         sourceTextFiles.push({ path, kind: "text", text: original });
         textDeletes.add(path);
         textWrites.push({ path: destination, text: rewriteMovedText(updatedPrimaryContent) });
       } else if (isTextPath(path)) {
-        const original = (await loadRemoteFileContentAtRef(token, owner, repo, path, currentCommitSha, options.signal)).content;
+        const original = (await loadRemoteFileContentAtRef(token, owner, repo, inRoot(root, path), currentCommitSha, options.signal)).content;
         sourceTextFiles.push({ path, kind: "text", text: original });
         textDeletes.add(path);
         textWrites.push({ path: destination, text: rewriteMovedText(original) });
@@ -1229,7 +1260,7 @@ export async function renameParagraphWithCompanions(
         binaryTreeUpdates.push({ path, mode: "100644", type: "blob", sha: null }, { path: destination, mode: "100644", type: "blob", sha: node.sha });
       }
     } else if (isTextPath(path)) {
-      const original = (await loadRemoteFileContentAtRef(token, owner, repo, path, currentCommitSha, options.signal)).content;
+      const original = (await loadRemoteFileContentAtRef(token, owner, repo, inRoot(root, path), currentCommitSha, options.signal)).content;
       sourceTextFiles.push({ path, kind: "text", text: original });
       const next = rewriteRefs(original);
       if (next !== original) textWrites.push({ path, text: next });
@@ -1238,10 +1269,10 @@ export async function renameParagraphWithCompanions(
 
   const canonical = await canonicalizeStructuralTextChanges(sourceTextFiles, textDeletes, textWrites);
   options.signal?.throwIfAborted();
-  const treeUpdates: TreeEntry[] = [
+  const treeUpdates: TreeEntry[] = repoTreeUpdates([
     ...binaryTreeUpdates,
     ...canonical.mutations.map((mutation) => ({ path: mutation.path, mode: "100644" as const, type: "blob" as const, ...(mutation.content === null ? { sha: null } : { content: mutation.content }) })),
-  ];
+  ], root);
 
   const { data: newTree } = await octokit.rest.git.createTree({ owner, repo, base_tree: currentTreeSha, tree: treeUpdates });
   const { data: newCommit } = await octokit.rest.git.createCommit({ owner, repo, message: commitMessage, tree: newTree.sha, parents: [currentCommitSha] });
@@ -1274,9 +1305,10 @@ export async function reorderParagraphsInChapter(
   oldParagraphs: Paragraph[],
   newOrderedParagraphs: Paragraph[],
   commitMessage = "Reorder paragraphs",
-  options: { expectedRemoteHeadSha?: string; expectedParagraphHashes?: Readonly<Record<string, string>>; signal?: AbortSignal } = {},
+  options: { expectedRemoteHeadSha?: string; expectedParagraphHashes?: Readonly<Record<string, string>>; signal?: AbortSignal; root?: string } = {},
 ): Promise<{ paragraphs: Paragraph[]; canonical: CanonicalScriptMutationResult | null }> {
   options.signal?.throwIfAborted();
+  const root = normalizeRoot(options.root ?? "");
   const chapterSlug = chapterPath.replace(/^chapters\//, "");
   const escapedChapter = chapterSlug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -1414,7 +1446,7 @@ export async function reorderParagraphsInChapter(
   if (id) {
     const localMeta = await getLocalRepository(owner, repo, branch, scope);
     if (options.expectedRemoteHeadSha && localMeta?.remoteHeadSha !== options.expectedRemoteHeadSha) throw new RepositoryError("The local repository is based on a different remote head.", "conflict", "update", 409);
-    const files = await listLocalFiles(id);
+    const files = bookScopedFiles(await listLocalFiles(id), root);
     for (const [path, expected] of Object.entries(options.expectedParagraphHashes ?? {})) {
       const current = files.find((file) => file.path === path);
       if (!current || current.currentHash !== expected) throw new RepositoryError(`File changed since it was read: ${path}`, "conflict", "update", 409);
@@ -1454,7 +1486,7 @@ export async function reorderParagraphsInChapter(
     const binarySources = [...toDelete].filter((path) => files.find((file) => file.path === path)?.kind === "binary");
     const expected = new Map(canonical.mutations.flatMap((mutation) => mutation.expectedCurrentHash === undefined ? [] : [[mutation.path, mutation.expectedCurrentHash] as const]));
     for (const path of [...binarySources, ...binaryWrites.map((write) => write.path)]) expected.set(path, files.find((file) => file.path === path)?.currentHash ?? null);
-    await applyLocalFileChangesAtomically(id, scope, new Set([...plannedDeletes, ...binarySources].filter((path) => !writePaths.has(path))), [...plannedWrites, ...binaryWrites], expected);
+    await applyBookLocalChanges(id, scope, root, new Set([...plannedDeletes, ...binarySources].filter((path) => !writePaths.has(path))), [...plannedWrites, ...binaryWrites], expected);
     return { paragraphs: result, canonical: canonical.result };
   }
 
@@ -1477,13 +1509,13 @@ export async function reorderParagraphsInChapter(
   const textDeletes = new Set<string>();
   const isTextPath = (path: string) => /\.(md|json|txt|ya?ml)$/i.test(path);
 
-  for (const node of fullTree.tree) {
+  for (const node of bookTreeNodes(fullTree.tree, root)) {
     if (node.type !== "blob" || !node.path) continue;
     const path = node.path;
 
     if (isDeletedPath(path)) {
       if (isTextPath(path)) {
-        const current = await loadRemoteFileContentAtRef(token, owner, repo, path, currentCommitSha, options.signal);
+        const current = await loadRemoteFileContentAtRef(token, owner, repo, inRoot(root, path), currentCommitSha, options.signal);
         const expected = options.expectedParagraphHashes?.[path];
         if (expected && current.sha !== expected) throw new RepositoryError(`File changed since it was read: ${path}`, "conflict", "update", 409);
         const raw = current.content;
@@ -1499,7 +1531,7 @@ export async function reorderParagraphsInChapter(
 
     if (moved) {
       if (isTextPath(path)) {
-        const raw = (await loadRemoteFileContentAtRef(token, owner, repo, path, currentCommitSha, options.signal)).content;
+        const raw = (await loadRemoteFileContentAtRef(token, owner, repo, inRoot(root, path), currentCommitSha, options.signal)).content;
         sourceTextFiles.push({ path, kind: "text", text: raw });
         textDeletes.add(path);
         textWrites.push({ path: finalPath, text: fixNumber(finalPath, rewriteRefs(raw)) });
@@ -1507,7 +1539,7 @@ export async function reorderParagraphsInChapter(
         binaryTreeUpdates.push({ path, mode: "100644", type: "blob", sha: null }, { path: finalPath, mode: "100644", type: "blob", sha: node.sha });
       }
     } else if (isTextPath(path)) {
-      const raw = (await loadRemoteFileContentAtRef(token, owner, repo, path, currentCommitSha, options.signal)).content;
+      const raw = (await loadRemoteFileContentAtRef(token, owner, repo, inRoot(root, path), currentCommitSha, options.signal)).content;
       sourceTextFiles.push({ path, kind: "text", text: raw });
       const next = rewriteRefs(raw);
       if (next !== raw) textWrites.push({ path, text: next });
@@ -1516,10 +1548,10 @@ export async function reorderParagraphsInChapter(
 
   const canonical = await canonicalizeStructuralTextChanges(sourceTextFiles, textDeletes, textWrites);
   options.signal?.throwIfAborted();
-  const treeUpdates: TreeEntry[] = [
+  const treeUpdates: TreeEntry[] = repoTreeUpdates([
     ...binaryTreeUpdates,
     ...canonical.mutations.map((mutation) => ({ path: mutation.path, mode: "100644" as const, type: "blob" as const, ...(mutation.content === null ? { sha: null } : { content: mutation.content }) })),
-  ];
+  ], root);
 
   if (treeUpdates.length === 0) return { paragraphs: result, canonical: canonical.result };
 
@@ -1556,9 +1588,10 @@ export async function reorderChaptersInBook(
   branch: string,
   newOrderedChapters: ChapterReorderEntry[],
   commitMessage = "Reorder chapters",
-  options: { expectedRemoteHeadSha?: string; signal?: AbortSignal } = {},
+  options: { expectedRemoteHeadSha?: string; signal?: AbortSignal; root?: string } = {},
 ): Promise<{ remap: Map<string, string>; canonical: CanonicalScriptMutationResult | null }> {
   options.signal?.throwIfAborted();
+  const root = normalizeRoot(options.root ?? "");
   // Build old→new slug remap and the new number per (new) slug.
   const remap = new Map<string, string>();
   const newNumberForNewSlug = new Map<string, number>();
@@ -1653,7 +1686,7 @@ export async function reorderChaptersInBook(
   if (id) {
     const localMeta = await getLocalRepository(owner, repo, branch, scope);
     if (options.expectedRemoteHeadSha && localMeta?.remoteHeadSha !== options.expectedRemoteHeadSha) throw new RepositoryError("The local repository is based on a different remote head.", "conflict", "update", 409);
-    const files = await listLocalFiles(id);
+    const files = bookScopedFiles(await listLocalFiles(id), root);
     const textWrites: StructuralTextWrite[] = [];
     const binaryWrites: LocalFileAtomicWrite[] = [];
     const toDelete = new Set<string>();
@@ -1685,7 +1718,7 @@ export async function reorderChaptersInBook(
     const binarySources = [...toDelete].filter((path) => files.find((file) => file.path === path)?.kind === "binary");
     const expected = new Map(canonical.mutations.flatMap((mutation) => mutation.expectedCurrentHash === undefined ? [] : [[mutation.path, mutation.expectedCurrentHash] as const]));
     for (const path of [...binarySources, ...binaryWrites.map((write) => write.path)]) expected.set(path, files.find((file) => file.path === path)?.currentHash ?? null);
-    await applyLocalFileChangesAtomically(id, scope, new Set([...plannedDeletes, ...binarySources].filter((path) => !writePaths.has(path))), [...plannedWrites, ...binaryWrites], expected);
+    await applyBookLocalChanges(id, scope, root, new Set([...plannedDeletes, ...binarySources].filter((path) => !writePaths.has(path))), [...plannedWrites, ...binaryWrites], expected);
     return { remap, canonical: canonical.result };
   }
 
@@ -1712,7 +1745,7 @@ export async function reorderChaptersInBook(
   const textWrites: StructuralTextWrite[] = [];
   const textDeletes = new Set<string>();
 
-  const blobs = fullTree.tree.filter((node) => node.type === "blob" && node.path);
+  const blobs = bookTreeNodes(fullTree.tree.filter((node) => node.type === "blob" && node.path), root);
   const isTextPath = (path: string) => /\.(md|json|txt|ya?ml|opf|ncx|xhtml|css|html)$/i.test(path);
 
   for (const node of blobs) {
@@ -1724,7 +1757,7 @@ export async function reorderChaptersInBook(
 
     if (moved) {
       if (affectsRefs) {
-        const raw = (await loadRemoteFileContentAtRef(token, owner, repo, path, currentCommitSha, options.signal)).content;
+        const raw = (await loadRemoteFileContentAtRef(token, owner, repo, inRoot(root, path), currentCommitSha, options.signal)).content;
         sourceTextFiles.push({ path, kind: "text", text: raw });
         textDeletes.add(path);
         textWrites.push({ path: finalPath, text: fixChapterNumber(finalPath, rewriteRefs(raw)) });
@@ -1732,7 +1765,7 @@ export async function reorderChaptersInBook(
         binaryTreeUpdates.push({ path, mode: "100644", type: "blob", sha: null }, { path: finalPath, mode: "100644", type: "blob", sha: node.sha });
       }
     } else if (affectsRefs) {
-      const raw = (await loadRemoteFileContentAtRef(token, owner, repo, path, currentCommitSha, options.signal)).content;
+      const raw = (await loadRemoteFileContentAtRef(token, owner, repo, inRoot(root, path), currentCommitSha, options.signal)).content;
       sourceTextFiles.push({ path, kind: "text", text: raw });
       const next = rewriteRefs(raw);
       if (next !== raw) textWrites.push({ path, text: next });
@@ -1741,10 +1774,10 @@ export async function reorderChaptersInBook(
 
   const canonical = await canonicalizeStructuralTextChanges(sourceTextFiles, textDeletes, textWrites);
   options.signal?.throwIfAborted();
-  const treeUpdates: TreeEntry[] = [
+  const treeUpdates: TreeEntry[] = repoTreeUpdates([
     ...binaryTreeUpdates,
     ...canonical.mutations.map((mutation) => ({ path: mutation.path, mode: "100644" as const, type: "blob" as const, ...(mutation.content === null ? { sha: null } : { content: mutation.content }) })),
-  ];
+  ], root);
 
   if (treeUpdates.length === 0) return { remap, canonical: canonical.result };
 

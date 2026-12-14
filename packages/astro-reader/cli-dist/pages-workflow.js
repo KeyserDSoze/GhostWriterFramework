@@ -33,13 +33,21 @@ function resolve(options = {}) {
     if (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(readerDir)) {
         throw new Error(`The reader folder «${readerDir}» is not a relative folder made of letters, digits, dots, dashes and underscores.`);
     }
+    const bookRoot = normalizeBookRoot(options.bookRoot);
     const pagesDomain = options.pagesDomain?.trim() || undefined;
     if (pagesDomain && !/^[A-Za-z0-9.-]+$/.test(pagesDomain))
         throw new Error(`«${pagesDomain}» is not a domain name.`);
     const legacyPasswordSecret = options.legacyPasswordSecret?.trim() || undefined;
     if (legacyPasswordSecret && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(legacyPasswordSecret))
         throw new Error(`«${legacyPasswordSecret}» is not a secret name.`);
-    return { readerDir, pagesDomain, npmCache: options.npmCache ?? true, legacyPasswordSecret };
+    return { readerDir, bookRoot, pagesDomain, npmCache: options.npmCache ?? true, legacyPasswordSecret };
+}
+const BOOK_ROOT_PATTERN = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+function normalizeBookRoot(bookRoot) {
+    const value = String(bookRoot ?? ".").trim().replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "") || ".";
+    if (!BOOK_ROOT_PATTERN.test(value))
+        throw new Error(`The book folder «${value}» is not a relative folder made of letters, digits, dots, dashes and underscores.`);
+    return value;
 }
 /** The workflow text for these options (this version: the password slots, no `toJSON(secrets)`). */
 export function buildPagesWorkflow(options = {}) {
@@ -50,12 +58,12 @@ function pagesWorkflowV2(options) {
     return renderPagesWorkflow(options, 2);
 }
 function renderPagesWorkflow(options, version) {
-    const { readerDir, pagesDomain, npmCache, legacyPasswordSecret } = options;
+    const { readerDir, bookRoot, pagesDomain, npmCache, legacyPasswordSecret } = options;
     const inBook = readerDir !== ".";
     const dist = inBook ? `${readerDir}/dist` : "dist";
     const cacheLines = npmCache ? ["          cache: npm", ...(inBook ? [`          cache-dependency-path: ${readerDir}/package-lock.json`] : [])] : [];
     const env = [
-        ...(inBook ? ["          NARRARIUM_BOOK_ROOT: ."] : []),
+        ...(inBook ? [`          NARRARIUM_BOOK_ROOT: ${bookRoot}`] : []),
         ...(pagesDomain ? ["          SITE_BASE: /", `          SITE_URL: https://${pagesDomain}`] : ["          SITE_BASE: /${{ github.event.repository.name }}/"]),
         "          READER_PASSWORD_SECRETS: ${{ vars.READER_PASSWORD_SECRETS }}",
         ...(version === 2 ? ["          NARRARIUM_READER_SECRETS: ${{ toJSON(secrets) }}"] : readerPasswordSlotNames().map((name) => `          ${name}: \${{ secrets.${name} }}`)),
@@ -146,8 +154,8 @@ function renderPagesWorkflow(options, version) {
 /** `buildRootPagesWorkflow` of create-narrarium-book up to 0.1.60 (with GHOSTWRITER_BOOK_ROOT before the rename). */
 function rootWorkflowV1(options, bookRootVariable) {
     const env = options.pagesDomain
-        ? [`          ${bookRootVariable}: .`, "          SITE_BASE: /", `          SITE_URL: https://${options.pagesDomain}`]
-        : [`          ${bookRootVariable}: .`, "          SITE_BASE: /${{ github.event.repository.name }}/"];
+        ? [`          ${bookRootVariable}: ${options.bookRoot}`, "          SITE_BASE: /", `          SITE_URL: https://${options.pagesDomain}`]
+        : [`          ${bookRootVariable}: ${options.bookRoot}`, "          SITE_BASE: /${{ github.event.repository.name }}/"];
     const cacheLines = options.npmCache ? ["          cache: npm", `          cache-dependency-path: ${options.readerDir}/package-lock.json`] : [];
     return [
         "name: Deploy Reader To GitHub Pages",
@@ -225,7 +233,9 @@ function readSettings(text, fallback) {
     const npmCache = /^\s+cache:\s*npm\s*$/m.test(text);
     const bookRootVariable = /^\s+GHOSTWRITER_BOOK_ROOT:/m.test(text) ? "GHOSTWRITER_BOOK_ROOT" : "NARRARIUM_BOOK_ROOT";
     const legacy = text.split("\n").map((line) => ACTIVE_LEGACY_LINE.exec(line)?.[1]).find(Boolean);
-    return { readerDir, pagesDomain: domain, npmCache, legacyPasswordSecret: legacy, bookRootVariable };
+    const configuredRoot = /^\s+(?:NARRARIUM|GHOSTWRITER)_BOOK_ROOT:\s*(\S+)\s*$/m.exec(text)?.[1];
+    const bookRoot = configuredRoot && BOOK_ROOT_PATTERN.test(configuredRoot) ? configuredRoot : fallback.bookRoot;
+    return { readerDir, bookRoot, pagesDomain: domain, npmCache, legacyPasswordSecret: legacy, bookRootVariable };
 }
 function lineDifferences(actual, expected) {
     const count = (lines) => lines.reduce((map, line) => map.set(line, (map.get(line) ?? 0) + 1), new Map());
@@ -265,7 +275,7 @@ export function planPagesWorkflowUpgrade(existing, options = {}) {
             status: "missing",
             safe: true,
             text,
-            settings: { readerDir: defaults.readerDir, pagesDomain: defaults.pagesDomain, npmCache: defaults.npmCache },
+            settings: { readerDir: defaults.readerDir, pagesDomain: defaults.pagesDomain, npmCache: defaults.npmCache, ...(defaults.bookRoot !== "." ? { bookRoot: defaults.bookRoot } : {}) },
             changes: ["Adds the workflow that publishes the reader on GitHub Pages, with or without reader passwords."],
             customizations: [],
             path: PAGES_WORKFLOW_PATH,
@@ -274,7 +284,7 @@ export function planPagesWorkflowUpgrade(existing, options = {}) {
     }
     const normalized = normalizeText(existing);
     const found = readSettings(normalized, defaults);
-    const settings = { readerDir: found.readerDir, pagesDomain: found.pagesDomain, npmCache: found.npmCache, legacyPasswordSecret: found.legacyPasswordSecret };
+    const settings = { readerDir: found.readerDir, pagesDomain: found.pagesDomain, npmCache: found.npmCache, legacyPasswordSecret: found.legacyPasswordSecret, ...(found.bookRoot !== "." ? { bookRoot: found.bookRoot } : {}) };
     const text = buildPagesWorkflow(settings);
     if (normalized === text) {
         return { status: "current", safe: false, text, settings, changes: [], customizations: [], path: PAGES_WORKFLOW_PATH, fromVersion: 3 };

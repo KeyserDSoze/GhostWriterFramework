@@ -1,4 +1,5 @@
 import { Activity, ArrowLeftRight, RefreshCw, BookOpen, CircleAlert, Cloud, Coins, Eye, EyeOff, GitCommit, GitPullRequest, Github, HelpCircle, History, Keyboard, Languages, LifeBuoy, Menu, Moon, NotebookPen, PanelRight, RefreshCcw, Search, Settings, Sun, Volume2, Wand2, Ellipsis } from "lucide-react";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { isMacPlatform } from "@/annotations/shortcutLabel";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -198,7 +199,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const currentBookIsLocal = Boolean(currentBook && bookStorageMode(currentBook) === "local-only");
   const remote = useGitHubRemoteAvailability(currentBook, currentToken);
   const currentAccountIdentity = localWorkspaceScope();
-  const repositoryTarget = currentBook && currentBranch && currentAccountIdentity ? { bookId: currentBook.id, owner: currentBook.owner, repo: currentBook.repo, branch: currentBranch, accountIdentity: currentAccountIdentity } : null;
+  const repositoryTarget = currentBook && currentBranch && currentAccountIdentity ? { bookId: workingCopyOwnerId(currentBook), owner: currentBook.owner, repo: currentBook.repo, branch: currentBranch, accountIdentity: currentAccountIdentity } : null;
   const matchingConflict = syncConflict && repositoryTarget && sameRepositorySyncTarget(syncConflict.target, repositoryTarget) ? syncConflict : null;
   const shownConflict = matchingConflict ?? (conflictDialogOpen ? heldConflict : null);
   const recoveryDialogTarget = shownConflict?.target ?? recoveryTarget;

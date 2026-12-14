@@ -6,6 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import {
+  addBookToProjectRepo,
   assetSchema,
   buildChapterWritingContext,
   buildParagraphWritingContext,
@@ -27,11 +28,15 @@ import {
   createPersona,
   createSecretProfile,
   createTimelineEventProfile,
+  detectLayout,
   evaluateBook,
   exportEpub,
   findWikipediaResearchSnapshot,
   initializeBookRepo,
+  initializeProjectRepo,
+  listProjectBooks,
   listRelatedCanon,
+  resolveBookRoot,
   loadPersonas,
   prepareParagraphEvaluation,
   queryCanon,
@@ -94,6 +99,34 @@ const server = new McpServer({
   name: "narrarium-local",
   version: "0.1.0",
 });
+
+/**
+ * Every tool that takes a `rootPath` works on a book folder. A repository of layout 2 is a project (`project.md`, books in `books/book_001/…`): its tools take the repository
+ * as `rootPath` and the book as `bookFolder` (`book_001`, `books/book_001` or the book's uid; omitted, the only book of the project, and an error that lists the books when
+ * there are several). One wrapper does this for all of them, so the tools themselves never know the layout. A repository of layout 1 is its own book folder: nothing changes.
+ * `init_book_repo`, `init_project` and `add_project_book` act on the repository itself, so they take `rootPath` as it is.
+ */
+const BOOK_FOLDER_EXEMPT_TOOLS = new Set(["init_book_repo", "init_project", "add_project_book"]);
+const BOOK_FOLDER_DESCRIPTION =
+  "rootPath is a book repository (layout 1) or the root of a project (layout 2: project.md and books/book_001/…); for a project, bookFolder chooses the book (book_001, books/book_001 or its uid; omitted: the only book).";
+
+type ToolHandler = (args: Record<string, unknown>, extra: unknown) => unknown;
+const registerTool = server.tool.bind(server) as unknown as (name: string, description: string, shape: Record<string, z.ZodTypeAny>, handler: ToolHandler) => unknown;
+(server as unknown as { tool: typeof registerTool }).tool = (name, description, shape, handler) => {
+  if (typeof description !== "string" || !shape || typeof shape !== "object" || !("rootPath" in shape) || BOOK_FOLDER_EXEMPT_TOOLS.has(name)) {
+    return registerTool(name, description, shape, handler);
+  }
+  return registerTool(
+    name,
+    `${description}\n\n${BOOK_FOLDER_DESCRIPTION}`,
+    { ...shape, bookFolder: z.string().min(1).optional().describe("The book of a project (layout 2): book_001, books/book_001 or its uid. Omit for a book repository, or for a project with one book.") },
+    async (args, extra) => {
+      const { bookFolder, ...rest } = args as Record<string, unknown> & { bookFolder?: string };
+      const resolved = await resolveBookRoot(String(rest.rootPath), { book: bookFolder });
+      return handler({ ...rest, rootPath: resolved.rootPath }, extra);
+    },
+  );
+};
 
 const entityTypeSchema = z.enum([
   "character",
@@ -306,7 +339,7 @@ const wizardDefinitions: Record<WizardKind, WizardStep[]> = {
 
 server.tool(
   "init_book_repo",
-  "Create the local Narrarium repository structure for a book project, including folders, guidelines, summaries, evaluations, and reusable skills.",
+  "Create the local Narrarium repository structure for a single book (layout 1: the repository is the book), including folders, guidelines, summaries, evaluations, and reusable skills. Use init_project for a project of several books (layout 2).",
   {
     rootPath: z.string().min(1),
     title: z.string().min(1),
@@ -331,6 +364,72 @@ server.tool(
         `Synced plot at ${plot.filePath}.`,
       ].join("\n"),
     );
+  },
+);
+
+server.tool(
+  "init_project",
+  "Create a Narrarium project (layout 2) at rootPath: project.md, the repository tooling once at the root, and the first book in books/book_001. Use init_book_repo for the single-book layout 1. The books of a project are then used with rootPath = this folder and bookFolder.",
+  {
+    rootPath: z.string().min(1),
+    title: z.string().min(1),
+    bookTitle: z.string().optional(),
+    author: z.string().optional(),
+    language: z.string().default("en"),
+    createSkills: z.boolean().default(true),
+  },
+  async ({ rootPath, title, bookTitle, author, language, createSkills }) => {
+    const result = await initializeProjectRepo(rootPath, { title, bookTitle, author, language, createSkills });
+    await seedDefaultPersonas(result.bookRootPath, language);
+    const plot = await syncPlot(result.bookRootPath);
+
+    return textResponse(
+      [
+        `Initialized Narrarium project at ${result.rootPath}; the first book is ${result.folder} (${result.bookRootPath}).`,
+        `Created ${result.created.length} seed files and directories.`,
+        `Synced plot at ${plot.filePath}.`,
+        "Use rootPath = the project folder and bookFolder = the book folder with the other tools.",
+      ].join("\n"),
+    );
+  },
+);
+
+server.tool(
+  "add_project_book",
+  "Add a book to a project (layout 2): the next free folder under books/ (book_002, …), the book scaffold inside it and its line in project.md. rootPath is the project folder.",
+  {
+    rootPath: z.string().min(1),
+    title: z.string().min(1),
+    author: z.string().optional(),
+    language: z.string().optional(),
+    createSkills: z.boolean().default(true),
+  },
+  async ({ rootPath, title, author, language, createSkills }) => {
+    const result = await addBookToProjectRepo(rootPath, { title, author, language, createSkills });
+    return textResponse(`Added the book «${title}» to the project at ${result.rootPath}: ${result.folder} (${result.uid}), ${result.bookRootPath}.`);
+  },
+);
+
+server.tool(
+  "list_project_books",
+  "List what rootPath is: a project of layout 2 with its books (folder, uid, title), or a book repository of layout 1 (a single book, no bookFolder needed).",
+  {
+    rootPath: z.string().min(1),
+  },
+  async ({ rootPath }) => {
+    const layout = await detectLayout(rootPath);
+    if (layout.schema === 2) {
+      const books = await listProjectBooks(rootPath);
+      return textResponse(
+        [
+          `Project «${layout.manifest.title}» (${layout.manifest.uid}), layout 2.`,
+          ...(books.length ? books.map((book) => `- ${book.folder} (${book.uid}): ${book.title}`) : ["No books yet."]),
+          ...(layout.manifest.sagas.length ? ["Sagas:", ...layout.manifest.sagas.map((saga) => `- ${saga.folder} (${saga.uid}): ${saga.title}`)] : []),
+        ].join("\n"),
+      );
+    }
+    if (layout.schema === "unsupported") return textResponse(`project.md cannot be used (${layout.reason}): ${layout.problems.join("; ")}.`);
+    return textResponse(`Layout 1: ${layout.kind === "book" || layout.kind === "saga" ? `a ${layout.kind} repository, its own book folder` : `no book here (${layout.kind})`}. No bookFolder is needed.`);
   },
 );
 

@@ -222,3 +222,31 @@ test("upgradeProjectRepo refreshes the tooling at the root and the books, and ne
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("the manuscript runner of a project builds the chosen book from the project root, and refuses an ambiguous choice", { skip: process.platform === "win32" }, async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { chmod } = await import("node:fs/promises");
+  const root = await temp();
+  const bin = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names" });
+    await writeFile(path.join(bin, "python3"), '#!/bin/sh\n[ "$1" = "--version" ] && exit 0\necho "ARGS: $@"\n');
+    await chmod(path.join(bin, "python3"), 0o755);
+    const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+    const runner = path.join(root, "scripts", "run-manuscript.mjs");
+    const only = spawnSync(process.execPath, [runner, "--full-only"], { cwd: root, env, encoding: "utf8" });
+    assert.equal(only.status, 0, only.stderr);
+    assert.match(only.stdout, /--book-root books\/book_001 --config manuscript\.yaml --full-only/);
+
+    await addBookToProjectRepo(root, { title: "Marta" });
+    const ambiguous = spawnSync(process.execPath, [runner], { cwd: root, env, encoding: "utf8" });
+    assert.notEqual(ambiguous.status, 0);
+    assert.match(ambiguous.stderr, /several books/);
+    const chosen = spawnSync(process.execPath, [runner, "--book", "books/book_002", "--sample-only"], { cwd: root, env, encoding: "utf8" });
+    assert.equal(chosen.status, 0, chosen.stderr);
+    assert.match(chosen.stdout, /--book-root books\/book_002 --config manuscript\.yaml --sample-only/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(bin, { recursive: true, force: true });
+  }
+});

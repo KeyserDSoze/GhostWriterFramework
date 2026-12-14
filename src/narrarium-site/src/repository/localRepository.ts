@@ -16,6 +16,8 @@ import {
 import { accountIdentity, beginStrandedLegacyRecovery, consumeLegacyAccountUpgradeEvidence, getLegacyAccountUpgradeEvidence, legacyEmailAccountIdentity } from "@/auth/accountIdentity";
 import { consumeLegacyAdoptionConsent, type LegacyAdoptionTarget } from "@/auth/legacyAdoptionConsent";
 import { finalizeLegacyRewriteOperationMigration, inspectLegacyRewriteOperationMigration, migrateRewriteOperationsToWorkspace, prepareLegacyRewriteOperationMigration } from "@/repository/localRewriteOperationStore";
+import { scopeToBookRoot } from "@/repository/bookLocator";
+import { resolveRootOfFilesLazy, type LayoutEntryRef } from "@/repository/repositoryLayoutError";
 import { classifyRepositoryError, type RepositoryErrorKind } from "@/repository/repositoryError";
 import { RepositoryByteMeter, assertRepositoryFileBytes, utf8Bytes } from "@/repository/repositoryLimits";
 import { useAuthStore } from "@/store/authStore";
@@ -3172,8 +3174,13 @@ function textByPath(files: LocalRepositoryFile[]): Map<string, string> {
   return map;
 }
 
-export async function buildLocalBookStructure(meta: LocalRepositoryMeta): Promise<BookStructure> {
-  const files = await listLocalFiles(meta.id);
+/**
+ * The structure of a book in its working copy. `entry` is the library entry of the book: its `root` (and `bookUid`) say which folder of the repository is the book;
+ * the structure holds book-relative paths. A repository that is a project the site cannot read is refused (`RepositoryLayoutError`), never opened.
+ */
+export async function buildLocalBookStructure(meta: LocalRepositoryMeta, entry: LayoutEntryRef = {}): Promise<BookStructure> {
+  const everyFile = await listLocalFiles(meta.id);
+  const files = scopeToBookRoot(everyFile, await resolveRootOfFilesLazy(everyFile, entry));
   const allPaths = files.map((file) => file.path);
   const textMap = textByPath(files);
   const imageExtensions = ["png", "jpg", "jpeg", "webp", "gif"];

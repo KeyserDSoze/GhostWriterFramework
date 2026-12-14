@@ -1,4 +1,5 @@
 import { AUTOPILOT_STATE_FILE, normalizeAutopilotState, type AutopilotState, type BookFileChange, type BookStore } from "narrarium-engine";
+import { bookRoot, inBookDir, scopeToBookRoot, workingCopyOwnerId } from "@/repository/bookLocator";
 import { noteBookCommit } from "@/memory/bookMemoryRequest";
 import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
 import { getLocalRepository, listLocalFilesUnder } from "@/repository/localRepository";
@@ -86,8 +87,8 @@ export function browserOutlineSource(book: BookEntry, branch: string): OutlineSo
     async files() {
       const scope = captureRepositoryOperationScope();
       const meta = await getLocalRepository(book.owner, book.repo, branch, scope);
-      if (!meta || meta.bookId !== book.id || meta.cloneComplete !== true) throw new LocalWorkingCopyMissingError();
-      const files = await listLocalFilesUnder(meta.id, OUTLINE_PREFIX, scope);
+      if (!meta || meta.bookId !== workingCopyOwnerId(book) || meta.cloneComplete !== true) throw new LocalWorkingCopyMissingError();
+      const files = scopeToBookRoot(await listLocalFilesUnder(meta.id, inBookDir(book, OUTLINE_PREFIX), scope), bookRoot(book));
       return files
         .filter((file) => file.kind === "text" && file.text !== undefined)
         .map((file) => ({ path: file.path, content: file.text!, hash: file.currentHash }));
@@ -104,8 +105,8 @@ export function browserOutlineSource(book: BookEntry, branch: string): OutlineSo
     async readFolder(prefix) {
       const scope = captureRepositoryOperationScope();
       const meta = await getLocalRepository(book.owner, book.repo, branch, scope);
-      if (!meta || meta.bookId !== book.id || meta.cloneComplete !== true) throw new LocalWorkingCopyMissingError();
-      const files = await listLocalFilesUnder(meta.id, prefix, scope);
+      if (!meta || meta.bookId !== workingCopyOwnerId(book) || meta.cloneComplete !== true) throw new LocalWorkingCopyMissingError();
+      const files = scopeToBookRoot(await listLocalFilesUnder(meta.id, inBookDir(book, prefix), scope), bookRoot(book));
       return files
         .filter((file) => file.kind === "text" && file.text !== undefined)
         .map((file) => ({ path: file.path, content: file.text!, hash: file.currentHash }))

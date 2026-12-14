@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { bookRoot, inBookDir, scopeToBookRoot, workingCopyOwnerId } from "@/repository/bookLocator";
 import { LocalWorkingCopyMissingError } from "@/autopilot/browserStore";
 import { compareScenePaths, isSceneFile } from "@/autopilot/chapterReading";
 import { getLocalRepository, listLocalFilesUnder } from "@/repository/localRepository";
@@ -19,8 +20,8 @@ export interface SceneFile {
 export async function readChapterScenes(book: BookEntry, branch: string, slug: string): Promise<SceneFile[]> {
   const scope = captureRepositoryOperationScope();
   const meta = await getLocalRepository(book.owner, book.repo, branch, scope);
-  if (!meta || meta.bookId !== book.id || meta.cloneComplete !== true) throw new LocalWorkingCopyMissingError();
-  const files = await listLocalFilesUnder(meta.id, `chapters/${slug}/`, scope);
+  if (!meta || meta.bookId !== workingCopyOwnerId(book) || meta.cloneComplete !== true) throw new LocalWorkingCopyMissingError();
+  const files = scopeToBookRoot(await listLocalFilesUnder(meta.id, inBookDir(book, `chapters/${slug}/`), scope), bookRoot(book));
   return files
     .filter((file) => file.kind === "text" && file.text !== undefined && isSceneFile(file.path, slug))
     .map((file) => ({ path: file.path, text: file.text! }))

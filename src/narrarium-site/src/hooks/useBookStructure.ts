@@ -5,6 +5,8 @@ import { ensureAuthoritativePersonalBranch, resolveAuthoritativeBranch } from "@
 import { ensureLocalBookStructure, getExistingLocalBookStructure, invalidateRepositoryEnsureOperations, latestCompleteLocalBookStructure } from "@/repository/repositoryService";
 import { useAuthStore } from "@/store/authStore";
 import { useBooksStore, type LegacyBookStructureErrorCode } from "@/store/booksStore";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
+import { isRepositoryLayoutError } from "@/repository/repositoryLayoutError";
 import { useSettingsStore } from "@/store/settingsStore";
 import { bookStorageMode, resolveBookToken, resolveWorkingCopyToken, type BookEntry } from "@/types/settings";
 import { githubRemoteAvailability } from "@/github/remoteAvailability";
@@ -75,6 +77,8 @@ function startBookStructureOperation(bookId: string, requestedGeneration?: numbe
   const settings = useSettingsStore.getState().settings;
   const book = settings.books.find((entry) => entry.id === bookId);
   if (!book) return;
+  // The working copy belongs to the entry that owns the repository's copy: the book itself, or the first book of its project.
+  const copyOwnerId = workingCopyOwnerId(book);
 
   const books = useBooksStore.getState();
   const epoch = loadEpoch;
@@ -156,7 +160,7 @@ function startBookStructureOperation(bookId: string, requestedGeneration?: numbe
     };
     // Without GitHub a branch that is not here can be neither made nor downloaded: the book keeps working on the copy of it this device has, on its branch.
     const keepLocalCopy = async () => {
-      const kept = await latestCompleteLocalBookStructure(bookId, book.owner, book.repo, identity);
+      const kept = await latestCompleteLocalBookStructure(copyOwnerId, book.owner, book.repo, identity, book);
       // The operation still owns the book before it moves it to the branch of that copy: the working branch is what makes the move the current one.
       if (!kept || !ownsOperation()) return null;
       authoritativeBranch = kept.meta.branch;
@@ -166,7 +170,7 @@ function startBookStructureOperation(bookId: string, requestedGeneration?: numbe
     };
 
     let authoritativeBranch = operationBranch;
-    let local = await getExistingLocalBookStructure(bookId, book.owner, book.repo, authoritativeBranch, identity, { includeIncomplete: true });
+    let local = await getExistingLocalBookStructure(copyOwnerId, book.owner, book.repo, authoritativeBranch, identity, { includeIncomplete: true, entry: book });
     // A personal branch is made on GitHub: a book kept on this device has none, its branch is the one of its working copy.
     if (resolution.requiresCreation && user?.email && !books.workingBranches[bookId] && bookStorageMode(book) !== "local-only") {
       if (local?.meta.cloneComplete !== true) {
@@ -186,7 +190,7 @@ function startBookStructureOperation(bookId: string, requestedGeneration?: numbe
           : null;
         if (personal) {
           authoritativeBranch = personal;
-          local = await getExistingLocalBookStructure(bookId, book.owner, book.repo, authoritativeBranch, identity, { includeIncomplete: true });
+          local = await getExistingLocalBookStructure(copyOwnerId, book.owner, book.repo, authoritativeBranch, identity, { includeIncomplete: true, entry: book });
         } else {
           local = await keepLocalCopy();
           if (!local) throw unavailable("book");
@@ -207,7 +211,7 @@ function startBookStructureOperation(bookId: string, requestedGeneration?: numbe
         needsDownload = true;
         missingCopy = "incomplete";
         nextStructure = (await ensureLocalBookStructure({
-          bookId,
+          bookId: copyOwnerId,
           book,
           token: tokenValue,
           accountIdentity: identity,
@@ -220,12 +224,12 @@ function startBookStructureOperation(bookId: string, requestedGeneration?: numbe
     } else if (!canDownload()) {
       // A branch the author chose is not changed behind their back: it is said which one is missing, when the book has another copy here.
       const kept = resolution.source === "active" ? null : await keepLocalCopy();
-      if (!kept) throw unavailable(resolution.source === "active" && await latestCompleteLocalBookStructure(bookId, book.owner, book.repo, identity) ? "branch" : "book");
+      if (!kept) throw unavailable(resolution.source === "active" && await latestCompleteLocalBookStructure(copyOwnerId, book.owner, book.repo, identity, book) ? "branch" : "book");
       nextStructure = kept.structure;
     } else {
       needsDownload = true;
       const ensured = await ensureLocalBookStructure({
-        bookId,
+        bookId: copyOwnerId,
         book,
         token: tokenValue,
         accountIdentity: identity,
@@ -253,7 +257,7 @@ function startBookStructureOperation(bookId: string, requestedGeneration?: numbe
           // The default ghostwriter is written into the working copy: like any other change, it needs no credential.
           const changed = await ensureDefaultGhostwriter({ token: resolveWorkingCopyToken(book, settings), book, branch: authoritativeBranch, structure: nextStructure, signal: controller.signal });
           if (changed) {
-            const refreshed = await getExistingLocalBookStructure(bookId, book.owner, book.repo, authoritativeBranch, identity);
+            const refreshed = await getExistingLocalBookStructure(copyOwnerId, book.owner, book.repo, authoritativeBranch, identity, { entry: book });
             if (refreshed) nextStructure = refreshed.structure;
             if (scopeIsCurrent()) useBooksStore.getState().setStructure(bookId, nextStructure, generation);
           }
@@ -275,6 +279,20 @@ function startBookStructureOperation(bookId: string, requestedGeneration?: numbe
     if (loadEpoch === epoch) failedOperations.add(key);
     // A branch chosen last on another device that cannot be opened here: the book goes back to the branch it had, and says why, instead of an error.
     if (ownsOperation() && revertBranchAdoption(bookId, operationBranch, adoptionFailure(error, book, needsDownload))) return;
+    // A repository this app cannot read (a newer project.md, a book that is not in it) is refused with its reason and nothing written. An entry whose folder the
+    // project.md names unambiguously (a cache of it gone stale) is corrected, and the book opens again.
+    if (ownsOperation() && isRepositoryLayoutError(error)) {
+      if (error.healed) {
+        const { healed } = error;
+        const current = useSettingsStore.getState();
+        useSettingsStore.getState().patchSettings({ books: current.settings.books.map((entry) => entry.id === bookId ? { ...entry, root: healed.root, ...(healed.bookUid ? { bookUid: healed.bookUid } : {}) } : entry) });
+        failedOperations.delete(key);
+        queueMicrotask(() => { const generationNow = retryBookStructureLoad(bookId); startBookStructureOperation(bookId, generationNow); });
+        return;
+      }
+      useBooksStore.getState().setError(bookId, { code: error.code, message: error.message });
+      return;
+    }
     if (ownsOperation()) {
       const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
       const legacy = typeof code === "string" && ["LEGACY_REPOSITORY_AUTH_REQUIRED", "LEGACY_REPOSITORY_COPY_CONFLICT", "LEGACY_REPOSITORY_ADOPTION_DECLINED", "LEGACY_REPOSITORY_CHANGED"].includes(code)
@@ -312,7 +330,7 @@ export function useBookStructure(bookId: string | undefined) {
   useEffect(() => {
     if (!resolvedBookId || !book || structure?.loadedBranch === readBranch) return;
     startBookStructureOperation(resolvedBookId, generation);
-  }, [resolvedBookId, book?.owner, book?.repo, book?.activeBranch, user?.provider, user?.providerAccountId, user?.homeAccountId, user?.email, readBranch, structure?.loadedBranch, generation, epoch]);
+  }, [resolvedBookId, book?.owner, book?.repo, book?.activeBranch, user?.provider, user?.providerAccountId, user?.homeAccountId, user?.email, book?.root, readBranch, structure?.loadedBranch, generation, epoch]);
 
   const reload = useCallback(() => {
     if (!resolvedBookId) return;

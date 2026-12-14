@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { GitCommit, GitPullRequest, Loader2, RefreshCcw, RotateCcw, Trash2, UploadCloud, ShieldCheck } from "lucide-react";
@@ -134,14 +135,14 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
 
   async function currentRepo() {
     if (!book || !branch || !currentAccountIdentity) return null;
-    return (await lookupRepositoryMaintenanceTarget({ bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentAccountIdentity })).repository;
+    return (await lookupRepositoryMaintenanceTarget({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, accountIdentity: currentAccountIdentity })).repository;
   }
 
   async function exactTarget() {
     const repo = await currentRepo();
     if (!book || !repo) throw new Error(t("repoStatus.notCloned"));
     if (!currentAccountIdentity) throw new Error(t("repoStatus.notCloned"));
-    return { bookId: book.id, owner: repo.owner, repo: repo.repo, branch: repo.branch, repoId: repo.id, accountIdentity: currentAccountIdentity };
+    return { bookId: workingCopyOwnerId(book), owner: repo.owner, repo: repo.repo, branch: repo.branch, repoId: repo.id, accountIdentity: currentAccountIdentity };
   }
 
   async function refresh() {
@@ -149,7 +150,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     setLogs([]);
     if (!book || !branch || !currentAccountIdentity) { setMaintenance(null); setRepoMeta(null); setStatus(null); setDirtyFiles([]); setAhead(0); setRecoveries([]); return; }
     try {
-      const snapshot = await lookupRepositoryMaintenanceTarget({ bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentAccountIdentity });
+      const snapshot = await lookupRepositoryMaintenanceTarget({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, accountIdentity: currentAccountIdentity });
        setMaintenance(snapshot);
       setMaintenanceError(null);
        setStatus(snapshot.repository ? snapshot.status : null);
@@ -181,7 +182,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     if (!book) return;
     const repo = await currentRepo().catch(() => null);
     if (!repo || repo.cloneComplete !== true) return;
-    setStructure(book.id, await buildLocalBookStructure(repo));
+    setStructure(book.id, await buildLocalBookStructure(repo, book));
   }
 
   useEffect(() => { if (open) void refresh(); }, [open, book?.id, book?.owner, book?.repo, branch, currentAccountIdentity]);
@@ -212,7 +213,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     if (!book) return;
     setBusy("backup");
     try {
-      const snapshot = maintenance ?? (book && branch && currentAccountIdentity ? await lookupRepositoryMaintenanceTarget({ bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentAccountIdentity }) : null);
+      const snapshot = maintenance ?? (book && branch && currentAccountIdentity ? await lookupRepositoryMaintenanceTarget({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, accountIdentity: currentAccountIdentity }) : null);
       if (!snapshot) throw new RepositoryMaintenanceError("NOT_FOUND");
       const { blob, receipt } = await createMaintenanceBackupBundle(snapshot.target);
       const url = URL.createObjectURL(blob);
@@ -236,7 +237,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     if (!book || !branch || !maintenance || !currentAccountIdentity) return;
     setBusy("remove-local");
     try {
-      const result = await removeLocalWorkingCopy({ bookId: book.id, owner: book.owner, repo: book.repo, branch, repoId: maintenance.target.repoId, accountIdentity: currentAccountIdentity, backupReceiptId: backupReceipt?.receiptId ?? "", confirmation: removeConfirmation });
+      const result = await removeLocalWorkingCopy({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, repoId: maintenance.target.repoId, accountIdentity: currentAccountIdentity, backupReceiptId: backupReceipt?.receiptId ?? "", confirmation: removeConfirmation });
       clearBook(book.id);
       toast({ title: t("repoStatus.removeLocalDone"), description: t("repoStatus.removeLocalResult", result) });
       setRemoveConfirmation("");
@@ -254,7 +255,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     try {
       const current = await currentRepo().catch(() => null);
       if (!currentAccountIdentity) throw new Error(t("repoStatus.notCloned"));
-      const result = await recloneLocalWorkingCopy({ bookId: book.id, book, token, accountIdentity: currentAccountIdentity, branch: current?.branch, onProgress: (p) => setCloneProgress(book.id, p) });
+      const result = await recloneLocalWorkingCopy({ bookId: workingCopyOwnerId(book), book, token, accountIdentity: currentAccountIdentity, branch: current?.branch, onProgress: (p) => setCloneProgress(book.id, p) });
       setStructure(book.id, result.structure);
       toast({ title: t("repoStatus.recloneDone") });
       await refresh();
@@ -270,7 +271,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     if (!book || !token || !branch || !currentAccountIdentity) return;
     setBusy("force-reclone");
     try {
-      const result = await forceRecloneLocalWorkingCopy({ bookId: book.id, book, token, accountIdentity: currentAccountIdentity, branch, confirmation: forceConfirmation, onProgress: (p) => setCloneProgress(book.id, p) });
+      const result = await forceRecloneLocalWorkingCopy({ bookId: workingCopyOwnerId(book), book, token, accountIdentity: currentAccountIdentity, branch, confirmation: forceConfirmation, onProgress: (p) => setCloneProgress(book.id, p) });
       setStructure(book.id, result.structure);
       setForceConfirmation("");
       toast({ title: t("repoStatus.recloneDone") });
@@ -286,7 +287,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     setBusy(`recovery-${recovery.id}`);
     try {
       if (!currentAccountIdentity) throw new Error(t("repoStatus.notCloned"));
-      const result = await restoreRepositoryRecovery({ bookId: book.id, owner: book.owner, repo: book.repo, branch, accountIdentity: currentAccountIdentity, recoveryId: recovery.id });
+      const result = await restoreRepositoryRecovery({ bookId: workingCopyOwnerId(book), owner: book.owner, repo: book.repo, branch, accountIdentity: currentAccountIdentity, recoveryId: recovery.id, entry: book });
       setStructure(book.id, result.structure);
       toast({ title: t("repoStatus.restoreRecoveryDone") });
       await refresh();
@@ -358,7 +359,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
             {!localOnly && <div className="grid gap-2 sm:grid-cols-3">
               <Button variant="outline" className="sm:col-span-3" disabled={maintenanceNetworkDisabled} onClick={() => void run("recover-lifecycle", async () => {
                 if (!book || !branch || !currentAccountIdentity) throw new Error(t("repoStatus.notCloned"));
-                 const result = await ensureLocalBookStructure({ bookId: book.id, book, token, accountIdentity: currentAccountIdentity, branch, onProgress: (p) => setCloneProgress(book.id, p) });
+                 const result = await ensureLocalBookStructure({ bookId: workingCopyOwnerId(book), book, token, accountIdentity: currentAccountIdentity, branch, onProgress: (p) => setCloneProgress(book.id, p) });
                  if (result.meta.cloneComplete !== true) throw new Error(t("repoStatus.incomplete"));
                  setStructure(book.id, result.structure);
                 return result.meta.cloneComplete ? t("repoStatus.remoteUpToDate") : t("repoStatus.incomplete");
@@ -449,7 +450,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
                           const repo = await currentRepo();
                           if (!repo) throw new Error(t("repoStatus.notCloned"));
                           if (!currentAccountIdentity || !book) throw new Error(t("repoStatus.notCloned"));
-                          const result = await restoreLocalFilesToBase({ repoId: repo.id, bookId: book.id, owner: repo.owner, repo: repo.repo, branch: repo.branch, accountIdentity: currentAccountIdentity, paths: selectedDraftPaths, token: token || undefined });
+                          const result = await restoreLocalFilesToBase({ repoId: repo.id, bookId: workingCopyOwnerId(book), owner: repo.owner, repo: repo.repo, branch: repo.branch, accountIdentity: currentAccountIdentity, paths: selectedDraftPaths, token: token || undefined });
                           setSelectedDraftPaths([]);
                           return t("repoStatus.restoreSelectedDraftsDone", { count: result.restored });
                         })}><RotateCcw className="mr-1 h-4 w-4" />{t("repoStatus.restoreSelectedDrafts")}</Button>
@@ -464,7 +465,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
                       void run("restore-files", async () => {
                         const repo = await currentRepo();
                         if (!repo || !book || !currentAccountIdentity) throw new Error(t("repoStatus.notCloned"));
-                        const result = await restoreLocalFilesToBase({ repoId: repo.id, bookId: book.id, owner: repo.owner, repo: repo.repo, branch: repo.branch, accountIdentity: currentAccountIdentity, paths: selectedRestorePaths, token: token || undefined });
+                        const result = await restoreLocalFilesToBase({ repoId: repo.id, bookId: workingCopyOwnerId(book), owner: repo.owner, repo: repo.repo, branch: repo.branch, accountIdentity: currentAccountIdentity, paths: selectedRestorePaths, token: token || undefined });
                         // Undoing only new files leaves nothing to commit.
                         await commitLocalChanges({ ...await exactTarget() }, "Restore selected files").catch((error: unknown) => {
                           if (!(error instanceof Error && error.message === "No local changes to commit.")) throw error;

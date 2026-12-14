@@ -33,6 +33,11 @@ export interface PagesWorkflowOptions {
   readerDir?: string;
   /** A custom domain: the site is then served from `/`. */
   pagesDomain?: string;
+  /**
+   * Where the book is, from the reader's folder (the value of `NARRARIUM_BOOK_ROOT` in the build step). `.` (the default) is what a book repository (layout 1) writes; a
+   * project (layout 2) keeps its books in `books/book_001`, so the reader at `reader/` reaches it as `../books/book_001`.
+   */
+  bookRoot?: string;
   /** setup-node's npm cache, which needs `<readerDir>/package-lock.json` in the repository (the default for the CLI). */
   npmCache?: boolean;
   /**
@@ -44,6 +49,7 @@ export interface PagesWorkflowOptions {
 
 interface ResolvedOptions {
   readerDir: string;
+  bookRoot: string;
   pagesDomain?: string;
   npmCache: boolean;
   legacyPasswordSecret?: string;
@@ -59,11 +65,20 @@ function resolve(options: PagesWorkflowOptions = {}): ResolvedOptions {
   if (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(readerDir)) {
     throw new Error(`The reader folder «${readerDir}» is not a relative folder made of letters, digits, dots, dashes and underscores.`);
   }
+  const bookRoot = normalizeBookRoot(options.bookRoot);
   const pagesDomain = options.pagesDomain?.trim() || undefined;
   if (pagesDomain && !/^[A-Za-z0-9.-]+$/.test(pagesDomain)) throw new Error(`«${pagesDomain}» is not a domain name.`);
   const legacyPasswordSecret = options.legacyPasswordSecret?.trim() || undefined;
   if (legacyPasswordSecret && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(legacyPasswordSecret)) throw new Error(`«${legacyPasswordSecret}» is not a secret name.`);
-  return { readerDir, pagesDomain, npmCache: options.npmCache ?? true, legacyPasswordSecret };
+  return { readerDir, bookRoot, pagesDomain, npmCache: options.npmCache ?? true, legacyPasswordSecret };
+}
+
+const BOOK_ROOT_PATTERN = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+
+function normalizeBookRoot(bookRoot: string | undefined): string {
+  const value = String(bookRoot ?? ".").trim().replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "") || ".";
+  if (!BOOK_ROOT_PATTERN.test(value)) throw new Error(`The book folder «${value}» is not a relative folder made of letters, digits, dots, dashes and underscores.`);
+  return value;
 }
 
 /** The workflow text for these options (this version: the password slots, no `toJSON(secrets)`). */
@@ -77,12 +92,12 @@ function pagesWorkflowV2(options: ResolvedOptions): string {
 }
 
 function renderPagesWorkflow(options: ResolvedOptions, version: 2 | 3): string {
-  const { readerDir, pagesDomain, npmCache, legacyPasswordSecret } = options;
+  const { readerDir, bookRoot, pagesDomain, npmCache, legacyPasswordSecret } = options;
   const inBook = readerDir !== ".";
   const dist = inBook ? `${readerDir}/dist` : "dist";
   const cacheLines = npmCache ? ["          cache: npm", ...(inBook ? [`          cache-dependency-path: ${readerDir}/package-lock.json`] : [])] : [];
   const env = [
-    ...(inBook ? ["          NARRARIUM_BOOK_ROOT: ."] : []),
+    ...(inBook ? [`          NARRARIUM_BOOK_ROOT: ${bookRoot}`] : []),
     ...(pagesDomain ? ["          SITE_BASE: /", `          SITE_URL: https://${pagesDomain}`] : ["          SITE_BASE: /${{ github.event.repository.name }}/"]),
     "          READER_PASSWORD_SECRETS: ${{ vars.READER_PASSWORD_SECRETS }}",
     ...(version === 2 ? ["          NARRARIUM_READER_SECRETS: ${{ toJSON(secrets) }}"] : readerPasswordSlotNames().map((name) => `          ${name}: \${{ secrets.${name} }}`)),
@@ -175,8 +190,8 @@ function renderPagesWorkflow(options: ResolvedOptions, version: 2 | 3): string {
 /** `buildRootPagesWorkflow` of create-narrarium-book up to 0.1.60 (with GHOSTWRITER_BOOK_ROOT before the rename). */
 function rootWorkflowV1(options: ResolvedOptions, bookRootVariable: string): string {
   const env = options.pagesDomain
-    ? [`          ${bookRootVariable}: .`, "          SITE_BASE: /", `          SITE_URL: https://${options.pagesDomain}`]
-    : [`          ${bookRootVariable}: .`, "          SITE_BASE: /${{ github.event.repository.name }}/"];
+    ? [`          ${bookRootVariable}: ${options.bookRoot}`, "          SITE_BASE: /", `          SITE_URL: https://${options.pagesDomain}`]
+    : [`          ${bookRootVariable}: ${options.bookRoot}`, "          SITE_BASE: /${{ github.event.repository.name }}/"];
   const cacheLines = options.npmCache ? ["          cache: npm", `          cache-dependency-path: ${options.readerDir}/package-lock.json`] : [];
   return [
     "name: Deploy Reader To GitHub Pages",
@@ -256,7 +271,7 @@ export interface PagesWorkflowUpgrade {
   /** The text to commit: for `customized`, the replacement that would drop the edits. */
   text: string;
   /** What the repository's workflow says, carried into `text`. */
-  settings: { readerDir: string; pagesDomain?: string; npmCache: boolean; legacyPasswordSecret?: string };
+  settings: { readerDir: string; pagesDomain?: string; npmCache: boolean; legacyPasswordSecret?: string; bookRoot?: string };
   /** In plain words, what committing `text` changes (for the dialog and the body of the commit). */
   changes: string[];
   /** For `customized`: the lines of the repository's workflow that no workflow of Narrarium has (`+`), and the ones it lacks (`-`). */
@@ -286,7 +301,9 @@ function readSettings(text: string, fallback: ResolvedOptions): ResolvedOptions 
   const npmCache = /^\s+cache:\s*npm\s*$/m.test(text);
   const bookRootVariable = /^\s+GHOSTWRITER_BOOK_ROOT:/m.test(text) ? "GHOSTWRITER_BOOK_ROOT" : "NARRARIUM_BOOK_ROOT";
   const legacy = text.split("\n").map((line) => ACTIVE_LEGACY_LINE.exec(line)?.[1]).find(Boolean);
-  return { readerDir, pagesDomain: domain, npmCache, legacyPasswordSecret: legacy, bookRootVariable };
+  const configuredRoot = /^\s+(?:NARRARIUM|GHOSTWRITER)_BOOK_ROOT:\s*(\S+)\s*$/m.exec(text)?.[1];
+  const bookRoot = configuredRoot && BOOK_ROOT_PATTERN.test(configuredRoot) ? configuredRoot : fallback.bookRoot;
+  return { readerDir, bookRoot, pagesDomain: domain, npmCache, legacyPasswordSecret: legacy, bookRootVariable };
 }
 
 function lineDifferences(actual: string, expected: string): string[] {
@@ -328,7 +345,7 @@ export function planPagesWorkflowUpgrade(existing: string | null | undefined, op
       status: "missing",
       safe: true,
       text,
-      settings: { readerDir: defaults.readerDir, pagesDomain: defaults.pagesDomain, npmCache: defaults.npmCache },
+      settings: { readerDir: defaults.readerDir, pagesDomain: defaults.pagesDomain, npmCache: defaults.npmCache, ...(defaults.bookRoot !== "." ? { bookRoot: defaults.bookRoot } : {}) },
       changes: ["Adds the workflow that publishes the reader on GitHub Pages, with or without reader passwords."],
       customizations: [],
       path: PAGES_WORKFLOW_PATH,
@@ -338,7 +355,7 @@ export function planPagesWorkflowUpgrade(existing: string | null | undefined, op
 
   const normalized = normalizeText(existing);
   const found = readSettings(normalized, defaults);
-  const settings = { readerDir: found.readerDir, pagesDomain: found.pagesDomain, npmCache: found.npmCache, legacyPasswordSecret: found.legacyPasswordSecret };
+  const settings = { readerDir: found.readerDir, pagesDomain: found.pagesDomain, npmCache: found.npmCache, legacyPasswordSecret: found.legacyPasswordSecret, ...(found.bookRoot !== "." ? { bookRoot: found.bookRoot } : {}) };
   const text = buildPagesWorkflow(settings);
   if (normalized === text) {
     return { status: "current", safe: false, text, settings, changes: [], customizations: [], path: PAGES_WORKFLOW_PATH, fromVersion: 3 };

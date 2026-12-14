@@ -81,6 +81,10 @@ If you want local image generation through `generate_asset_image`, also set:
 
 - `OPENAI_API_KEY`
 
+## Projects (layout 2)
+
+A repository with a `project.md` is a project: its books are in `books/book_001/…`. Every tool that takes `rootPath` also takes an optional `bookFolder` (`book_001`, `books/book_001` or the book's uid): pass the project folder as `rootPath` and the book as `bookFolder`. A project with one book needs no `bookFolder`; with several books a call without it is an error that lists them. A layout 1 repository (the repository is the book) takes no `bookFolder` and behaves as always. `init_project` creates a project, `add_project_book` adds a book to it and `list_project_books` shows what a `rootPath` is.
+
 ## Typical usage
 
 Point OpenCode or another MCP client at the built server and use tools such as:
