@@ -14,7 +14,6 @@ import {
   createCharacterProfile,
   createParagraph,
   detectLayout,
-  initializeBookRepo,
   initializeProjectRepo,
   readBook,
   seedDefaultPersonas,
@@ -30,7 +29,6 @@ type ParsedArgs = {
   title?: string;
   author?: string;
   language?: string;
-  layout?: 1 | 2;
   sample?: boolean;
   withReader?: boolean;
   noReader?: boolean;
@@ -56,29 +54,17 @@ async function main(args: ParsedArgs) {
 async function runCreate(args: ParsedArgs) {
   const resolved = await resolveInputs(args);
   const targetPath = path.resolve(process.cwd(), resolved.targetDir);
-  const layout = resolved.layout;
 
-  // Layout 1 (the default): the repository is the book. Layout 2: the repository is a project and the book is `books/book_001`.
-  let bookPath = targetPath;
-  let bookFolder = "";
-  if (layout === 2) {
-    const project = await initializeProjectRepo(targetPath, {
-      title: resolved.title,
-      author: resolved.author || undefined,
-      language: resolved.language,
-      createSkills: true,
-    });
-    bookPath = project.bookRootPath;
-    bookFolder = path.relative(targetPath, bookPath).split(path.sep).join("/");
-    await writeProjectReadme(targetPath, resolved.title, bookFolder);
-  } else {
-    await initializeBookRepo(targetPath, {
-      title: resolved.title,
-      author: resolved.author || undefined,
-      language: resolved.language,
-      createSkills: true,
-    });
-  }
+  // A repository is a project (project.md, schema 2): the book is `books/book_001`, the tooling and the reader sit once at the root.
+  const project = await initializeProjectRepo(targetPath, {
+    title: resolved.title,
+    author: resolved.author || undefined,
+    language: resolved.language,
+    createSkills: true,
+  });
+  const bookPath = project.bookRootPath;
+  const bookFolder = path.relative(targetPath, bookPath).split(path.sep).join("/");
+  await writeProjectReadme(targetPath, resolved.title, bookFolder);
 
   await seedDefaultPersonas(bookPath, resolved.language);
 
@@ -154,14 +140,12 @@ async function runCreate(args: ParsedArgs) {
 
   output.write(
     [
-      layout === 2 ? `Narrarium project created at ${targetPath} (layout 2: the first book is in ${bookFolder})` : `Narrarium book created at ${targetPath}`,
+      `Narrarium project created at ${targetPath} (the first book is in ${bookFolder})`,
       "",
       "Next steps:",
       `- Open the repo in OpenCode and enable the local MCP server`,
       `- Run \`npm run build\` in the Narrarium Framework repo if you changed the framework`,
-      layout === 2
-        ? `- Use \`init_project\` only for new repos; this repo is already initialized. With the MCP tools pass rootPath=${targetPath} and bookFolder=${path.basename(bookPath)}`
-        : `- Use \`init_book_repo\` only for new repos; this repo is already initialized`,
+      `- Use \`init_project\` only for new repos; this repo is already initialized. With the MCP tools pass rootPath=${targetPath} and bookFolder=${path.basename(bookPath)}`,
       `- Point the reader to this book with NARRARIUM_BOOK_ROOT=${bookPath}`,
       ...(readerPath ? [`- Reader scaffold created at ${readerPath}`] : []),
       ...(readerInstalled ? ["- Reader dependencies were installed automatically"] : []),
@@ -256,7 +240,6 @@ async function resolveInputs(args: ParsedArgs) {
       title: args.title,
       author: args.author ?? "",
       language: args.language,
-      layout: args.layout ?? 1,
       sample: Boolean(args.sample),
         withReader: args.noReader ? false : args.withReader ?? true,
         readerDir: args.readerDir ?? "reader",
@@ -266,7 +249,7 @@ async function resolveInputs(args: ParsedArgs) {
   }
 
   if (!input.isTTY || !output.isTTY) {
-    throw new Error("Missing required arguments. Use create-narrarium-book <dir> --title <title> --language <lang> [--author <name>] [--layout 1|2] [--sample] [--with-reader|--no-reader] [--reader-dir <name>] [--pages-domain <domain>], or create-narrarium-book --upgrade <dir>.");
+    throw new Error("Missing required arguments. Use create-narrarium-book <dir> --title <title> --language <lang> [--author <name>] [--sample] [--with-reader|--no-reader] [--reader-dir <name>] [--pages-domain <domain>], or create-narrarium-book --upgrade <dir>.");
   }
 
   const rl = createInterface({ input, output });
@@ -292,7 +275,6 @@ async function resolveInputs(args: ParsedArgs) {
       title,
       author,
       language,
-      layout: args.layout ?? 1,
       sample: /^y(es)?$/i.test(sampleAnswer.trim()) || Boolean(args.sample),
       withReader: wantsReader,
       readerDir,
@@ -370,12 +352,8 @@ function parseArgs(argv: string[]): ParsedArgs {
       case "--lang":
         parsed.language = argv[++index];
         break;
-      case "--layout": {
-        const value = argv[++index];
-        if (value !== "1" && value !== "2") throw new Error(`--layout must be 1 (the repository is the book, the default) or 2 (a project with its books in books/book_001), not «${value ?? ""}».`);
-        parsed.layout = value === "2" ? 2 : 1;
-        break;
-      }
+      case "--layout":
+        throw new Error("--layout was removed: every new repository is a project (project.md, the first book in books/book_001).");
       case "--sample":
         parsed.sample = true;
         break;

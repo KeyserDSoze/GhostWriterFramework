@@ -33,12 +33,12 @@ The generated reader starts in spoiler-safe public mode by default. For an autho
 
 If you already know the GitHub Pages custom domain, pass `--pages-domain your-domain.com` to preconfigure the generated reader and Pages workflow.
 
-## Layout 2: a project
+## A project
 
-`--layout 1` (the default) writes a book repository: the repository root is the book. `--layout 2` writes a **project**:
+Every new repository is a **project** (`project.md`, schema 2); there is no other layout to choose:
 
 ```bash
-npx create-narrarium-book my-project --title "My Book" --language en --layout 2
+npx create-narrarium-book my-project --title "My Book" --language en
 ```
 
 The repository gets `project.md` (the manifest), `README.md`, the first book in `books/book_001/`, the tooling once at the root (`.github/`, `.opencode/`, `.claude/`, `.vscode/`, `scripts/`, `opencode.jsonc`, `manuscript.yaml`) and the reader in `reader/`, which reads `../books/book_001` (`NARRARIUM_BOOK_ROOT` in `reader/.env`, in `book-config` and in the Pages workflow). `npm run sync:script-ledger` and `npm run export:manuscript` work on the book; `export:manuscript -- --book books/book_002` chooses another one. `--upgrade` detects a project by its `project.md` and upgrades the tooling at the root and each book in its folder.

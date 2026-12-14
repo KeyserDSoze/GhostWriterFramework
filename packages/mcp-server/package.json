@@ -1,6 +1,6 @@
 {
   "name": "narrarium-mcp-server",
-  "version": "0.1.60",
+  "version": "0.1.61",
   "type": "module",
   "description": "Local MCP server for Narrarium book repositories.",
   "license": "MIT",
@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "narrarium": "^0.1.63",
+    "narrarium": "^0.1.64",
     "zod": "^4.1.12"
   },
   "devDependencies": {

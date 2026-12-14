@@ -339,7 +339,7 @@ const wizardDefinitions: Record<WizardKind, WizardStep[]> = {
 
 server.tool(
   "init_book_repo",
-  "Create the local Narrarium repository structure for a single book (layout 1: the repository is the book), including folders, guidelines, summaries, evaluations, and reusable skills. Use init_project for a project of several books (layout 2).",
+  "Scaffold the Narrarium structure of ONE book (folders, guidelines, summaries, evaluations, reusable skills) at rootPath, which is a book folder: for a new repository use init_project, which writes a project (project.md, the tooling once at the root, the first book in books/book_001).",
   {
     rootPath: z.string().min(1),
     title: z.string().min(1),
@@ -369,7 +369,7 @@ server.tool(
 
 server.tool(
   "init_project",
-  "Create a Narrarium project (layout 2) at rootPath: project.md, the repository tooling once at the root, and the first book in books/book_001. Use init_book_repo for the single-book layout 1. The books of a project are then used with rootPath = this folder and bookFolder.",
+  "Create a new Narrarium repository as a project (schema 2) at rootPath: project.md, the repository tooling once at the root, and the first book in books/book_001. This is how every new repository starts, also for a single book. The books of a project are then used with rootPath = this folder and bookFolder.",
   {
     rootPath: z.string().min(1),
     title: z.string().min(1),

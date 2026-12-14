@@ -12,10 +12,10 @@ const run = (args, cwd) => spawnSync(process.execPath, [cliPath, ...args], { enc
 const exists = (file) => access(file).then(() => true, () => false);
 const COMMON = ["--title", "Names", "--language", "it", "--skip-install"];
 
-test("--layout 2 writes a project: project.md, books/book_001, the tooling once at the root and a reader pointing at the book folder", async () => {
+test("a new repository is a project: project.md, books/book_001, the tooling once at the root and a reader pointing at the book folder", async () => {
   const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-layout2-"));
   try {
-    const result = run(["repo", ...COMMON, "--layout", "2", "--sample"], cwd);
+    const result = run(["repo", ...COMMON, "--sample"], cwd);
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const root = path.join(cwd, "repo");
     const layout = await detectLayout(root);
@@ -46,33 +46,30 @@ test("--layout 2 writes a project: project.md, books/book_001, the tooling once 
   }
 });
 
-test("--layout 1 and no --layout write the same repository: the book at the root", async () => {
-  const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-layout1-"));
+test("--layout is refused: layout 1 does not exist any more and nothing is written", async () => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-layout-bad-"));
   try {
-    for (const [name, extra] of [["default", []], ["explicit", ["--layout", "1"]]]) {
-      const result = run([name, ...COMMON, ...extra, "--no-reader"], cwd);
-      assert.equal(result.status, 0, result.stderr || result.stdout);
-      const root = path.join(cwd, name);
-      assert.deepEqual(await detectLayout(root), { schema: 1, kind: "book" });
-      assert.equal(await exists(path.join(root, "project.md")), false);
-      assert.equal(await exists(path.join(root, "books")), false);
-      assert.ok(await exists(path.join(root, "chapters")));
-      assert.ok(await exists(path.join(root, ".github/copilot-instructions.md")));
+    for (const value of ["1", "2"]) {
+      const result = run(["repo", ...COMMON, "--layout", value], cwd);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /--layout was removed/);
+      assert.equal(await exists(path.join(cwd, "repo")), false);
     }
-    const generic = await readFile(path.join(cwd, "default/scripts/run-manuscript.mjs"), "utf8");
-    assert.match(generic, /"--book-root", "\."/);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
 });
 
-test("--layout accepts 1 or 2 only", async () => {
-  const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-layout-bad-"));
+test("with no reader the project still has the tooling once at the root and no book at the root", async () => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-layout-noreader-"));
   try {
-    const result = run(["repo", ...COMMON, "--layout", "3"], cwd);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /--layout must be 1/);
-    assert.equal(await exists(path.join(cwd, "repo")), false);
+    const result = run(["repo", ...COMMON, "--no-reader"], cwd);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const root = path.join(cwd, "repo");
+    assert.equal((await detectLayout(root)).schema, 2);
+    assert.equal(await exists(path.join(root, "book.md")), false);
+    assert.ok(await exists(path.join(root, "books/book_001/chapters")));
+    assert.ok(await exists(path.join(root, ".github/copilot-instructions.md")));
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -81,7 +78,7 @@ test("--layout accepts 1 or 2 only", async () => {
 test("--upgrade of a project upgrades the tooling at the root and the book in its folder, and keeps the reader on the book", async () => {
   const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-layout2-upgrade-"));
   try {
-    assert.equal(run(["repo", ...COMMON, "--layout", "2"], cwd).status, 0);
+    assert.equal(run(["repo", ...COMMON], cwd).status, 0);
     const root = path.join(cwd, "repo");
     await writeFile(path.join(root, ".opencode/commands/resume-book.md"), "old");
     const result = run(["--upgrade", "repo", "--with-reader", "--skip-install"], cwd);

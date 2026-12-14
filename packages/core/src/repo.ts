@@ -12331,7 +12331,7 @@ function buildGithubCopilotInstructions(): string {
     "",
     "## Tool usage",
     "",
-    "- Use `init_book_repo` to scaffold a new repository.",
+    "- Use `init_project` to scaffold a new repository (a project: `project.md` and its first book in `books/book_001`); the other tools take rootPath = the project folder and bookFolder.",
     "- Use `start_wizard`, `wizard_answer`, and `wizard_finalize` for true guided creation flows when the brief is incomplete.",
     "- Use `character_wizard` before creating a major character if data is incomplete.",
     "- Use `location_wizard`, `faction_wizard`, `item_wizard`, and `secret_wizard` before creating rich canon files when the brief is incomplete.",
