@@ -17,7 +17,7 @@ export function bindReadAloudActionProvenance(action: ReadAloudAction, input: {
 }): ReadAloudAction {
   return {
     ...action,
-    toolId: "read-current-page",
+    toolId: "read-aloud",
     owner: input.owner,
     repo: input.repo,
     branch: input.branch,
@@ -50,9 +50,10 @@ export function resolveReadAloudAction(
   prompt: string,
   context: LoadedWriterContext,
   bookId: string,
+  options: { /** The model chose the read-aloud tool: the words need not say «read». */ chosen?: boolean } = {},
 ): ReadAloudAction | null {
   const lower = prompt.toLowerCase();
-  if (!READ_KEYWORDS.test(lower)) return null;
+  if (!options.chosen && !READ_KEYWORDS.test(lower)) return null;
   const structure = context.structure;
   if (!structure) return null;
   const includeFrontmatter = FRONTMATTER_KEYWORDS.test(lower);

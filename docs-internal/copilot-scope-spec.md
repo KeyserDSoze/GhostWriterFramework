@@ -44,7 +44,7 @@ Vocabulary used here (and nowhere else in the code):
 
 ### 1.3 Inventory: every page → what the Copilot does today → gap
 
-Route kinds from `AppRouteContext` (`context.ts:13-57`), routes from `router.tsx:67-141`, lazy modules from `routes/appPages.ts`. «Cat» = catalogue tools available everywhere (create-chapter, create-paragraph, create-entity, create-script, create-draft, update-plot, write-resume, write-evaluation, rewrite-current-paragraph, create-note, multi-file-edit, edit-outline, review/summarize/answer-from-context, get-*, search-book, run/open/update-audit, deep-research, readers/provocateurs/guardians asks, git tools, navigate-app, read-current-page). «Env» = the 15 environment tools.
+Route kinds from `AppRouteContext` (`context.ts:13-57`), routes from `router.tsx:67-141`, lazy modules from `routes/appPages.ts`. «Cat» = catalogue tools available everywhere (create-chapter, create-paragraph, create-entity, create-script, create-draft, update-plot, write-resume, write-evaluation, rewrite-current-paragraph, create-note, multi-file-edit, edit-outline, review/summarize/answer-from-context, get-*, search-book, run/open/update-audit, deep-research, readers/provocateurs/guardians asks, git tools, navigate-app, read-aloud). «Env» = the 15 environment tools.
 
 | Route kind (page) | Today: pack | Today: what it can do there | Gap |
 |---|---|---|---|
@@ -92,7 +92,8 @@ Totals: 40 route kinds; 9 with a pack today (22%); the rest are served by the un
 | Persona | none | the Brainstormer profile of the book (`brainstormerPrompt`, `brainstorm/runner.ts:102`) |
 | Proposals | `PageChangesReview` / environment cards / paragraph rewrite | `BrainstormProposal` (`components/assistant/brainstorm/BrainstormPanelParts.tsx`), outline diff + autopilot outcome per chapter |
 | Persistence | `AssistantSession` (chatLocal/chatCloud/chatArchive, `sessionSchema.ts`) | same type, `mode:"brainstorming"`, `bookId`; History tab filtered (`AssistantPanel.tsx:3411`) |
-| Attachments, voice, autopilot tab | yes | no (`AssistantPanel.tsx:3626-3630`) |
+| Attachments, autopilot tab | yes | no (`AssistantPanel.tsx:3626-3630`) |
+| Voice | yes: `spoken` in the forced function, `onSpoken`/`onToolCall`, the tools below | yes (WP-V6): the same panel button; the JSON answer carries `spoken` first only in a voice turn (`brainstormSystemPrompt(…, { voice })`), `runBrainstormPrompt` takes `voice`/`onSpoken`/`onToolCall`; allowlist and design-only rules untouched, no catalogue tool (the live-reading ones included) is reachable |
 | Info/starters | quick-actions menu per route (`AssistantPanel.tsx:3123`) | `BrainstormEmpty` + starters + «Capture this decision» |
 
 **Duplicated machinery** (to merge): the loop (already shared `toolLoop.ts`, `scopedTools.ts`), the instruction builder (`copilotLoop.instructionFor` vs `brainstorm/prompts.ts`), the context loaders, the empty-state/starters, the launcher, the title/identity, the proposal card. **Genuinely different** (keep): the persona, the isolation allowlist, the router task, the Synopsis-centred context, the decision capture and «the room».
@@ -637,3 +638,12 @@ Supersedes the tool-list parts of §2.5 and §2.6 (the author: «for every page 
 - **Callable, not described**: the function `copilot_turn` has `tool` as a plain string (no enum of every id). At execution: the page's tools, the environment tools that can run, the catalogue, then — lazily, only now — the packs of the other pages (`isPackToolId`, loaded on demand: no pack is imported per request); an unknown id returns «There is no tool «x»… Call tools_of to see the tools that exist». Arguments are checked by each tool's own zod schema, and a change is still a proposal the author reviews (same `pageProposal`/environment card, same validation); the Settings switches still apply.
 - **Brainstorm** keeps its own 11 tools in full (they are its instructions) and lists the Design tools compactly; no `tools_of` there (the isolation allowlist is unchanged).
 - **Budget** (`test-browser/promptBudget.test.ts`): the instruction + page prompt must stay under 4.5k chars on a chapter, 5.2k on Squads, 4.7k on the Studio, 3k on a page with no pack, 12.5k in Brainstorm. Measured at release: 3,641 / 4,147 / 3,761 / 2,406 / 11,590 (before: about 34,600 / 34,500 / 34,800 / 34,200 / 16,500).
+
+
+## Voice in the Copilot and in Brainstorm (WP-V6)
+
+- **Voice is I/O of the one panel.** The pre-model shortcuts of `sendPrompt` (navigation, read aloud, repeat/rewrite a stanza, the yes/no of a rewrite) are gone: the model chooses catalogue tools, and a model without tool calls reaches the same tools through the keyword rules (`service.ts`: the live-reading rule, `resolveReadAloudAction`, then `chooseToolMatch`).
+- **Tools** (catalogue, area `audio`): `read-aloud` (the former `read-current-page`; typed args `chapter`, `paragraph`), `repeat-strofe` (`last`, `ago`), `rewrite-strofe` (`last`, `ago`, `instruction`, `synonym`, `decision`). The last two need the prerequisite `live reading` (the panel passes `liveReading { strofe, pendingRewrite }` to the turn), so they are offered only after something was read aloud. Their handler returns an action `live-voice` that the panel runs after the answer (`useLiveVoiceTools.runLiveVoiceCommand`, `liveVoiceRewrite.ts` untouched) and never stores.
+- **Scopes:** capabilities `read-aloud` (read) and `voice-rewrite` (run, spends AI credits) in `chapter` (inherited by `paragraph`), `scripting`, `writing`. Not in the brainstorm scopes.
+- **A change by voice** is applied only after the Copilot read the proposal back and the author's own words say yes (`plainConfirmation`, else `classifyConfirmationRouted`); the model's `decision` argument only says «the author is answering», never «apply».
+- **A decision by voice:** a voice answer whose `spoken` lists options and ends in a question is `awaiting: "choice"`; the next voice turn's system message carries the decision marker and, when the words plainly name one («the second», «la seconda»), `option N of M: «…»` (`spokenTurn.resolveChoice`). Generic proposal cards are still applied on the card.

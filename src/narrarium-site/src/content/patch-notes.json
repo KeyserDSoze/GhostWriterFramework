@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.175.0",
+    "date": "2026-12-14",
+    "en": {
+      "title": "Voice: hands-free dialogue, interrupt by speaking, a Voice model of its own, and voice commands that are Copilot tools",
+      "summary": "You can now talk to the Copilot hands-free and interrupt it by speaking, give the voice a model of its own in the AI Router, choose by voice between options it lists, and use voice in Brainstorm too. Push-to-talk stays the default.",
+      "changes": [
+        "Settings › Speech has three modes: tap to talk and tap to send (the default), automatic send when you stop, and hands-free (it listens by itself and, if you start talking while it speaks, it stops, keeps what it had said in writing marked as interrupted, and listens to you). Hands-free needs an AI speech-to-text route and works best with headphones; the panel says why when it is not available. A tap while it is thinking or speaking stops it and starts listening in one gesture, and the next request tells the Copilot that its previous answer was cut.",
+        "The AI Router has a new task, Voice, that follows the Copilot's model until you give it its own (a fast one makes the dialogue snappier). The microphone stays open between turns with echo cancellation, the permission and privacy notes are explained once, and a denied or missing microphone shows inline help instead of an error.",
+        "Reading a chapter aloud, repeating the last stanzas and rewriting one are now tools the Copilot calls, so they work by voice and in writing in the same way. When the Copilot lists options and asks you to choose, «the second» or «la seconda» is read as the choice; a rewrite is read back to you and applied only after your yes. The voice button now also appears in Brainstorm."
+      ]
+    },
+    "it": {
+      "title": "Voce: dialogo a mani libere, interruzione parlando, un modello Voce tutto suo e comandi vocali che sono strumenti del Copilot",
+      "summary": "Puoi parlare al Copilot a mani libere e interromperlo parlando, dare alla voce un modello tutto suo nel router AI, scegliere a voce tra le opzioni che elenca, e usare la voce anche nel Brainstorm. Premi-per-parlare resta il predefinito.",
+      "changes": [
+        "In Impostazioni › Voce ci sono tre modi: tocca per parlare e tocca per inviare (il predefinito), invio automatico quando smetti, e mani libere (ascolta da solo e, se inizi a parlare mentre lui parla, si ferma, tiene per iscritto ciò che aveva detto marcandolo come interrotto, e ascolta te). Le mani libere richiedono un percorso di riconoscimento vocale dell'AI e funzionano meglio con le cuffie; il pannello dice perché non sono disponibili. Un tocco mentre pensa o parla lo ferma e inizia ad ascoltare con un gesto solo, e la richiesta successiva avvisa il Copilot che la sua risposta precedente è stata interrotta.",
+        "Il router AI ha un nuovo compito, Voce, che segue il modello del Copilot finché non gliene dai uno tuo (uno veloce rende il dialogo più scattante). Il microfono resta aperto tra un turno e l'altro con la cancellazione dell'eco, i permessi e l'informativa sulla privacy sono spiegati una volta, e un microfono negato o assente mostra un aiuto nel pannello invece di un errore.",
+        "Leggere un capitolo ad alta voce, ripetere le ultime strofe e riscriverne una sono ora strumenti che il Copilot chiama, quindi funzionano a voce e per iscritto allo stesso modo. Quando il Copilot elenca delle opzioni e ti chiede di scegliere, «la seconda» o «the second» è letta come la scelta; una riscrittura ti viene riletta e applicata solo dopo il tuo sì. Il pulsante della voce compare anche nel Brainstorm."
+      ]
+    }
+  },
+  {
     "version": "0.174.0",
     "date": "2026-12-14",
     "en": {

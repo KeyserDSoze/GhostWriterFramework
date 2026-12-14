@@ -151,6 +151,17 @@ export type AssistantAction = (
       includeFrontmatter?: boolean;
     }
   | {
+      /**
+       * What the Copilot's tools `repeat-strofe` and `rewrite-strofe` ask of the panel (the live reading is the panel's): carried by the turn's message, run by the panel
+       * once the answer is in, and taken off the message before it is kept: it is never stored.
+       */
+      kind: "live-voice";
+      op: "repeat" | "rewrite" | "answer";
+      window?: { kind: "last" | "ago"; count: number };
+      instruction?: string;
+      synonym?: string;
+    }
+  | {
       kind: "confirm-delete";
       bookId: string;
       target: "note" | "paragraph" | "entity" | "reader-evaluation";

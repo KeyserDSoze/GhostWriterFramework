@@ -20,6 +20,13 @@ vi.mock("@/assistant/chatLocal", () => ({
 vi.mock("@/github/useWorkingBranch", () => ({ useWorkingBranch: () => ({ branch: "main", ready: true, ensuring: false }) }));
 vi.mock("@/assistant/mutationRefresh", async (original) => ({ ...await original<typeof import("@/assistant/mutationRefresh")>(), refreshBookAfterMutation: vi.fn(async () => undefined) }));
 vi.mock("@/assistant/selectionMenu", () => ({ registerCopilotSelectionMenu: () => () => undefined }));
+const stt = vi.hoisted(() => ({ transcribe: vi.fn(async (..._args: unknown[]) => "") }));
+vi.mock("@/assistant/speech", async (original) => ({ ...await original<typeof import("@/assistant/speech")>(), transcribeAudio: (...args: unknown[]) => stt.transcribe(...args) }));
+vi.mock("@/assistant/voice/voiceInput", async (original) => {
+  const real = await original<typeof import("@/assistant/voice/voiceInput")>();
+  const { micClock } = await import("./helpers/fakeVoiceInput");
+  return { ...real, browserVoiceInputPorts: () => ({ ...real.browserVoiceInputPorts(), clock: micClock }) };
+});
 
 import i18n from "@/i18n";
 import { BROWSER_ROUTING_ID as BROWSER_ID } from "@/assistant/router";
@@ -34,6 +41,7 @@ import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type AppSettings } from "@/types/settings";
 import { createLinkedBookClone, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
+import { installFakeMic, mic } from "./helpers/fakeVoiceInput";
 
 // The voice dialogue through the real panel, the real service and the real AI router, on a book whose working copy is on this device, with a fake OpenAI-compatible
 // provider behind: the author sends, the chat thinks, answers; stops; is told of an error; starts from the empty state; opens, starts and deletes chats. Nothing here depends
@@ -186,6 +194,7 @@ function stubBrowserVoice(): void {
   Object.defineProperty(window, "speechSynthesis", { configurable: true, value: synthesis });
 }
 
+const stopOnly = () => screen.getByRole("button", { name: i18n.t("voice.action.stop") });
 const talk = () => screen.getByRole("button", { name: i18n.t("assistant.talk") });
 const interrupt = () => screen.getByRole("button", { name: i18n.t("assistant.interrupt") });
 const liveStatus = () => document.querySelector<HTMLElement>('[role="status"][aria-live="polite"][aria-atomic="true"].max-w-lg')!;
@@ -198,6 +207,8 @@ async function speakToIt(text: string) {
   await waitFor(() => expect(FakeRecognition.last).not.toBeNull());
   await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
   await act(async () => { FakeRecognition.last!.hear(text); });
+  // Push to talk is the default: the author taps to send what was heard.
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("voice.action.send") }));
 }
 
 describe.each([["en"], ["it"]] as const)("the voice dialogue through the real panel and service, in %s", (language) => {
@@ -241,31 +252,31 @@ describe.each([["en"], ["it"]] as const)("the voice dialogue through the real pa
     expect(utterances.filter((entry) => waiting.includes(entry.text))).toHaveLength(1);
   });
 
-  it("a tap while the model works aborts the request, says nothing and goes back to idle", async () => {
+  it("the Stop button while the model works aborts the request, says nothing and goes back to idle", async () => {
     provider.gate = new Promise<void>(() => undefined);
     mount();
     await speakToIt("What is this book about?");
     await waitFor(() => expect(provider.requests).toHaveLength(1));
     await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.waiting")));
-    fireEvent.click(interrupt());
+    fireEvent.click(stopOnly());
 
     await waitFor(() => expect(provider.requests[0].signal?.aborted).toBe(true));
-    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("assistant.liveReady")));
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.interrupted")));
     expect(synthesis.cancel).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: i18n.t("assistant.talk") })).toBeInTheDocument();
   });
 
-  it("a tap while the answer streams keeps the written text that arrived, marked interrupted, with what was heard", async () => {
+  it("the Stop button while the answer streams keeps the written text that arrived, marked interrupted, with what was heard", async () => {
     provider.turns = [{ reply: "", stall: ['{"spoken":"I am checking the harbor chapter now. ', 'Then I will tell you more.","reply":"Checking the harbor chapter, the first pa'] }];
     mount();
     await speakToIt("What is in the harbor chapter?");
     await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("I am checking the harbor chapter now."));
     await waitFor(() => expect(messages().slice(-1)[0]?.text ?? "").toContain("Checking the harbor chapter"));
 
-    fireEvent.click(interrupt());
+    fireEvent.click(stopOnly());
 
     await waitFor(() => expect(provider.requests[0].signal?.aborted).toBe(true));
-    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("assistant.liveReady")));
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.interrupted")));
     const partial = messages().slice(-1)[0]!;
     expect(partial.role).toBe("assistant");
     expect(partial.text).toContain("Checking the harbor chapter");
@@ -286,5 +297,302 @@ describe.each([["en"], ["it"]] as const)("the voice dialogue through the real pa
     expect(answer.via).toBeUndefined();
     expect(answer.spoken).toBeUndefined();
     expect(provider.requests[0].system).not.toContain("VOICE MODE");
+  });
+});
+
+// The microphone: push to talk is the default; a tap while the assistant works or speaks interrupts it and listens; hands-free listens by itself and is interrupted by the
+// author's voice. The browser's devices are fakes (`helpers/fakeVoiceInput.ts`), the clock of the silence detector is run by hand, the transcription is a stub.
+
+function useAiStt(mode?: "push" | "autoSend" | "handsFree", extra: Partial<AppSettings["speech"]> = {}) {
+  const current = useSettingsStore.getState().settings;
+  useSettingsStore.setState({
+    settings: {
+      ...current,
+      aiIntegrations: current.aiIntegrations!.map((integration) => ({ ...integration, modelSpeechToText: "whisper-1" })),
+      taskRouting: { ...current.taskRouting, stt: { primary: { integrationId: "fake", model: "whisper-1" }, fallbacks: [] } },
+      speech: { ...current.speech, ...(mode ? { voice: { ...current.speech.voice, mode } } : {}), ...extra },
+    } as unknown as AppSettings,
+  });
+}
+
+const flush = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
+const advance = async (ms: number) => { await act(async () => { mic.advance(ms); await Promise.resolve(); await Promise.resolve(); }); };
+const openVoice = async () => {
+  fireEvent.click(screen.getByTitle(i18n.t("assistant.liveVoice")));
+  await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("assistant.liveReady")));
+};
+const sendButton = () => screen.getByRole("button", { name: i18n.t("voice.action.send") });
+
+describe("the microphone of the voice dialogue through the real panel", () => {
+  beforeEach(async () => {
+    await setup("en");
+    stubBrowserVoice();
+    mic.reset();
+    installFakeMic();
+    stt.transcribe.mockReset();
+  });
+
+  it("push to talk is the default: tap to talk, tap to send; the recording is negotiated, echo-cancelled, transcribed by the router's route and sent as the turn", async () => {
+    useAiStt();
+    stt.transcribe.mockResolvedValue("What is this book about?");
+    provider.turns = [{ spoken: "It is about a glass harbor town.", reply: "A long written answer.", calls: [] }];
+    mount();
+    await openVoice();
+    expect(screen.getByTestId("voice-mode-chip")).toHaveTextContent(i18n.t("voice.settings.modeOptions.push"));
+
+    fireEvent.click(talk());
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    expect(mic.constraints).toEqual([{ audio: expect.objectContaining({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }) }]);
+    expect(mic.recorders[0].options?.mimeType).toBe("audio/webm;codecs=opus");
+    expect(screen.getByText(i18n.t("voice.hint.send"))).toBeInTheDocument();
+    await advance(3000);
+    expect(stt.transcribe).not.toHaveBeenCalled();
+
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(stt.transcribe).toHaveBeenCalledTimes(1));
+    const [blob, , , candidate, , options] = stt.transcribe.mock.calls[0] as [Blob, unknown, unknown, number, unknown, { durationMs: number }];
+    expect(blob.type).toBe("audio/webm;codecs=opus");
+    expect(candidate).toBe(0);
+    expect(options.durationMs).toBe(3000);
+    await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("It is about a glass harbor town."));
+    expect(provider.requests[0].user).toContain("What is this book about?");
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("assistant.liveReady")));
+    expect(mic.streams).toHaveLength(1);
+    expect(mic.streams[0].stopped).toBe(false);
+  });
+
+  it("the stream stays open between turns and is given back when the voice closes", async () => {
+    useAiStt();
+    stt.transcribe.mockResolvedValue("Hello there");
+    provider.turns = [{ spoken: "Hi.", reply: "Hi.", calls: [] }, { spoken: "Again.", reply: "Again.", calls: [] }];
+    mount();
+    await openVoice();
+    for (let round = 0; round < 2; round += 1) {
+      fireEvent.click(talk());
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+      fireEvent.click(sendButton());
+      await waitFor(() => expect(stt.transcribe).toHaveBeenCalledTimes(round + 1));
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("assistant.liveReady")));
+    }
+    expect(mic.constraints).toHaveLength(1);
+    expect(mic.streams[0].stopped).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("assistant.backToChat") }));
+    await waitFor(() => expect(mic.streams[0].stopped).toBe(true));
+  });
+
+  it("a tap while the model works interrupts it and listens in one gesture: the request is aborted, the next recording is the new request, and the model is told it was interrupted", async () => {
+    useAiStt();
+    stt.transcribe.mockResolvedValueOnce("What is in the harbor chapter?").mockResolvedValueOnce("Never mind, summarise the plot.");
+    provider.gate = new Promise<void>(() => undefined);
+    mount();
+    await openVoice();
+    fireEvent.click(talk());
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.waiting")));
+    await waitFor(() => expect(provider.requests).toHaveLength(1));
+    const recorders = mic.recorders.length;
+
+    provider.turns = [{ spoken: "The plot is a flood.", reply: "The harbor floods.", calls: [] }];
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("assistant.interrupt") }));
+    await waitFor(() => expect(provider.requests[0].signal?.aborted).toBe(true));
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    expect(mic.recorders.length).toBe(recorders + 1);
+    expect(mic.constraints).toHaveLength(1);
+
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("The plot is a flood."));
+    expect(provider.requests[provider.requests.length - 1].user).toContain("Never mind, summarise the plot.");
+  });
+
+  it("a tap while the answer streams keeps the partial written text marked interrupted, announces it, and the new request is what is sent next", async () => {
+    useAiStt();
+    stt.transcribe.mockResolvedValueOnce("What is in the harbor chapter?").mockResolvedValueOnce("Stop, tell me the title.");
+    provider.turns = [{ reply: "", stall: ['{"spoken":"I am checking the harbor chapter now. ', 'Then I will tell you more.","reply":"Checking the harbor chapter, the first pa'] }, { spoken: "The Glass Harbor.", reply: "The Glass Harbor.", calls: [] }];
+    mount();
+    await openVoice();
+    fireEvent.click(talk());
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("I am checking the harbor chapter now."));
+    await waitFor(() => expect(within(screen.getByTestId("voice-answer")).queryByText(/Checking the harbor chapter/)).not.toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("assistant.interrupt") }));
+    await waitFor(() => expect(provider.requests[0].signal?.aborted).toBe(true));
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    const partial = messages().find((message) => message.interrupted)!;
+    expect(partial.text).toContain("Checking the harbor chapter");
+    expect(partial.spoken).toContain("I am checking the harbor chapter now.");
+    expect(within(screen.getByTestId("voice-answer")).getByTestId("interrupted-chip")).toHaveTextContent(i18n.t("voice.interruptedChip"));
+
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("The Glass Harbor."));
+    expect(provider.requests[provider.requests.length - 1].system).toContain('after you said: "I am checking the harbor chapter now."');
+  });
+
+  it("the Stop button only stops: silence, the answer so far kept, «interrupted» announced in the live region, no recording started", async () => {
+    useAiStt();
+    stt.transcribe.mockResolvedValueOnce("What is in the harbor chapter?");
+    provider.turns = [{ reply: "", stall: ['{"spoken":"I am checking the harbor chapter now. ', 'More.","reply":"Checking the harbor chapter, the first pa'] }];
+    mount();
+    await openVoice();
+    fireEvent.click(talk());
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(utterances.length).toBeGreaterThan(0));
+    const recorders = mic.recorders.length;
+
+    fireEvent.click(stopOnly());
+    await waitFor(() => expect(provider.requests[0].signal?.aborted).toBe(true));
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.interrupted")));
+    expect(liveStatus()).toContainElement(screen.getByTestId("voice-interrupted"));
+    expect(mic.recorders.length).toBe(recorders);
+    expect(screen.getByRole("button", { name: i18n.t("assistant.talk") })).toBeInTheDocument();
+  });
+
+  it("auto-send: tap to talk, the silence after the speech sends it", async () => {
+    useAiStt("autoSend");
+    stt.transcribe.mockResolvedValue("What is this book about?");
+    provider.turns = [{ spoken: "A glass harbor.", reply: "A glass harbor.", calls: [] }];
+    mount();
+    await openVoice();
+    fireEvent.click(talk());
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    mic.level = 0.002;
+    await advance(300);
+    mic.level = 0.2;
+    await advance(600);
+    expect(stt.transcribe).not.toHaveBeenCalled();
+    mic.level = 0.002;
+    await advance(1000);
+    await waitFor(() => expect(stt.transcribe).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("A glass harbor."));
+  });
+
+  it("hands-free listens by itself when the voice opens, sends on the silence, and the author's voice over the answer interrupts it and is the next request", async () => {
+    useAiStt("handsFree");
+    stt.transcribe.mockResolvedValueOnce("What is in the harbor chapter?").mockResolvedValueOnce("Wait, the title only.");
+    provider.turns = [{ reply: "", stall: ['{"spoken":"I am checking the harbor chapter now. ', 'More.","reply":"Checking the harbor chapter, the first pa'] }, { spoken: "The Glass Harbor.", reply: "The Glass Harbor.", calls: [] }];
+    mount();
+    await openVoice();
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    expect(screen.getByTestId("voice-mode-chip")).toHaveTextContent(i18n.t("voice.settings.modeOptions.handsFree"));
+    expect(screen.getByTestId("voice-headphones")).toBeInTheDocument();
+    expect(mic.constraints).toHaveLength(1);
+
+    await advance(600);
+    mic.level = 0.2;
+    await advance(500);
+    mic.level = 0.002;
+    await advance(1200);
+    await waitFor(() => expect(stt.transcribe).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("I am checking the harbor chapter now."));
+    await waitFor(() => expect(within(screen.getByTestId("voice-answer")).queryByText(/Checking the harbor chapter/)).not.toBeNull());
+
+    // The author speaks over the answer: first a suspected onset (the voice is ducked), then confirmed.
+    await advance(600);
+    mic.level = 0.5;
+    await advance(1000);
+    await waitFor(() => expect(provider.requests[0].signal?.aborted).toBe(true));
+    await waitFor(() => expect(messages().some((message) => message.interrupted)).toBe(true));
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    mic.level = 0.002;
+    await advance(1200);
+    await waitFor(() => expect(stt.transcribe).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("The Glass Harbor."));
+    expect(provider.requests[provider.requests.length - 1].user).toContain("Wait, the title only.");
+    expect(provider.requests[provider.requests.length - 1].system).toContain("The author interrupted your previous answer");
+    expect(mic.constraints).toHaveLength(1);
+  });
+
+  it("a noise too short to be speech does not interrupt the answer in hands-free", async () => {
+    useAiStt("handsFree");
+    stt.transcribe.mockResolvedValueOnce("What is in the harbor chapter?");
+    provider.turns = [{ reply: "", stall: ['{"spoken":"I am checking the harbor chapter now. ', 'More.","reply":"Checking the harbor chapter, the first pa'] }];
+    mount();
+    await openVoice();
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    await advance(600);
+    mic.level = 0.2;
+    await advance(500);
+    mic.level = 0.002;
+    await advance(1200);
+    await waitFor(() => expect(utterances.map((entry) => entry.text)).toContain("I am checking the harbor chapter now."));
+
+    await advance(600);
+    mic.level = 0.6;
+    await advance(150);
+    mic.level = 0.002;
+    await advance(800);
+    expect(provider.requests[0].signal?.aborted).toBe(false);
+    expect(messages().some((message) => message.interrupted)).toBe(false);
+  });
+
+  it("hands-free is not offered with the browser's recognition: the mode falls back to auto-send and the panel says why", async () => {
+    useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, speech: { ...useSettingsStore.getState().settings.speech, voice: { mode: "handsFree" } } } as AppSettings });
+    mount();
+    await openVoice();
+    expect(screen.getByTestId("voice-mode-chip")).toHaveTextContent(i18n.t("voice.settings.modeOptions.autoSend"));
+    expect(screen.getByTestId("voice-needs-ai-stt")).toHaveTextContent(i18n.t("voice.headphones.needsAiStt"));
+    expect(mic.constraints).toHaveLength(0);
+  });
+
+  it("a blocked microphone is explained inline, with how to allow it, not with a toast of the error", async () => {
+    useAiStt();
+    mic.deny = "NotAllowedError";
+    mount();
+    await openVoice();
+    fireEvent.click(talk());
+    const issue = await screen.findByTestId("voice-mic-issue");
+    expect(issue).toHaveAttribute("role", "alert");
+    expect(issue).toHaveTextContent(i18n.t("voice.mic.denied"));
+    expect(issue).toHaveTextContent(i18n.t("voice.mic.deniedHelp"));
+    expect(toasts).toHaveLength(0);
+    expect(liveStatus()).toHaveTextContent(i18n.t("assistant.liveReady"));
+    mic.deny = null;
+    fireEvent.click(talk());
+    await waitFor(() => expect(screen.queryByTestId("voice-mic-issue")).toBeNull());
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+  });
+
+  it("no microphone at all is said in its own words", async () => {
+    useAiStt();
+    mic.deny = "NotFoundError";
+    mount();
+    await openVoice();
+    fireEvent.click(talk());
+    const issue = await screen.findByTestId("voice-mic-issue");
+    expect(issue).toHaveTextContent(i18n.t("voice.mic.unavailable"));
+    expect(issue).toHaveTextContent(i18n.t("voice.mic.unavailableHelp"));
+  });
+
+  it("where the voice goes is told once, with the providers of the routes named, and not again after «Understood»", async () => {
+    useAiStt();
+    mount();
+    await openVoice();
+    const note = screen.getByTestId("voice-privacy");
+    expect(note).toHaveTextContent("Fake");
+    fireEvent.click(within(note).getByRole("button", { name: i18n.t("voice.privacy.accept") }));
+    await waitFor(() => expect(screen.queryByTestId("voice-privacy")).toBeNull());
+    expect(useSettingsStore.getState().settings.speech.voice?.privacyAccepted).toBe(true);
+  });
+
+  it("the buttons are named and big enough, the animations stop with reduced motion, and the written answer is on screen", async () => {
+    useAiStt();
+    provider.turns = [{ spoken: "A glass harbor.", reply: "The written answer is **here**.", calls: [] }];
+    stt.transcribe.mockResolvedValue("What is this book about?");
+    mount();
+    await openVoice();
+    for (const button of screen.getAllByRole("button")) expect(button).toHaveAccessibleName();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelectorAll(".animate-ping:not(.motion-reduce\\:animate-none), .animate-pulse:not(.motion-reduce\\:animate-none)")).toHaveLength(0);
+    for (const control of [talk(), screen.getByRole("button", { name: i18n.t("assistant.backToChat") }), screen.getByRole("button", { name: i18n.t("assistant.close") })]) {
+      expect(control.className).toMatch(/\b(min-h-11|h-24)\b/);
+    }
+    fireEvent.click(talk());
+    await waitFor(() => expect(liveStatus()).toHaveTextContent(i18n.t("voice.status.listening")));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(within(screen.getByTestId("voice-answer")).queryByText("here")).not.toBeNull());
+    expect(screen.getByTestId("voice-answer")).toHaveAccessibleName(i18n.t("voice.answerLabel"));
   });
 });

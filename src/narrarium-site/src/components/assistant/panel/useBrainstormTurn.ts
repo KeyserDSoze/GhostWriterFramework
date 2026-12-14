@@ -6,6 +6,7 @@ import { loadWriterContext } from "@/assistant/context";
 import { useBooksStore } from "@/store/booksStore";
 import { SentKeys, conversationBefore } from "./shared";
 import type { PanelCtx } from "./ctx";
+import type { SpokenTurnEvents } from "@/assistant/spokenTurn";
 
 export function useBrainstormTurn(c: PanelCtx) {
   const { branch, location, prepareContext, scope, sentKeysOf, setDraft, setRequestStatus, setTooLarge, settings, t } = c;
@@ -13,9 +14,9 @@ export function useBrainstormTurn(c: PanelCtx) {
 
   /**
    * A request to Brainstorming: its own runner (loaded with its first request), with only its own tools and the Synopsis of its book as its context.
-   * None of the Copilot's tools, local commands or voice commands is reached from here.
+   * None of the Copilot's tools or the commands of the live reading is reached from here; it speaks and listens as the Copilot does.
    */
-  async function askBrainstorming(prompt: string, session: AssistantSession, signal: AbortSignal, ownsRequest: () => boolean, accountScope: string | null, stream: { onText: (text: string) => void; streamedId: () => string | null; finish: (text: string) => string; sent: (keys: SentKeys) => void }, again?: string): Promise<AssistantMessage | null> {
+  async function askBrainstorming(prompt: string, session: AssistantSession, signal: AbortSignal, ownsRequest: () => boolean, accountScope: string | null, stream: { onText: (text: string) => void; streamedId: () => string | null; finish: (text: string) => string; sent: (keys: SentKeys) => void; voice?: { onSpoken?: SpokenTurnEvents["onSpoken"]; onToolCall?: SpokenTurnEvents["onToolCall"] } | undefined }, again?: string): Promise<AssistantMessage | null> {
     const book = session.bookId ? settings.books.find((entry) => entry.id === session.bookId) ?? null : null;
     const userMessage: AssistantMessage = { id: again ?? crypto.randomUUID(), role: "user", text: prompt };
     if (!again) useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, updatedAt: new Date().toISOString(), messages: [...current.messages, userMessage] }));
@@ -50,12 +51,14 @@ export function useBrainstormTurn(c: PanelCtx) {
       ...(attachedMaterial(latest.attachments) ? { material: attachedMaterial(latest.attachments) } : {}),
       scope,
       pageEnv,
+      // A voice turn, as the Copilot's: the answer also carries what is said, told apart from what is written.
+      ...(stream.voice ? { voice: true, ...(stream.voice.onSpoken ? { onSpoken: stream.voice.onSpoken } : {}), ...(stream.voice.onToolCall ? { onToolCall: stream.voice.onToolCall } : {}) } : {}),
     });
     if (!ownsRequest()) return null;
     // A turn that said what it was doing (the chapters of a pasted synopsis it read) ends in the same message.
     const streamed = stream.streamedId();
     const owned: AssistantMessage = { ...reply, text: stream.finish(reply.text), ...(streamed ? { id: streamed } : {}), branch, ...(reply.action ? { action: { ...reply.action, branch: reply.action.branch ?? branch } } : {}) };
-    if (streamed) useAssistantStore.getState().updateSessionMessage(session.id, streamed, { text: owned.text, action: owned.action, branch });
+    if (streamed) useAssistantStore.getState().updateSessionMessage(session.id, streamed, { text: owned.text, action: owned.action, branch, ...(owned.via ? { via: owned.via } : {}), ...(owned.spoken ? { spoken: owned.spoken } : {}), ...(owned.awaiting ? { awaiting: owned.awaiting } : {}) });
     else useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, updatedAt: new Date().toISOString(), messages: [...current.messages, owned] }));
     setRequestStatus("");
     return owned;

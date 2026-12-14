@@ -10,6 +10,7 @@ import type { PhrasePlayer, PreparedClip, SpeechEngine } from "./speechQueue";
 /** The part of an `<audio>` element the engine uses (a fake in the tests). */
 export interface AudioElementLike {
   src: string;
+  volume?: number;
   onended: ((event?: unknown) => void) | null;
   onerror: ((event?: unknown) => void) | null;
   play(): Promise<void>;
@@ -28,6 +29,8 @@ export interface SharedAudio {
   resume(): void;
   /** Silences whatever sounds right now, locally. */
   stop(): void;
+  /** The level of the clips, 0..1 (the author's voice is heard over a quieter assistant before it is interrupted). */
+  setVolume(volume: number): void;
 }
 
 /** A silent mono 8 kHz 8-bit WAV of `ms` milliseconds, as a data URI. */
@@ -83,9 +86,13 @@ export function createSharedAudio(options: SharedAudioOptions = {}): SharedAudio
   let unlocked = false;
   let current: object | null = null;
   let pausedByUs = false;
+  let volume = 1;
 
   const audio = (): AudioElementLike => {
-    element ??= create();
+    if (!element) {
+      element = create();
+      element.volume = volume;
+    }
     return element;
   };
 
@@ -160,6 +167,10 @@ export function createSharedAudio(options: SharedAudioOptions = {}): SharedAudio
         // Nothing sounds anyway.
       }
     },
+    setVolume(next) {
+      volume = Math.min(1, Math.max(0, next));
+      if (element) element.volume = volume;
+    },
   };
 }
 
@@ -174,6 +185,21 @@ export function sharedAudio(): SharedAudio {
 /** To be called from every tap that starts or continues a voice turn: unlocks the output devices of the page. */
 export function unlockVoiceOutput(): Promise<boolean> {
   return sharedAudio().unlock();
+}
+
+/**
+ * The suspected start of the author's voice while the assistant speaks (hands-free): the AI voice goes quieter, the browser voice is paused (an utterance in progress
+ * has no volume); if the author does not go on, everything is restored.
+ */
+export function duckVoiceOutput(on: boolean): void {
+  sharedAudio().setVolume(on ? 0.25 : 1);
+  if (!browserSpeechAvailable()) return;
+  try {
+    if (on) window.speechSynthesis.pause();
+    else if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+  } catch {
+    // Best effort.
+  }
 }
 
 export interface BrowserEngineOptions {

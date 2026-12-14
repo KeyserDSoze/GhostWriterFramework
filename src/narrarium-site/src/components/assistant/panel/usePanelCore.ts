@@ -8,6 +8,7 @@ import { type SpeechController } from "@/assistant/speech";
 import { type TooLargeNoticeData } from "@/components/assistant/context/ContextParts";
 import { assistantSessionSaveQueue } from "@/assistant/sessionAutosave";
 import { chatContextOf } from "@/assistant/chatContext";
+import { inputModeOf } from "@/assistant/voice/inputMode";
 import { compactionCover } from "@/assistant/contextCompaction";
 import { directSecretPath } from "@/assistant/secretPolicy";
 import { pageIdForRoute } from "@/assistant/pages/registry";
@@ -59,14 +60,9 @@ export function usePanelCore(c: PanelCtx) {
     const name = entries.find((entry) => entry.path.endsWith(`/${route.slug}.md`))?.name ?? route.slug;
     return { id, label: `${title} · ${name}` };
   }, [route, scope, structures, t]);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
   const speechRecognitionRef = useRef<any>(null);
   const speechRecognitionTranscriptRef = useRef("");
   const speechRecognitionSentRef = useRef(false);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const silenceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const voiceModeRef = useRef(false);
   const waitingToneTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const notHeardTimerRef = useRef<number | null>(null);
@@ -167,7 +163,8 @@ export function usePanelCore(c: PanelCtx) {
   const [speechController, setSpeechController] = useState<SpeechController | null>(null);
   const [voiceMode, setVoiceMode] = useState(false);
   const [lastVoiceTranscript, setLastVoiceTranscript] = useState("");
-  const [manualEnd, setManualEnd] = useState(false);
+  // «I decide when I'm done talking» is the push-to-talk mode of the voice (a setting), in the voice view only: the dictation of the composer stops by itself.
+  const manualEnd = voiceMode && inputModeOf(settings).effective === "push";
   const [livePaused, setLivePaused] = useState(false);
   const [liveStrofeCount, setLiveStrofeCount] = useState(0);
   const [liveStrofeIndex, setLiveStrofeIndex] = useState(0);
@@ -182,5 +179,5 @@ export function usePanelCore(c: PanelCtx) {
   const [retryNotice, setRetryNotice] = useState<string | null>(null);
   /** The message whose change of the environments is being carried out now (its card shows it working). */
   const [runningEnvironmentAction, setRunningEnvironmentAction] = useState<string | null>(null);
-  Object.assign(c, { t, location, navigate, route, bookId, branch, settings, patchSettings, bookEntryOf, structures, workingBranches, clearBook, save, user, accessToken, toast, fileInputRef, composerRef, composerCapabilityRef, requestCapabilitiesRef, workingOnId, sendAgain, setSendAgain, scope, workingOn, mediaRecorderRef, mediaStreamRef, speechRecognitionRef, speechRecognitionTranscriptRef, speechRecognitionSentRef, audioChunksRef, audioContextRef, silenceTimerRef, voiceModeRef, waitingToneTimerRef, notHeardTimerRef, waitingCueContextsRef, waitingCueTimersRef, mediaGenerationRef, mediaAbortRef, mountedRef, localAudioHandledRef, localAudioDoneRef, liveStrofeRef, liveStrofeSourcesRef, liveStrofeIndexRef, speechControllerRef, messagesEndRef, manualEndRef, pendingRewriteRef, activeBookIdRef, activeBranchRef, activePathnameRef, activeSecretPath, contextAccessGenerationRef, ownRefreshRef, contextAccessSnapshotRef, settingsRef, sessionSaveQueueRef, savedSessionFingerprintsRef, pendingSessionFingerprintsRef, autosaveAttemptsRef, autosaveRetryTimerRef, autosaveRetry, setAutosaveRetry, autosaveStatus, setAutosaveStatus, compactionRunRef, compacting, setCompacting, compactingRef, compactionAbortRef, compactionRunningRef, autoCompactedRef, tooLarge, setTooLarge, activePromptRef, confirmedMutationRef, attachmentRunRef, activeAttachmentRunRef, attachmentAbortRef, openSessionRunRef, activeOpenSessionRunRef, openSessionAbortRef, cloudAccountAbortRef, open, setOpen, launchMode, consumeLaunchMode, sessions, setSessions, currentSession, setCurrentSession, updateCurrentSession, busy, setBusy, brainstorming, planningMode, draft, setDraft, chatContext, canCompactNow, slashMenu, contextLabel, setContextLabel, contextSummary, setContextSummary, contextFiles, setContextFiles, sessionContext, setSessionContext, availableCount, setAvailableCount, loadingSessions, syncOpen, setSyncOpen, diffFiles, setDiffFiles, loadingDiff, setLoadingDiff, attachmentTarget, setAttachmentTarget, fullScreen, setFullScreen, listening, setListening, autoSend, setAutoSend, speechController, setSpeechController, voiceMode, setVoiceMode, lastVoiceTranscript, setLastVoiceTranscript, manualEnd, setManualEnd, livePaused, setLivePaused, liveStrofeCount, setLiveStrofeCount, liveStrofeIndex, setLiveStrofeIndex, diffMode, setDiffMode, previousContents, setPreviousContents, loadingDiffPath, setLoadingDiffPath, activeTab, setActiveTab, isMobile, setIsMobile, pendingDiffRevert, setPendingDiffRevert, requestStatus, setRequestStatus, retryNotice, setRetryNotice, runningEnvironmentAction, setRunningEnvironmentAction });
+  Object.assign(c, { t, location, navigate, route, bookId, branch, settings, patchSettings, bookEntryOf, structures, workingBranches, clearBook, save, user, accessToken, toast, fileInputRef, composerRef, composerCapabilityRef, requestCapabilitiesRef, workingOnId, sendAgain, setSendAgain, scope, workingOn, speechRecognitionRef, speechRecognitionTranscriptRef, speechRecognitionSentRef, voiceModeRef, waitingToneTimerRef, notHeardTimerRef, waitingCueContextsRef, waitingCueTimersRef, mediaGenerationRef, mediaAbortRef, mountedRef, localAudioHandledRef, localAudioDoneRef, liveStrofeRef, liveStrofeSourcesRef, liveStrofeIndexRef, speechControllerRef, messagesEndRef, manualEndRef, pendingRewriteRef, activeBookIdRef, activeBranchRef, activePathnameRef, activeSecretPath, contextAccessGenerationRef, ownRefreshRef, contextAccessSnapshotRef, settingsRef, sessionSaveQueueRef, savedSessionFingerprintsRef, pendingSessionFingerprintsRef, autosaveAttemptsRef, autosaveRetryTimerRef, autosaveRetry, setAutosaveRetry, autosaveStatus, setAutosaveStatus, compactionRunRef, compacting, setCompacting, compactingRef, compactionAbortRef, compactionRunningRef, autoCompactedRef, tooLarge, setTooLarge, activePromptRef, confirmedMutationRef, attachmentRunRef, activeAttachmentRunRef, attachmentAbortRef, openSessionRunRef, activeOpenSessionRunRef, openSessionAbortRef, cloudAccountAbortRef, open, setOpen, launchMode, consumeLaunchMode, sessions, setSessions, currentSession, setCurrentSession, updateCurrentSession, busy, setBusy, brainstorming, planningMode, draft, setDraft, chatContext, canCompactNow, slashMenu, contextLabel, setContextLabel, contextSummary, setContextSummary, contextFiles, setContextFiles, sessionContext, setSessionContext, availableCount, setAvailableCount, loadingSessions, syncOpen, setSyncOpen, diffFiles, setDiffFiles, loadingDiff, setLoadingDiff, attachmentTarget, setAttachmentTarget, fullScreen, setFullScreen, listening, setListening, autoSend, setAutoSend, speechController, setSpeechController, voiceMode, setVoiceMode, lastVoiceTranscript, setLastVoiceTranscript, manualEnd, livePaused, setLivePaused, liveStrofeCount, setLiveStrofeCount, liveStrofeIndex, setLiveStrofeIndex, diffMode, setDiffMode, previousContents, setPreviousContents, loadingDiffPath, setLoadingDiffPath, activeTab, setActiveTab, isMobile, setIsMobile, pendingDiffRevert, setPendingDiffRevert, requestStatus, setRequestStatus, retryNotice, setRetryNotice, runningEnvironmentAction, setRunningEnvironmentAction });
 }

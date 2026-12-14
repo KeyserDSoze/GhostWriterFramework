@@ -11,6 +11,8 @@ import type { AssistantAction, AssistantFileUpdate, AssistantMessage } from "@/a
  */
 
 export interface ToolTurn {
+  /** What the author hears, in a voice turn that asked for it (see `spokenTurn`). */
+  spoken?: string;
   reply: string;
   calls: Array<{ tool: string; args: unknown }>;
 }
@@ -21,13 +23,14 @@ export const MAX_TOOL_CALLS = 6;
 export const TOOL_RESULTS_CHARS = 48_000;
 
 const turnSchema = z.object({
+  spoken: z.string().max(4_000).optional(),
   reply: z.string().max(40_000).default(""),
   calls: z.array(z.object({ tool: z.string().max(80), args: z.unknown().optional() })).max(16).default([]),
 });
 
 function turnFrom(value: unknown): ToolTurn | null {
   const parsed = turnSchema.safeParse(value);
-  return parsed.success ? { reply: parsed.data.reply.trim(), calls: parsed.data.calls.map((call) => ({ tool: call.tool, args: argsOf(call.args) })) } : null;
+  return parsed.success ? { ...(parsed.data.spoken?.trim() ? { spoken: parsed.data.spoken.trim() } : {}), reply: parsed.data.reply.trim(), calls: parsed.data.calls.map((call) => ({ tool: call.tool, args: argsOf(call.args) })) } : null;
 }
 
 /** The arguments of a call: an object, or the same object written as text (some models put JSON in a string). */

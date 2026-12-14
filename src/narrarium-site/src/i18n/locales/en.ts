@@ -244,6 +244,7 @@ const en = {
       auditors: "Auditors",
       script: "Scripting",
       merge: "Merge",
+      voice: "Voice",
       "repository-merge": "Repository recovery merge"
     },
     costSettings: { title: "Costs" },
@@ -334,6 +335,7 @@ const en = {
       auditors: "Auditors (editorial runs)",
       script: "Scripting (Ghostwriter)",
       merge: "Merge of two versions",
+      voice: "Voice",
       "repository-merge": "Repository recovery merge",
       tts: "Text-to-speech (TTS)",
       stt: "Speech-to-text (STT)",

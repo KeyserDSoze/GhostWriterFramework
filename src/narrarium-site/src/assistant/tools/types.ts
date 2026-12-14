@@ -32,6 +32,7 @@ export type CopilotToolPrerequisite =
   | "context loaded"
   | "current page"
   | "GitHub"
+  | "live reading"
   | "local app"
   | "non-default branch"
   | "note open"

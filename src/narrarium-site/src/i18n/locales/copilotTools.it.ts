@@ -49,6 +49,7 @@ export default {
       "non-default-branch": "branch non predefinito",
       "note-open": "nota aperta",
       "canon-entity-open": "entità canonica aperta",
+      "live-reading": "qualcosa letto ad alta voce poco fa",
     },
     tools: {
       "run-audit": {
@@ -251,10 +252,20 @@ export default {
         description: "Crea un'entità canonica partendo da un file di ricerca esistente.",
         output: "Nuova entità canonica",
       },
-      "read-current-page": {
-        name: "Leggi pagina corrente",
-        description: "Legge ad alta voce la pagina corrente o il testo corrente via TTS senza inviarlo a un LLM.",
+      "read-aloud": {
+        name: "Leggi ad alta voce",
+        description: "Legge ad alta voce un capitolo, una scena o la pagina corrente via TTS senza inviarli a un LLM.",
         output: "Audio parlato",
+      },
+      "repeat-strofe": {
+        name: "Ripeti strofe",
+        description: "Rilegge le ultime strofe di ciò che è stato letto ad alta voce, senza inviarle a un LLM.",
+        output: "Audio parlato",
+      },
+      "rewrite-strofe": {
+        name: "Riscrivi strofe",
+        description: "Propone una riscrittura delle ultime strofe lette, o un sinonimo per una parola; la proposta ti viene letta e applicata alla fonte solo dopo il tuo sì.",
+        output: "Proposta parlata, poi la modifica confermata",
       },
       "list-simulated-readers": {
         name: "Elenca lettori simulati",

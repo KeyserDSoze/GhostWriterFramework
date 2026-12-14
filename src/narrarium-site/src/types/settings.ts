@@ -21,6 +21,7 @@ export type AIProviderType = "azure_openai" | "openai" | "m365_copilot" | "githu
  * falling back to the model tagged "default".
  * - default: universal fallback for any chat task
  * - copilot: the interactive assistant / live voice conversation
+ * - voice: the spoken turns of the Copilot (it follows the Copilot's route while it has no route of its own: a fast model makes the dialogue fluid)
  * - brainstorming: Brainstorm, the Copilot's mode on the Planning pages (it follows the Copilot while it has no route of its own)
  * - simple-tasks: cheap micro-decisions (yes/no confirmation, tiny classifications)
  * - review: evaluations and editorial scoring
@@ -29,9 +30,9 @@ export type AIProviderType = "azure_openai" | "openai" | "m365_copilot" | "githu
  *   follows the task it used before (`CAPABILITY_FOLLOWS`)
  * - script, merge: the Ghostwriter in Scripting and the merge of two versions; while they have no route of their own they follow the Default route, which they used
  */
-export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainstorming" | "simple-tasks" | "review" | "wildcards" | "chat-resume" | "reader-evaluation" | "reader-evaluation-summary" | "rewrite-from-reader-feedback" | "deep-research" | "create-from-research" | "audit" | "autopilot" | "director" | "provocateurs" | "guardians" | "brainstormer" | "ghostwriter" | "researchers" | "auditors" | "script" | "merge" | "repository-merge";
+export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainstorming" | "simple-tasks" | "review" | "wildcards" | "chat-resume" | "reader-evaluation" | "reader-evaluation-summary" | "rewrite-from-reader-feedback" | "deep-research" | "create-from-research" | "audit" | "autopilot" | "director" | "provocateurs" | "guardians" | "brainstormer" | "ghostwriter" | "researchers" | "auditors" | "script" | "merge" | "repository-merge" | "voice";
 
-export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge"];
+export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge", "voice"];
 
 /**
  * The router's task of Brainstorm: the engine's `BRAINSTORMING_CAPABILITY` (a test compares the two). Its name is stable, for whatever classifies a call by its
@@ -60,12 +61,13 @@ export const CAPABILITY_FOLLOWS: Readonly<Partial<Record<ChatCapability, ChatCap
   script: "default",
   merge: "default",
   "repository-merge": "copilot",
+  voice: "copilot",
 };
 
 /** Task kinds the configurable router can target: the 4 chat capabilities plus media tasks. */
 export type RoutingTaskKind = ChatCapability | "tts" | "stt" | "image";
 
-export const ROUTING_TASKS: RoutingTaskKind[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge", "tts", "stt", "image"];
+export const ROUTING_TASKS: RoutingTaskKind[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge", "voice", "tts", "stt", "image"];
 
 /**
  * How much a chat model is asked to think before it answers (by default the provider's `reasoning_effort`; see `ReasoningParameter`).
@@ -607,6 +609,8 @@ export function bookStorageMode(book: BookEntry): BookStorageMode {
 
 export type SpeechProvider = "browser" | "ai";
 
+export type SpeechInputMode = "push" | "autoSend" | "handsFree";
+
 export interface SpeechSettings {
   sttProvider: SpeechProvider;
   ttsProvider: SpeechProvider;
@@ -618,6 +622,15 @@ export interface SpeechSettings {
     autoSpeak?: boolean;
     /** A witty line, in the browser's voice, while the Copilot is busy. */
     waitingPhrases?: boolean;
+    /**
+     * How the author talks: `push` (tap to talk, tap to send; the default), `autoSend` (tap to talk, the silence sends) or `handsFree` (always listening while the voice is
+     * open, also over the assistant's voice: only with an AI speech-to-text route).
+     */
+    mode?: SpeechInputMode;
+    /** The author read where their voice goes (the note on the first use of the microphone): shown once. */
+    privacyAccepted?: boolean;
+    /** The «use headphones» note of hands-free was dismissed. */
+    headphonesNoteDismissed?: boolean;
   };
 }
 

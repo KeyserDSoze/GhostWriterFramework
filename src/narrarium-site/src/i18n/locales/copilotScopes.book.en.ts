@@ -55,6 +55,8 @@ const copilotScopesBookEn = {
           decide: "Keep the current script or use a waiting proposal.",
           merge: "Merge two versions with your prompt, or make a proposal again.",
           ask: "Ask your readers or the Director to judge a version (you confirm, and see the cost).",
+          "read-aloud": "Read a chapter or a scene aloud, or read the last stanzas again.",
+          "voice-rewrite": "Rewrite the last stanzas you heard, or give a synonym for a word: I read the proposal back and change the text only after your yes (it spends AI credits).",
           "explain-scripting": "Explain the Scripting environment and how its chapters move forward.",
         },
         ex: {
@@ -62,6 +64,7 @@ const copilotScopesBookEn = {
           "script-proposals": "Write the scripts of chapters 3 to 5",
           consolidate: "Consolidate the scripts I approved",
           instructions: "From now on, keep scenes under 600 words",
+          "read-aloud": "Read chapter 3 aloud",
           "explain-scripting": "How do I write the script of chapter 3?",
         },
         starter: {
@@ -86,6 +89,8 @@ const copilotScopesBookEn = {
           decide: "Keep the current prose or use a waiting proposal.",
           merge: "Merge two versions with your prompt, or make a proposal again.",
           ask: "Ask your readers or the Director to judge a version (you confirm, and see the cost).",
+          "read-aloud": "Read a chapter or a scene aloud, or read the last stanzas again.",
+          "voice-rewrite": "Rewrite the last stanzas you heard, or give a synonym for a word: I read the proposal back and change the text only after your yes (it spends AI credits).",
           "explain-writing": "Explain the Writing environment and how its chapters move forward.",
         },
         ex: {
@@ -93,6 +98,7 @@ const copilotScopesBookEn = {
           "prose-proposals": "Write the prose of chapter 4 from its script",
           consolidate: "Consolidate chapters 1 to 3",
           instructions: "From now on, no adverbs in dialogue tags",
+          "read-aloud": "Read chapter 3 aloud",
           "explain-writing": "How does a chapter go from draft to approved?",
         },
         starter: {
@@ -116,6 +122,8 @@ const copilotScopesBookEn = {
           "where-it-stands": "Tell where it stands: frozen or not, consolidated, what is waiting, its scenes and their size.",
           audit: "Audit the chapter.",
           "open-audit": "Open the findings of its audit.",
+          "read-aloud": "Read a chapter or a scene aloud, or read the last stanzas again.",
+          "voice-rewrite": "Rewrite the last stanzas you heard, or give a synonym for a word: I read the proposal back and change the text only after your yes (it spends AI credits).",
           "explain-chapter": "Explain what this chapter page shows and what you can do with the chapter.",
         },
         ex: {
@@ -125,6 +133,7 @@ const copilotScopesBookEn = {
           "resume-evaluation": "Write the resume of this chapter",
           "where-it-stands": "Is this chapter frozen? What is waiting?",
           audit: "Audit this chapter",
+          "read-aloud": "Read chapter 3 aloud",
           "explain-chapter": "What can I do with this chapter?",
         },
         starter: {

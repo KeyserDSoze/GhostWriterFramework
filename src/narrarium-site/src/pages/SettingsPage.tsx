@@ -4,7 +4,7 @@ import { formatWhole } from "@/autopilot/format";
 import { DEFAULT_MAX_INPUT_TOKENS } from "@/assistant/promptBudget";
 import { useTranslation } from "react-i18next";
 import "@/i18n/pwaUpdate";
-import { ArrowRight, Bot, Smartphone, ChevronRight, Cloud, CloudOff, Coins, Download, Gauge, Github, Highlighter, Loader2, Mic, Palette, Plug, Plus, Route, Search, Server, Trash2, Volume2, Wand2 } from "lucide-react";
+import { ArrowRight, Bot, Smartphone, ChevronRight, Cloud, CloudOff, Coins, Download, Gauge, Github, Headphones, Highlighter, Loader2, Mic, Palette, Plug, Plus, Route, Search, Server, Trash2, Volume2, Wand2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,9 @@ import { AnnotationTagsSettingsBody } from "@/components/settings/AnnotationTags
 import "@/i18n/annotations";
 import "@/i18n/settings";
 import "@/i18n/voice";
+import { inputModeOf } from "@/assistant/voice/inputMode";
+import { useMicPermission } from "@/assistant/voice/useMicPermission";
+import { VoicePrivacyNote } from "@/components/voice/VoicePrivacyNote";
 import "@/i18n/appearance";
 
 /** How long the bar of the settings says that a save is done before it goes away. */
@@ -422,9 +425,14 @@ function SettingsCard({ href, title, description, icon }: { href: string; title:
   );
 }
 
+const INPUT_MODES = ["push", "autoSend", "handsFree"] as const;
+
 function SpeechCardBody({ settings, patchSettings }: { settings: AppSettings; patchSettings: (patch: Partial<AppSettings>) => void }) {
   const { t } = useTranslation();
   const browserVoices = useBrowserVoices();
+  const permission = useMicPermission();
+  const modeStatus = inputModeOf(settings);
+  const patchVoice = (patch: NonNullable<AppSettings["speech"]["voice"]>) => patchSettings({ speech: { ...settings.speech, voice: { ...settings.speech.voice, ...patch } } });
 
   function preview() {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
@@ -474,6 +482,28 @@ function SpeechCardBody({ settings, patchSettings }: { settings: AppSettings; pa
         </div>
         <Switch id="speech-waiting-phrases" aria-describedby="speech-waiting-phrases-hint" checked={settings.speech.voice?.waitingPhrases !== false} onCheckedChange={(waitingPhrases) => patchSettings({ speech: { ...settings.speech, voice: { ...settings.speech.voice, waitingPhrases } } })} />
       </div>
+      <fieldset className="grid gap-2 rounded-lg border border-layer p-3 sm:col-span-2" data-testid="voice-mode-settings">
+        <legend className="px-1 text-sm font-medium">{t("voice.settings.mode")}</legend>
+        {INPUT_MODES.map((option) => {
+          const disabled = option === "handsFree" && !modeStatus.handsFreeAvailable;
+          return (
+            <label key={option} className={`flex min-h-11 items-start gap-3 rounded-md px-1 py-1 ${disabled ? "opacity-60" : "cursor-pointer"}`}>
+              <input type="radio" name="speech-mode" className="mt-1 h-4 w-4" value={option} disabled={disabled} checked={modeStatus.chosen === option} onChange={() => patchVoice({ mode: option })} aria-describedby={`speech-mode-${option}-hint`} />
+              <span className="grid gap-0.5">
+                <span className="text-sm">{t(`voice.settings.modeOptions.${option}`)}</span>
+                <span id={`speech-mode-${option}-hint`} className="text-xs text-muted-foreground">{t(`voice.settings.modeHints.${option}`)}</span>
+              </span>
+            </label>
+          );
+        })}
+        {!modeStatus.handsFreeAvailable && <p data-testid="voice-hands-free-blocked" className="text-xs text-muted-foreground">{t("voice.headphones.needsAiStt")}</p>}
+        {modeStatus.chosen === "handsFree" && modeStatus.handsFreeAvailable && <p data-testid="voice-hands-free-headphones" className="text-xs text-muted-foreground"><Headphones className="mr-1 inline h-3 w-3" aria-hidden="true" />{modeStatus.browserVoice ? t("voice.headphones.browserVoice") : t("voice.headphones.advice")}</p>}
+      </fieldset>
+      <div className="grid gap-1 rounded-lg border border-layer p-3 sm:col-span-2" data-testid="voice-permission">
+        <p className="text-sm font-medium">{t("voice.settings.permission")}: <span className="font-normal text-muted-foreground">{t(`voice.settings.permissionStatus.${permission}`)}</span></p>
+        {permission === "denied" && <p className="text-xs text-muted-foreground">{t("voice.mic.deniedHelp")}</p>}
+      </div>
+      <VoicePrivacyNote settings={settings} className="sm:col-span-2" />
       <p className="text-xs text-muted-foreground sm:col-span-2"><Mic className="mr-1 inline h-3 w-3" />{t("speech.routerHint")}</p>
     </div>
   );

@@ -31,6 +31,13 @@ export const VOICE_TAG_INSTRUCTION = "VOICE MODE: start with <spoken>…</spoken
 /** Told to the model when the author's last turn was a decision. */
 export const DECISION_MARKER = "The author's last turn was a decision: read this request as their choice among the options you listed (by number, ordinal or words); if unclear, ask again. Change nothing before you repeat what will change and the author says yes.";
 
+/** Told to the model when the author cut its last answer short (a tap, or speaking over it): what they heard, if anything, and that the rest is only on screen. */
+export function interruptedMarker(heard: string): string {
+  const said = heard.replace(/\s+/g, " ").trim();
+  const clipped = said.length > 160 ? `${said.slice(0, 160)}…` : said;
+  return `The author interrupted your previous answer${clipped ? ` after you said: "${clipped}"` : " before you spoke"}. The written answer stayed on screen. Do not repeat what they heard; answer their new request.`;
+}
+
 /** The description of `spoken` in the function's schema. */
 export const SPOKEN_FIELD_DESCRIPTION = "What the author hears: 1-2 short plain sentences, max 220 characters.";
 
@@ -43,11 +50,57 @@ export function looksLikeDecision(spoken: string): boolean {
   return CUES.filter((cue) => cue.test(text)).length >= 2;
 }
 
-/** The line that tells the model its next request is a choice, when the author's last turn was one. */
-export function decisionMarkerFor(history: readonly AssistantMessage[]): string {
+/** An ordinal word names the option; a bare number (the second tier) only when no ordinal word does («the second one» is the second, not the first). */
+const ORDINALS: ReadonlyArray<readonly [number, RegExp, RegExp]> = [
+  [1, /\b(?:first|primo|prima|1st)\b/i, /\b(?:one|uno|una|1)\b/i],
+  [2, /\b(?:second|secondo|seconda|2nd)\b/i, /\b(?:two|due|2)\b/i],
+  [3, /\b(?:third|terzo|terza|3rd)\b/i, /\b(?:three|tre|3)\b/i],
+  [4, /\b(?:fourth|quarto|quarta|4th)\b/i, /\b(?:four|quattro|4)\b/i],
+  [5, /\b(?:fifth|quinto|quinta|5th)\b/i, /\b(?:five|cinque|5)\b/i],
+];
+const LAST = /\b(?:last|ultimo|ultima|latter)\b/i;
+const MARKER = /\b(?:first|primo|prima|second|secondo|seconda|third|terzo|terza|fourth|quarto|quarta|fifth|quinto|quinta)\b[,:]?/gi;
+
+/** The options a spoken line listed («first, rename it; second, keep it»), in order, each as the words after its ordinal. Empty when it listed fewer than two. */
+export function listedOptions(spoken: string): string[] {
+  const marks = [...spoken.matchAll(MARKER)];
+  if (marks.length < 2) return [];
+  return marks.map((mark, index) => spoken.slice((mark.index ?? 0) + mark[0].length, marks[index + 1]?.index ?? spoken.length).replace(/[.?!].*$/s, "").replace(/^[\s,;:\-–—]+|(?:[\s,;:\-–—]|\b(?:or|o|oppure))+$/gi, "").trim()).filter(Boolean);
+}
+
+/**
+ * Which of `count` options the author's words choose (1-based): an ordinal («the second», «la seconda», «option 3», «numero due»), «the last», or a bare number. `null`
+ * when they say none (a longer reply is never read as a number: «due to the length» is not a choice).
+ */
+export function resolveChoice(transcript: string, count: number): number | null {
+  const words = transcript.trim().split(/\s+/).filter(Boolean);
+  if (count < 2 || !words.length || words.length > 6) return null;
+  if (LAST.test(transcript)) return count;
+  for (const tier of [1, 2] as const) {
+    const found = ORDINALS.filter((entry) => entry[tier].test(transcript)).map(([number]) => number);
+    if (found.length) return found.length === 1 && found[0] <= count ? found[0] : null;
+  }
+  return null;
+}
+
+/** The line that tells the model its next request is a choice, when the author's last turn was one, and which option the author's words name when they plainly do. */
+export function decisionMarkerFor(history: readonly AssistantMessage[], prompt = ""): string {
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const message = history[index];
-    if (message.role === "assistant") return message.awaiting === "choice" ? DECISION_MARKER : "";
+    if (message.role !== "assistant") continue;
+    if (message.awaiting !== "choice") return "";
+    const options = listedOptions(message.spoken ?? "");
+    const chosen = prompt ? resolveChoice(prompt, options.length) : null;
+    return chosen ? `${DECISION_MARKER} Their words name option ${chosen} of ${options.length}: «${options[chosen - 1].slice(0, 160)}».` : DECISION_MARKER;
+  }
+  return "";
+}
+
+/** The line that tells the model the author interrupted its last answer, when they did. */
+export function interruptedMarkerFor(history: readonly AssistantMessage[]): string {
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const message = history[index];
+    if (message.role === "assistant") return message.interrupted ? interruptedMarker(message.spoken ?? "") : "";
   }
   return "";
 }
@@ -56,9 +109,9 @@ export function decisionMarkerFor(history: readonly AssistantMessage[]): string 
  * What the system message adds in a voice turn. `tool`: the function carries the contract (see `VOICE_LOOP_INSTRUCTION`), so only the decision marker is added;
  * `tag`: the `<spoken>` block too (a model without tool calls); `none`: a request that writes a file, which has nothing to say aloud.
  */
-export function voiceSystemBlock(history: readonly AssistantMessage[], route: "tool" | "tag" | "none"): string {
+export function voiceSystemBlock(history: readonly AssistantMessage[], route: "tool" | "tag" | "none", prompt = ""): string {
   if (route === "none") return "";
-  const parts = [route === "tag" ? VOICE_TAG_INSTRUCTION : "", decisionMarkerFor(history)].filter(Boolean);
+  const parts = [route === "tag" ? VOICE_TAG_INSTRUCTION : "", decisionMarkerFor(history, prompt), interruptedMarkerFor(history)].filter(Boolean);
   return parts.length ? `\n\n${parts.join("\n")}` : "";
 }
 

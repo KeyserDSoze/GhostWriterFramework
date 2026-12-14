@@ -2,7 +2,7 @@ import { assistantSessionSaveFingerprint, upsertAssistantSessionMeta } from "@/a
 import { createEmptyAssistantSession, invalidateAssistantSecretContext, useAssistantStore } from "@/assistant/store";
 import { directSecretPath } from "@/assistant/secretPolicy";
 import { isConfirmedMutationOwned } from "@/assistant/sessionOwnership";
-import { isMediaOperationOwned, stopMediaStreamTracks } from "@/assistant/mediaOwnership";
+import { isMediaOperationOwned } from "@/assistant/mediaOwnership";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { resolveLiveVoiceRewrite } from "@/assistant/liveVoiceRewrite";
 import { saveLocalChatSession } from "@/assistant/chatLocal";
@@ -11,7 +11,7 @@ import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
 
 export function usePanelOperations(c: PanelCtx) {
-  const { activeAttachmentRunRef, activeBookIdRef, activeBranchRef, activeOpenSessionRunRef, activePathnameRef, activePromptRef, attachmentAbortRef, attachmentRunRef, audioChunksRef, autosaveAttemptsRef, autosaveStatus, bookId, confirmedMutationRef, contextLabel, localAudioDoneRef, localAudioHandledRef, mediaAbortRef, mediaGenerationRef, mediaRecorderRef, mediaStreamRef, mountedRef, notHeardTimerRef, openSessionAbortRef, openSessionRunRef, pendingRewriteRef, pendingSessionFingerprintsRef, route, savedSessionFingerprintsRef, sessionContext, setActiveTab, setAutosaveRetry, setAutosaveStatus, setBusy, setCurrentSession, setListening, setLivePaused, setOpen, setSpeechController, setVoiceMode, speechControllerRef, speechRecognitionRef, speechRecognitionSentRef, speechRecognitionTranscriptRef, t, toast, voice, voiceModeRef, waitingCueContextsRef, waitingCueTimersRef, waitingToneTimerRef } = c;
+  const { activeAttachmentRunRef, activeBookIdRef, activeBranchRef, activeOpenSessionRunRef, activePathnameRef, activePromptRef, attachmentAbortRef, attachmentRunRef, autosaveAttemptsRef, autosaveStatus, bookId, confirmedMutationRef, contextLabel, localAudioDoneRef, localAudioHandledRef, mediaAbortRef, mediaGenerationRef, mountedRef, notHeardTimerRef, openSessionAbortRef, openSessionRunRef, pendingRewriteRef, pendingSessionFingerprintsRef, route, savedSessionFingerprintsRef, sessionContext, setActiveTab, setAutosaveRetry, setAutosaveStatus, setBusy, setCurrentSession, setListening, setLivePaused, setOpen, setSpeechController, setVoiceMode, speechControllerRef, speechRecognitionRef, speechRecognitionSentRef, speechRecognitionTranscriptRef, t, toast, voice, voiceModeRef, waitingCueContextsRef, waitingCueTimersRef, waitingToneTimerRef } = c;
 
 
   function playWaitTick() {
@@ -156,12 +156,11 @@ export function usePanelOperations(c: PanelCtx) {
     return mountedRef.current && isMediaOperationOwned(mediaGenerationRef.current, generation, signal.aborted);
   }
 
-  function cancelMediaOperations(options: { disableVoice?: boolean; updateUi?: boolean } = {}) {
+  function cancelMediaOperations(options: { disableVoice?: boolean; updateUi?: boolean; keepInput?: boolean } = {}) {
     mediaGenerationRef.current += 1;
     mediaAbortRef.current?.abort();
     mediaAbortRef.current = null;
     stopWaitingTone();
-    c.stopSilenceMonitor();
     if (notHeardTimerRef.current) {
       clearTimeout(notHeardTimerRef.current);
       notHeardTimerRef.current = null;
@@ -183,19 +182,6 @@ export function usePanelOperations(c: PanelCtx) {
     speechRecognitionTranscriptRef.current = "";
     speechRecognitionSentRef.current = true;
 
-    const recorder = mediaRecorderRef.current;
-    mediaRecorderRef.current = null;
-    if (recorder) {
-      recorder.ondataavailable = null;
-      recorder.onstop = null;
-      if (recorder.state === "recording") {
-        try { recorder.stop(); } catch {}
-      }
-    }
-    stopMediaStreamTracks(mediaStreamRef.current);
-    mediaStreamRef.current = null;
-    audioChunksRef.current = [];
-
     speechControllerRef.current?.stop();
     speechControllerRef.current = null;
     window.speechSynthesis?.cancel();
@@ -203,12 +189,14 @@ export function usePanelOperations(c: PanelCtx) {
     localAudioDoneRef.current = null;
     pendingRewriteRef.current = resolveLiveVoiceRewrite(pendingRewriteRef.current, "interrupt").pending;
     if (options.disableVoice) voiceModeRef.current = false;
+    // The microphone stays open while the voice is; what it was recording is thrown away (unless the caller is itself the author speaking over the assistant).
+    if (!options.keepInput) c.voiceInput?.cancelCapture();
 
     if (options.updateUi !== false && mountedRef.current) {
-      setListening(false);
+      if (!options.keepInput) setListening(false);
       setSpeechController(null);
       setLivePaused(false);
-      voice.session.setInput("idle");
+      if (!options.keepInput) voice.session.setInput("idle");
       if (options.disableVoice) setVoiceMode(false);
     }
   }

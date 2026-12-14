@@ -32,9 +32,7 @@ export function PanelView({ c }: { c: PanelCtx }) {
         contextLabel={contextLabel}
         hasBook={Boolean(bookId)}
         identity={brainstorming ? <Suspense fallback={<span className="h-8 w-8" />}><BrainstormIdentity book={structures[brainstorming.bookId]?.title ?? bookEntryOf(brainstorming.bookId)?.name ?? ""} /></Suspense> : undefined}
-        actions={brainstorming
-          ? null
-          : <Button variant={voiceMode ? "default" : "ghost"} size="icon" className={HEADER_BUTTON} title={t("assistant.liveVoice")} aria-label={t("assistant.liveVoice")} onClick={toggleVoiceMode}><Ghost className="h-4 w-4" /></Button>}
+        actions={<Button variant={voiceMode ? "default" : "ghost"} size="icon" className={HEADER_BUTTON} title={t("assistant.liveVoice")} aria-label={t("assistant.liveVoice")} onClick={toggleVoiceMode}><Ghost className="h-4 w-4" /></Button>}
         fullScreen={fullScreen}
         onToggleFullScreen={() => setFullScreen((value) => !value)}
         onClose={closeAssistant}

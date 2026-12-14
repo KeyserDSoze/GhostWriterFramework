@@ -49,6 +49,7 @@ export default {
       "non-default-branch": "non-default branch",
       "note-open": "note open",
       "canon-entity-open": "canon entity open",
+      "live-reading": "something read aloud just now",
     },
     tools: {
       "run-audit": {

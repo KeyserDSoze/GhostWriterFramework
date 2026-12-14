@@ -1,7 +1,8 @@
-import { type AssistantMessage, useAssistantStore } from "@/assistant/store";
+import { type AssistantAction, type AssistantMessage, useAssistantStore } from "@/assistant/store";
+import { plainConfirmation, resolveStrofeWindow } from "@/assistant/liveStrofe";
 import { type LiveVoiceRewriteContext, captureLiveVoiceRewriteSnapshot, generateLiveVoiceRewrite, liveVoiceRewriteMatches, persistLiveVoiceRewrite, resolveLiveVoiceRewrite } from "@/assistant/liveVoiceRewrite";
 import { type MutationDelivery, RepositoryConflictError, commitAndPushTextFileMutation, resolveRepositoryHeadForMutation, sha256Text } from "@/repository/safeRepositoryMutation";
-import { type ReadAloudAction, bindReadAloudActionProvenance, readAloudReplaySource, resolveNavigateAction, resolveReadAloudAction } from "@/assistant/planner";
+import { type ReadAloudAction, bindReadAloudActionProvenance, readAloudReplaySource } from "@/assistant/planner";
 import { applyFailureText } from "@/assistant/applyDelivery";
 import { classifyConfirmationRouted, completeTextRouted } from "@/assistant/router";
 import { commitCanonicalScriptMutation } from "@/narrarium/scriptLedger";
@@ -16,43 +17,11 @@ import { MediaOperation } from "./shared";
 import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
 
+type LiveVoiceAction = Extract<AssistantAction, { kind: "live-voice" }>;
+
 export function useLiveVoiceTools(c: PanelCtx) {
-  const { activeBookIdRef, activeBranchRef, activePathnameRef, beginMediaOperation, currentMediaOperation, currentSession, liveStrofeIndexRef, liveStrofeRef, liveStrofeSourcesRef, localAudioDoneRef, localAudioHandledRef, navigate, ownsMediaOperation, pendingRewriteRef, readText, route, setLiveStrofeCount, settings, settingsRef, startWaitingTone, stopWaitingTone, structures, t, toast, voice, voiceModeRef } = c;
+  const { activeBookIdRef, activeBranchRef, activePathnameRef, beginMediaOperation, currentMediaOperation, currentSession, liveStrofeIndexRef, liveStrofeRef, liveStrofeSourcesRef, localAudioDoneRef, localAudioHandledRef, ownsMediaOperation, pendingRewriteRef, readText, route, setLiveStrofeCount, settings, settingsRef, startWaitingTone, stopWaitingTone, structures, t, toast, voice, voiceModeRef } = c;
 
-
-  async function tryHandleLocalVoiceTool(
-    prompt: string,
-    input: {
-      context: Awaited<ReturnType<typeof loadWriterContext>>;
-      book: Awaited<ReturnType<typeof loadWriterContext>>["book"];
-      token: string;
-      spokenMode?: boolean;
-      operation?: MediaOperation;
-    },
-  ): Promise<AssistantMessage | null> {
-    // No-LLM navigation: "apri il reader", "vai al capitolo 3", "open research".
-    const navAction = resolveNavigateAction(prompt, input.context, input.book?.id ?? null);
-    if (navAction && c.isAssistantActionEnabled(navAction)) {
-      navigate(navAction.to);
-      const reply = makeAssistantReply(t("assistant.navigatingTo", { target: navAction.label ?? navAction.to }));
-      reply.action = navAction;
-      return reply;
-    }
-
-    // No-LLM read-aloud: "leggi questo paragrafo", "read chapter 3".
-    if (!input.book || !input.token || !input.context.structure) return null;
-    const readAction = resolveReadAloudAction(prompt, input.context, input.book.id);
-    if (readAction && c.isAssistantActionEnabled(readAction)) {
-      const sourceAction = { ...readAction, branch: input.context.structure.loadedBranch };
-      const spokenAction = await speakReadAloud(sourceAction, input.book, input.token, sourceAction.branch, input.operation);
-      if (!spokenAction) return makeAssistantReply(t("assistant.readTargetEmpty"));
-      const reply = makeAssistantReply(t("assistant.readingTarget", { title: readAction.title }));
-      reply.action = spokenAction;
-      return reply;
-    }
-
-    return null;
-  }
 
   /** Load the read-aloud target paths and speak them via TTS. Returns false when there is nothing to read. */
   async function speakReadAloud(
@@ -127,41 +96,6 @@ export function useLiveVoiceTools(c: PanelCtx) {
     return Math.min(liveStrofeIndexRef.current, total - 1);
   }
 
-  /** Parse "ultime N", "ultima", "N strofe fa" → inclusive [from, to] window of indices. */
-  function parseStrofaWindow(lower: string): { from: number; to: number } | null {
-    const live = liveStrofaIndex();
-    if (live < 0) return null;
-    const numberWords: Record<string, number> = {
-      una: 1, uno: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6,
-      one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
-    };
-    const readWord = (raw?: string): number | null => {
-      if (!raw) return null;
-      const digits = raw.match(/\d+/);
-      if (digits) return Math.max(1, parseInt(digits[0], 10));
-      const word = raw.trim().toLowerCase();
-      return numberWords[word] ?? null;
-    };
-    // "N strofe/strofa fa" / "N stanzas ago" → a single past strofa.
-    const agoMatch = lower.match(/(\d+|una|uno|due|tre|quattro|cinque|sei|one|two|three|four|five|six)\s+(?:strofe?|stanzas?|frasi?|periodi?|righe?)\s+(?:fa|prima|indietro|ago|back|earlier)/);
-    if (agoMatch) {
-      const n = readWord(agoMatch[1]) ?? 1;
-      const idx = Math.max(0, live - n);
-      return { from: idx, to: idx };
-    }
-    // "ultime N strofe" / "last N strofe".
-    const lastNMatch = lower.match(/(?:ultime?|last)\s+(\d+|una|uno|due|tre|quattro|cinque|sei|one|two|three|four|five|six)\s+(?:strofe?|stanzas?|frasi?|periodi?|righe?)?/);
-    if (lastNMatch) {
-      const n = readWord(lastNMatch[1]) ?? 1;
-      return { from: Math.max(0, live - n + 1), to: live };
-    }
-    // "ultima strofa" / "last strofa" (singular, default 1).
-    if (/(?:ultim[ao]|last|precedente|previous)\s+(?:strofa|stanza|frase|periodo|riga)/.test(lower)) {
-      return { from: live, to: live };
-    }
-    return null;
-  }
-
   function strofeSlice(window: { from: number; to: number }): string {
     return liveStrofeRef.current.slice(window.from, window.to + 1).join(" ").trim();
   }
@@ -198,60 +132,45 @@ export function useLiveVoiceTools(c: PanelCtx) {
     return path === `${chapter.path}/chapter.md` || chapter.paragraphs.some((entry) => entry.path === path);
   }
 
-  /** Handle in-memory strofe commands (repeat / quote / rewrite / synonym / confirm). */
-  async function tryHandleStrofaCommand(prompt: string, operation?: MediaOperation): Promise<AssistantMessage | null> {
+  /**
+   * What the Copilot's tools `repeat-strofe` and `rewrite-strofe` ask for, run once the answer is in: the stanzas of the live reading, read again or rewritten (the proposal is
+   * read back to the author, and the source changes only after their yes, `answerPendingRewrite`).
+   */
+  async function runLiveVoiceCommand(action: LiveVoiceAction, prompt: string, operation?: MediaOperation): Promise<AssistantMessage | null> {
     if (operation && !ownsMediaOperation(operation.generation, operation.signal)) return null;
-    const lower = prompt.toLowerCase().trim();
+    if (action.op === "answer") return answerPendingRewrite(prompt, operation);
+    const window = action.window ? resolveStrofeWindow(action.window, liveStrofaIndex()) : null;
+    if (!window) return makeAssistantReply(t("assistant.strofaEmpty"));
+    if (action.op === "rewrite") return proposeRewrite(window, { synonymWord: action.synonym, instruction: action.instruction ?? prompt }, operation);
+    const text = strofeSlice(window);
+    if (!text) return makeAssistantReply(t("assistant.strofaEmpty"));
+    localAudioHandledRef.current = true;
+    voice.session.setExternal("speaking");
+    const controller = await readText(text, { operation });
+    if (operation && !ownsMediaOperation(operation.generation, operation.signal)) return null;
+    localAudioDoneRef.current = controller?.done ?? Promise.resolve();
+    return makeAssistantReply(text);
+  }
 
-    // 1) Confirmation of a pending rewrite proposal.
-    if (pendingRewriteRef.current) {
-      const yes = /\b(s[iì]|sì|ok|va bene|conferma|sostituisci|yes|sure|replace|confirm)\b/.test(lower);
-      const no = /\b(no|annulla|lascia|cancel|keep|stop)\b/.test(lower);
-      if (yes) return applyPendingRewrite(operation);
-      if (no) {
-        pendingRewriteRef.current = resolveLiveVoiceRewrite(pendingRewriteRef.current, "reject").pending;
-        return makeAssistantReply(t("assistant.rewriteCancelled"));
-      }
-      // Ambiguous → ask the cheap "simple-tasks" model with a forced tool to decide.
-      const decision = await classifyConfirmationRouted(settings, prompt, operation?.signal, localWorkspaceScope());
+  /**
+   * The author's answer to a rewrite that was read back to them. The author's own words decide (a plain yes or no, else the cheap classifier), never what the model said of
+   * them; an answer that is neither leaves the proposal waiting and asks again.
+   */
+  async function answerPendingRewrite(prompt: string, operation?: MediaOperation): Promise<AssistantMessage | null> {
+    const pending = pendingRewriteRef.current;
+    if (!pending) return makeAssistantReply(t("assistant.rewriteCancelled"));
+    let decision = plainConfirmation(prompt);
+    if (!decision) {
+      const classified = await classifyConfirmationRouted(settings, prompt, operation?.signal, localWorkspaceScope());
       if (operation && !ownsMediaOperation(operation.generation, operation.signal)) return null;
-      if (decision === "yes") return applyPendingRewrite(operation);
-      if (decision === "no") {
-        pendingRewriteRef.current = resolveLiveVoiceRewrite(pendingRewriteRef.current, "reject").pending;
-        return makeAssistantReply(t("assistant.rewriteCancelled"));
-      }
-      // Still unclear → fall through to other handlers/LLM.
+      decision = classified === "unclear" ? null : classified;
     }
-
-    if (!liveStrofeRef.current.length) return null;
-
-    const isStrofaTopic = /\b(strofe?|stanzas?|frasi?|periodi?|righe?)\b/.test(lower) ||
-      /\b(ultim[ao]|last|precedente|previous)\b/.test(lower);
-    if (!isStrofaTopic) return null;
-
-    const window = parseStrofaWindow(lower);
-
-    // 2) Rewrite / synonym request.
-    const wantsRewrite = /\b(riscriv|rescriv|cambia|modific|sostitu|migliora|rewrite|rephrase|change|replace|improve)\b/.test(lower);
-    const synonymMatch = lower.match(/\b(?:sinonimo|synonym)\b[^a-zàèéìòù]*(?:di|of|for|per)?\s*["“']?([\p{L}][\p{L}\s'-]*?)["”']?(?:\s|$|\.|,)/u);
-    if ((wantsRewrite || synonymMatch) && window) {
-      return proposeRewrite(window, { synonymWord: synonymMatch?.[1]?.trim(), instruction: prompt }, operation);
+    if (decision === "yes") return applyPendingRewrite(operation);
+    if (decision === "no") {
+      pendingRewriteRef.current = resolveLiveVoiceRewrite(pending, "reject").pending;
+      return makeAssistantReply(t("assistant.rewriteCancelled"));
     }
-
-    // 3) Repeat / read back recent strofe.
-    const wantsRepeat = /\b(ripeti|rileggi|rip[eé]tere|ridimmi|dimmi|cosa hai detto|che hai detto|repeat|read again|say again|what did you say)\b/.test(lower);
-    if (wantsRepeat && window) {
-      const text = strofeSlice(window);
-      if (!text) return makeAssistantReply(t("assistant.strofaEmpty"));
-      localAudioHandledRef.current = true;
-      voice.session.setExternal("speaking");
-      const controller = await readText(text, { operation });
-      if (operation && !ownsMediaOperation(operation.generation, operation.signal)) return null;
-      localAudioDoneRef.current = controller?.done ?? Promise.resolve();
-      return makeAssistantReply(text);
-    }
-
-    return null;
+    return makeAssistantReply(t("assistant.rewriteConfirmAsk", { path: pending.path }));
   }
 
   /** Ask the LLM to rewrite the selected strofe; speak the proposal and await confirmation. */
@@ -373,5 +292,5 @@ export function useLiveVoiceTools(c: PanelCtx) {
     localAudioDoneRef.current = controller?.done ?? Promise.resolve();
     return makeAssistantReply(rewriteAppliedMessage);
   }
-  Object.assign(c, { tryHandleLocalVoiceTool, speakReadAloud, replayReadAloud, tryHandleStrofaCommand });
+  Object.assign(c, { speakReadAloud, replayReadAloud, runLiveVoiceCommand });
 }

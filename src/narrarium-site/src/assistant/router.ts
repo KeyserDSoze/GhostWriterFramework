@@ -92,7 +92,7 @@ function budgetForcedToolMessages(messages: LlmMessage[], candidate: TaskCandida
 }
 
 /** The chats whose requests are measured as the chat measures its context (#122): the Copilot and Brainstorming. */
-const CHAT_MEASURED: ReadonlySet<ChatCapability> = new Set<ChatCapability>(["copilot", "brainstorming"]);
+const CHAT_MEASURED: ReadonlySet<ChatCapability> = new Set<ChatCapability>(["copilot", "voice", "brainstorming"]);
 
 /**
  * How a request is counted where it may be cut: the requests of the chats (and the summary of a compaction, `measure: "chat"`) by the chat's tokens times what the provider

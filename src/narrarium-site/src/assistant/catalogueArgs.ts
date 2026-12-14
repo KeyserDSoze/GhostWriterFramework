@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type LiveVoiceArgs, parseLiveVoiceArgs, REPEAT_STROFE_ARGS, REWRITE_STROFE_ARGS } from "@/assistant/liveStrofe";
 
 /**
  * The typed arguments of the catalogue tools that used to work out their target from the author's words alone (a chapter, a paragraph, what to focus on). A model
@@ -27,12 +28,16 @@ export const CATALOGUE_ARGS: Readonly<Record<string, CatalogueArgsSpec>> = {
   "rewrite-current-paragraph": spec('{"chapter"?:number|"title","paragraph"?:number|"title"|"last","instruction"?:"how to rewrite it"}', z.object({ chapter: reference.optional(), paragraph: reference.optional(), instruction: text(600).optional() }), (args) => (args.instruction ? `How to rewrite it: ${args.instruction}.` : "")),
   "write-resume": spec('{"chapter"?:number|"title"|"last"}', z.object({ chapter: reference.optional() }), () => ""),
   "get-chapter": spec('{"chapter"?:number|"title"|"last"}', z.object({ chapter: reference.optional() }), () => ""),
+  "read-aloud": spec('{"chapter"?:number|"title"|"last","paragraph"?:number|"title"|"last"}', z.object({ chapter: reference.optional(), paragraph: reference.optional() }), () => ""),
   "get-paragraph": spec('{"chapter"?:number|"title","paragraph"?:number|"title"|"last"}', z.object({ chapter: reference.optional(), paragraph: reference.optional() }), () => ""),
 };
 
+/** The tools of the live reading take their own arguments (which stanzas, how to rewrite them), read by `liveStrofe`. */
+const LIVE_ARGS = { "repeat-strofe": REPEAT_STROFE_ARGS, "rewrite-strofe": REWRITE_STROFE_ARGS } as const;
+
 /** The arguments of a catalogue tool as the model reads them, or `null` when the tool takes none. */
 export function catalogueArgsLine(toolId: string): string | null {
-  return CATALOGUE_ARGS[toolId]?.args ?? null;
+  return CATALOGUE_ARGS[toolId]?.args ?? (LIVE_ARGS as Record<string, string>)[toolId] ?? null;
 }
 
 /** What a typed call resolved to: where it points (as the words the target rules read), and what to focus on. */
@@ -41,6 +46,8 @@ export interface CatalogueArgs {
   chapter: string;
   paragraph: string;
   focus: string;
+  /** The arguments of `repeat-strofe` / `rewrite-strofe`. */
+  live?: LiveVoiceArgs;
 }
 
 const NONE: CatalogueArgs = { chapter: "", paragraph: "", focus: "" };
@@ -56,6 +63,11 @@ function referenceWords(noun: "chapter" | "paragraph", value: string | number): 
 
 /** Reads the arguments of a call of a catalogue tool: the target and the focus they give, or why they are not valid. */
 export function readCatalogueArgs(toolId: string, raw: unknown): { ok: true; value: CatalogueArgs } | { ok: false; error: string } {
+  if (toolId === "repeat-strofe" || toolId === "rewrite-strofe") {
+    const live = parseLiveVoiceArgs(toolId, raw);
+    if (live.ok === false) return { ok: false, error: live.error };
+    return { ok: true, value: { ...NONE, live: live.value } };
+  }
   const entry = CATALOGUE_ARGS[toolId];
   if (!entry) return { ok: true, value: NONE };
   const given = raw ?? {};

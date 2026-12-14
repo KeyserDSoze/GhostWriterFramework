@@ -3,6 +3,7 @@ import { resolveTaskCandidates } from "@/assistant/router";
 import type { AssistantAttachment, AssistantMessage } from "@/assistant/store";
 import type { AppSettings, BookEntry, ChatCapability } from "@/types/settings";
 import type { AttachmentImportTarget } from "@/assistant/attachmentImport";
+import type { LiveReadingState } from "@/assistant/liveStrofe";
 import type { CopilotToolDescriptor, CopilotToolPrerequisite } from "./types";
 import { githubRemoteAvailability, type GitHubRemoteAvailability } from "@/github/remoteAvailability";
 import { ENVIRONMENT_LLM_TASKS } from "@/assistant/environment/catalog";
@@ -15,6 +16,8 @@ export interface CopilotToolRuntimeContext {
   context: LoadedWriterContext;
   attachments: AssistantAttachment[];
   attachmentTarget?: AttachmentImportTarget;
+  /** What the author is listening to (the stanzas of a reading, a proposal waiting for their answer): the tools of the live reading exist only then. */
+  liveReading?: LiveReadingState;
 }
 
 export interface CopilotToolContractResult {
@@ -42,6 +45,7 @@ const LLM_TASKS: Readonly<Record<string, ChatCapability>> = {
   "edit-page": "copilot",
   "review-context": "review",
   "rewrite-current-paragraph": "default",
+  "rewrite-strofe": "default",
   "run-audit": "audit",
   "summarize-context": "copilot",
   "summarize-reader-evaluations": "reader-evaluation-summary",
@@ -128,6 +132,7 @@ function hasPrerequisite(requirement: CopilotToolPrerequisite, runtime: CopilotT
     case "context loaded": return Boolean(context.structure && context.branchReady && context.branch === runtime.branch);
     case "current page": return Boolean(context.chapter || context.paragraph || context.relevantFiles?.length);
     case "GitHub": return githubRemoteAvailability(runtime.book ?? undefined, runtime.token) === "ready";
+    case "live reading": return Boolean(runtime.liveReading?.strofe);
     case "local app": return true;
     case "non-default branch": return Boolean(context.structure && runtime.branch !== context.structure.defaultBranch);
     case "note open": return Boolean(context.noteTargetPath);

@@ -6,6 +6,7 @@ import { compareBranches, createPullRequest, getDefaultBranch, listBranchCommits
 import { githubRemoteAvailability } from "@/github/remoteAvailability";
 import { localBranchCopy } from "@/assistant/branchRevision";
 import { parseBranchName, parseBranchOperation } from "@/github/branchNameParser";
+import { detectLiveVoiceCommand, liveVoiceCommand } from "@/assistant/liveStrofe";
 import { resolveNavigateAction, resolveReadAloudAction } from "@/assistant/planner";
 import { type PromptInput } from "./promptInput";
 import { actionProvenance } from "./immediate";
@@ -69,7 +70,8 @@ export async function navigateFromPrompt(input: PromptInput & { book: BookEntry 
 export async function readCurrentPageFromPrompt(input: PromptInput & { book: BookEntry }): Promise<AssistantMessage> {
   const unresolved = unresolvedTargetMessage(input);
   if (unresolved) return unresolved;
-  const action = resolveReadAloudAction(input.prompt, input.context, input.book.id);
+  // The model that chose the tool says which chapter or paragraph; the words of the request are read as ever when it does not.
+  const action = resolveReadAloudAction(input.toolArgs?.paragraph || input.toolArgs?.chapter ? [input.toolArgs.chapter, input.toolArgs.paragraph].filter(Boolean).join(" ") : input.prompt, input.context, input.book.id, { chosen: input.toolArgs !== undefined });
   if (!action) {
     return makeAssistantMessage("assistant", "I couldn't find a chapter or paragraph to read here. Open one, or say for example: read chapter 3.");
   }
@@ -145,4 +147,18 @@ function extractPullRequestTitle(prompt: string): string | null {
 function extractPullRequestBody(prompt: string): string | null {
   const match = prompt.match(/(?:body|description|corpo|descrizione)\s+["“']([^"”'\n]+)["”']/i);
   return match?.[1]?.trim() || null;
+}
+
+/**
+ * `repeat-strofe` and `rewrite-strofe`: the live reading is the panel's (what it said, which stanza), so the tool only says what to do with it: the message carries the
+ * command and the panel runs it once the answer is in. A model without tool calls reaches them by the keyword rules, which read the same words.
+ */
+export async function liveVoiceCommandMessage(toolId: "repeat-strofe" | "rewrite-strofe", input: PromptInput): Promise<AssistantMessage> {
+  const state = input.liveReading ?? { strofe: 0, pendingRewrite: false };
+  if (!state.strofe && !state.pendingRewrite) return makeAssistantMessage("assistant", "Nothing was read aloud just now, so there is nothing to repeat or rewrite: ask me to read something first.");
+  const detected = detectLiveVoiceCommand(input.prompt, state);
+  const command = input.toolArgs?.live ? liveVoiceCommand(toolId, input.toolArgs.live) : detected?.command ?? (toolId === "repeat-strofe" ? { op: "repeat" as const, window: { kind: "last" as const, count: 1 } } : state.pendingRewrite ? { op: "answer" as const } : { op: "rewrite" as const, window: { kind: "last" as const, count: 1 } });
+  const text = command.op === "repeat" ? "Reading it again." : command.op === "answer" ? "Got it." : "Rewriting it.";
+  // `spoken` empty on purpose: the panel reads the stanzas or the proposal itself, so the turn must not say its placeholder first.
+  return { ...makeAssistantMessage("assistant", text), spoken: "", action: { kind: "live-voice", ...command } };
 }

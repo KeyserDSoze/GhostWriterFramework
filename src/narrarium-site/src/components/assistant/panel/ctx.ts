@@ -12,6 +12,7 @@ import type { MutationDelivery } from "@/repository/safeRepositoryMutation";
 import type { SlashCommandName } from "@/components/assistant/context/ContextRing";
 import type { SpeechController } from "@/assistant/speech";
 import type { VoiceApi } from "@/assistant/voice/useVoiceSession";
+import type { VoiceInputApi } from "./useVoiceInput";
 import type { VoiceState } from "@/assistant/voice/voiceSession";
 import type { TooLargeNoticeData } from "@/components/assistant/context/ContextParts";
 import type { SendPromptOptions } from "./useTurnRunner";
@@ -24,9 +25,9 @@ import type { BookStructure } from "@/types/book";
 import type { ScopeDefinition } from "@/assistant/scopes/types";
 import type { AssistantSessionSaveQueue } from "@/assistant/sessionAutosave";
 import type { ToasterToast } from "@/components/ui/use-toast";
+import type { SpokenTurnEvents } from "@/assistant/spokenTurn";
 import type { AppUser } from "@/store/authStore";
 import type { NavigateFunction, Location } from "react-router-dom";
-import type { LoadedWriterContext } from "@/assistant/context";
 import type { ReactElement, DragEvent, SetStateAction, Dispatch, KeyboardEvent } from "react";
 import type { TFunction } from "i18next";
 
@@ -45,13 +46,11 @@ export interface PanelCtx {
   applyRewrite: (messageIndex: number) => Promise<void>;
   applySelectedFileUpdates: (messageIndex: number, selectedPaths?: string[] | undefined, options?: { useProposal?: readonly string[] | undefined; confirmLocked?: boolean | undefined; }) => Promise<void>;
   archivedMessages: AssistantMessage[];
-  askBrainstorming: (prompt: string, session: AssistantSession, signal: AbortSignal, ownsRequest: () => boolean, accountScope: string | null, stream: { onText: (text: string) => void; streamedId: () => string | null; finish: (text: string) => string; sent: (keys: SentKeys) => void; }, again?: string | undefined) => Promise<AssistantMessage | null>;
+  askBrainstorming: (prompt: string, session: AssistantSession, signal: AbortSignal, ownsRequest: () => boolean, accountScope: string | null, stream: { onText: (text: string) => void; streamedId: () => string | null; finish: (text: string) => string; sent: (keys: SentKeys) => void; voice?: { onSpoken?: SpokenTurnEvents["onSpoken"]; onToolCall?: SpokenTurnEvents["onToolCall"] } | undefined; }, again?: string | undefined) => Promise<AssistantMessage | null>;
   attachFiles: (files: FileList | null) => Promise<void>;
   attachmentAbortRef: MutableRefObject<AbortController | null>;
   attachmentRunRef: MutableRefObject<number>;
   attachmentTarget: "paragraph" | "chapter" | "note" | "character" | "location" | "faction" | "item" | "secret" | "timeline" | "script" | "draft";
-  audioChunksRef: MutableRefObject<Blob[]>;
-  audioContextRef: MutableRefObject<AudioContext | null>;
   autoCompactedRef: MutableRefObject<{ sessionId: string; messages: number; } | null>;
   autoSend: boolean;
   autosaveAttemptsRef: MutableRefObject<Map<string, { fingerprint: string; failedAttempts: number; }>>;
@@ -68,7 +67,7 @@ export interface PanelCtx {
   busy: boolean;
   canCompactNow: boolean;
   cancelEnvironmentAction: (messageIndex: number) => void;
-  cancelMediaOperations: (options?: { disableVoice?: boolean | undefined; updateUi?: boolean | undefined; }) => void;
+  cancelMediaOperations: (options?: { disableVoice?: boolean | undefined; updateUi?: boolean | undefined; keepInput?: boolean | undefined; }) => void;
   cancelSessionOperations: () => void;
   chatContext: ChatContext;
   clearBook: (bookId: string) => void;
@@ -144,8 +143,6 @@ export interface PanelCtx {
   markersAfter: Map<string, ContextCompaction[]>;
   mediaAbortRef: MutableRefObject<AbortController | null>;
   mediaGenerationRef: MutableRefObject<number>;
-  mediaRecorderRef: MutableRefObject<MediaRecorder | null>;
-  mediaStreamRef: MutableRefObject<MediaStream | null>;
   messagesEndRef: MutableRefObject<HTMLDivElement | null>;
   messagesView: ReactElement;
   mountedRef: MutableRefObject<boolean>;
@@ -224,7 +221,6 @@ export interface PanelCtx {
   setLiveStrofeIndex: (value: SetStateAction<number>) => void;
   setLoadingDiff: (value: SetStateAction<boolean>) => void;
   setLoadingDiffPath: (value: SetStateAction<string | null>) => void;
-  setManualEnd: (value: SetStateAction<boolean>) => void;
   setOpen: (open: boolean) => void;
   setPendingDiffRevert: (value: SetStateAction<PendingDiffRevert | null>) => void;
   setPreviousContents: (value: SetStateAction<Record<string, string>>) => void;
@@ -240,7 +236,6 @@ export interface PanelCtx {
   setVoiceMode: (value: SetStateAction<boolean>) => void;
   settings: AppSettings;
   settingsRef: MutableRefObject<AppSettings>;
-  silenceTimerRef: MutableRefObject<ReturnType<typeof setInterval> | null>;
   slashMenu: { open: boolean; rows: SlashCommandName[]; active: number; setActive: Dispatch<SetStateAction<number>>; listId: string; optionId: (command: SlashCommandName) => string; onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean; fieldProps: { "aria-autocomplete": "list"; "aria-haspopup": "listbox"; "aria-controls": string; "aria-activedescendant": string; } | { "aria-autocomplete": "list"; "aria-haspopup": "listbox"; "aria-controls"?: undefined; "aria-activedescendant"?: undefined; }; };
   speakReadAloud: (action: { kind: "read-aloud"; bookId: string; title: string; paths: string[]; includeFrontmatter?: boolean | undefined; } & Partial<AssistantActionProvenance>, book: BookEntry, token: string, readBranch: string, requestedOperation?: MediaOperation | undefined) => Promise<({ kind: "read-aloud"; bookId: string; title: string; paths: string[]; includeFrontmatter?: boolean | undefined; } & Partial<AssistantActionProvenance>) | null>;
   speechController: SpeechController | null;
@@ -252,7 +247,6 @@ export interface PanelCtx {
   tapVoice: () => Promise<void>;
   startWaitingTone: () => void;
   stopReading: () => void;
-  stopSilenceMonitor: () => void;
   stopWaitingTone: () => void;
   stripFrontmatterForSpeech: (raw: string) => string;
   structures: { [x: string]: BookStructure; };
@@ -268,8 +262,7 @@ export interface PanelCtx {
   togglePauseReading: () => void;
   toggleVoiceMode: () => void;
   tooLarge: TooLargeNoticeData | null;
-  tryHandleLocalVoiceTool: (prompt: string, input: { context: LoadedWriterContext; book: BookEntry | null; token: string; spokenMode?: boolean | undefined; operation?: MediaOperation | undefined; }) => Promise<AssistantMessage | null>;
-  tryHandleStrofaCommand: (prompt: string, operation?: MediaOperation | undefined) => Promise<AssistantMessage | null>;
+  runLiveVoiceCommand: (action: Extract<AssistantAction, { kind: "live-voice" }>, prompt: string, operation?: MediaOperation | undefined) => Promise<AssistantMessage | null>;
   undoFileUpdates: (messageIndex: number) => Promise<void>;
   updateCurrentSession: (updater: (session: AssistantSession) => AssistantSession) => void;
   user: AppUser | null;
@@ -278,6 +271,7 @@ export interface PanelCtx {
   voiceModeRef: MutableRefObject<boolean>;
   voiceStatus: VoiceState;
   voice: VoiceApi;
+  voiceInput: VoiceInputApi;
   waitingCueContextsRef: MutableRefObject<Set<AudioContext>>;
   waitingCueTimersRef: MutableRefObject<Set<number>>;
   waitingToneTimerRef: MutableRefObject<ReturnType<typeof setInterval> | null>;

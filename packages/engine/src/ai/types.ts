@@ -531,6 +531,8 @@ export const SCRIPT_CAPABILITY = "script";
 export const MERGE_CAPABILITY = "merge";
 /** The router's task for a proposal that reconciles a local repository with GitHub; it follows Copilot when no dedicated route is set. */
 export const REPOSITORY_MERGE_CAPABILITY = "repository-merge";
+/** The router's task of the voice dialogue (a fast model for the spoken turns of the Copilot): while it has no route of its own it follows the Copilot. */
+export const VOICE_CAPABILITY = "voice";
 /**
  * The task a task follows while it has no route of its own: its route is the followed task's, and a model the author allows the followed task is allowed
  * it too (not the other way round). Without that route either, it is resolved as the followed task is, with its own tags first: the models tagged for it,
@@ -551,6 +553,7 @@ export const AI_CAPABILITY_FOLLOWS: Readonly<Record<string, string>> = Object.fr
   [SCRIPT_CAPABILITY]: "default",
   [MERGE_CAPABILITY]: "default",
   [REPOSITORY_MERGE_CAPABILITY]: COPILOT_CAPABILITY,
+  [VOICE_CAPABILITY]: COPILOT_CAPABILITY,
 });
 
 /** A task, then the task it follows, then the one that follows, and so on (`AI_CAPABILITY_FOLLOWS`): the order in which a task takes a route and a tag. Never loops. */

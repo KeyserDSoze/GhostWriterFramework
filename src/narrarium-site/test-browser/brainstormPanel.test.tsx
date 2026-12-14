@@ -112,10 +112,10 @@ describe("Copilot · Brainstorm, the Copilot's mode on the Planning pages", () =
     await waitFor(() => expect(root!.querySelector("svg[data-brainstorm-mark]"), "Brainstorming's own mark").not.toBeNull());
     expect(await screen.findByText("brainstorm.empty"), "a new chat of the book, not the Copilot's").toBeInTheDocument();
     expect(screen.queryByText("What does chapter 2 say?", { selector: "div.bg-primary" })).toBeNull();
-    // Only what Brainstorming is for: no quick actions of the Copilot, no attachments, no live voice, no autopilot tab.
+    // Only what Brainstorming is for: no quick actions of the Copilot, no attachments, no autopilot tab. The voice dialogue is there: it is only input and output.
     expect(screen.queryByRole("button", { name: /assistant\.quickActions/ })).toBeNull();
     expect(screen.queryByTitle("assistant.attachFiles")).toBeNull();
-    expect(screen.queryByTitle("assistant.liveVoice")).toBeNull();
+    expect(screen.getByTitle("assistant.liveVoice"), "voice works in Brainstorming too").toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /autopilot\.title/ })).toBeNull();
     expect(screen.getByPlaceholderText("brainstorm.placeholder")).toBeInTheDocument();
 

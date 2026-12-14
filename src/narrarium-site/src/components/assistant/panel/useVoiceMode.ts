@@ -2,7 +2,7 @@ import { VOICE_BUSY_STATES } from "@/assistant/voice/voiceSession";
 import type { PanelCtx } from "./ctx";
 
 export function useVoiceMode(c: PanelCtx) {
-  const { beginMediaOperation, cancelMediaOperations, cancelSessionOperations, listening, localAudioDoneRef, localAudioHandledRef, mediaRecorderRef, ownsMediaOperation, setLastVoiceTranscript, setOpen, setVoiceMode, settings, speechRecognitionRef, startSpeechToText, voice, voiceModeRef } = c;
+  const { beginMediaOperation, cancelMediaOperations, cancelSessionOperations, listening, localAudioDoneRef, localAudioHandledRef, ownsMediaOperation, setLastVoiceTranscript, setOpen, setVoiceMode, settings, speechRecognitionRef, startSpeechToText, voice, voiceModeRef } = c;
 
 
   /** A transcript was sent: the Copilot's turn runs with the voice session beside it, which says what the model says as the sentences complete. */
@@ -18,6 +18,7 @@ export function useVoiceMode(c: PanelCtx) {
       voiceEvents: {
         onSpoken: (delta, done) => turn.onSpoken(delta, done),
         onToolCall: (tool, narrated) => turn.onToolCall(tool, narrated),
+        onHandOver: () => turn.handOver(),
         onFailure: () => { failed = true; },
       },
       interruptedPatch: () => ({ via: "voice", spoken: turn.heard() }),
@@ -39,6 +40,7 @@ export function useVoiceMode(c: PanelCtx) {
   }
 
   function toggleVoiceMode() {
+    c.voiceInput.prime();
     setVoiceMode((enabled) => {
       const next = !enabled;
       voiceModeRef.current = next;
@@ -54,10 +56,12 @@ export function useVoiceMode(c: PanelCtx) {
 
   /** The big button: starts listening, sends what was heard, or interrupts the dialogue, by the state of the session. */
   async function tapVoice() {
+    // A tap is the gesture iOS wants for the audio output and for the audio context of the silence detector: both start before anything is awaited.
     voice.unlock();
+    c.voiceInput.prime();
     if (listening) {
-      // Pressing while listening submits the current turn (works for manual mode too).
-      if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
+      // Pressing while listening submits the current take (push to talk: this is how it ends).
+      if (c.voiceInput.phase === "recording") c.voiceInput.finish();
       speechRecognitionRef.current?.stop?.();
       return;
     }
@@ -68,8 +72,10 @@ export function useVoiceMode(c: PanelCtx) {
       await startSpeechToText();
       return;
     }
+    // While the assistant works or speaks one tap stops it and starts listening (there is a Stop-only button for the author who wants silence).
     if (VOICE_BUSY_STATES.includes(state)) {
       interruptVoice();
+      await startSpeechToText();
       return;
     }
     if (!voiceModeRef.current) {
@@ -87,7 +93,7 @@ export function useVoiceMode(c: PanelCtx) {
   /** Manual-mode "Done": stop capturing and submit whatever was heard. */
   function finishTurn() {
     if (!listening) return;
-    if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
+    if (c.voiceInput.phase === "recording") c.voiceInput.finish();
     speechRecognitionRef.current?.stop?.();
   }
 
@@ -103,6 +109,7 @@ export function useVoiceMode(c: PanelCtx) {
   }
 
   function openAssistantVoice() {
+    c.voiceInput.prime();
     cancelMediaOperations();
     voiceModeRef.current = true;
     setVoiceMode(true);

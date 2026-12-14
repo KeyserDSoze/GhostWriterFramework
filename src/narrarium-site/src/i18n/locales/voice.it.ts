@@ -89,7 +89,10 @@ const voiceIt = {
       close: "Chiudi la voce",
       backToChat: "Torna alla chat",
     },
+    modeChip: "Modalità: {{mode}}",
     interruptedChip: "interrotta",
+    answerLabel: "La risposta scritta",
+    answerEmpty: "La risposta scritta apparirà qui.",
     interruptedLabel: "Questa risposta è stata interrotta prima della fine",
     headphones: {
       advice: "Le mani libere funzionano meglio con le cuffie: il microfono può sentire gli altoparlanti.",
@@ -109,6 +112,9 @@ const voiceIt = {
     privacy: {
       title: "Dove va la tua voce",
       body: "Con un percorso AI, la registrazione è inviata a {{sttProvider}} per diventare testo e le frasi da pronunciare sono inviate a {{ttsProvider}}. Narrarium non conserva alcun audio, solo il testo della conversazione.",
+      bodyStt: "Con un percorso AI, la registrazione è inviata a {{sttProvider}} per diventare testo. Narrarium non conserva alcun audio, solo il testo della conversazione.",
+      bodyTts: "Le frasi da pronunciare sono inviate a {{ttsProvider}}. Narrarium non conserva alcun audio, solo il testo della conversazione.",
+      localOnly: "Sia il riconoscimento sia la voce sono quelli del browser: nulla è inviato a un fornitore AI. Narrarium non conserva alcun audio, solo il testo della conversazione.",
       browser: "Con il motore del browser, il riconoscimento può essere fatto dal produttore del browser: Chrome, per esempio, invia l'audio a Google.",
       accept: "Ho capito",
       learnMore: "Cambia i percorsi",

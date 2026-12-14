@@ -37,13 +37,13 @@ export interface SendPromptOptions {
   again?: string;
   capability?: ChatCapability;
   /** A voice turn: what the Copilot says (`onSpoken`), the tools it calls, and that the request failed (the written failure is in the chat). */
-  voiceEvents?: SpokenTurnEvents & { onFailure?: () => void };
+  voiceEvents?: SpokenTurnEvents & { onFailure?: () => void; /** Something else speaks now (a reading, a stanza read again, a proposal read back): the turn says nothing more. */ onHandOver?: () => void };
   /** What an answer cut short by the author gets besides `interrupted`: evaluated when the turn was aborted after text had arrived. */
   interruptedPatch?: () => Partial<AssistantMessage>;
 }
 
 export function useTurnRunner(c: PanelCtx) {
-  const { activeBookIdRef, activeBranchRef, activePathnameRef, activePromptRef, activeSecretPath, bookId, branch, compactContext, compactingRef, composerCapabilityRef, composerRef, contextAccessGenerationRef, ensureSession, localAudioHandledRef, location, mediaGenerationRef, ownRefreshRef, prepareContext, recordTurn, requestCapabilitiesRef, sendAgain, sentKeysOf, setBusy, setDraft, setOpen, setRequestStatus, setRetryNotice, setSendAgain, setTooLarge, settings, t, toast } = c;
+  const { activeBookIdRef, activeBranchRef, activePathnameRef, activePromptRef, activeSecretPath, bookId, branch, compactContext, compactingRef, composerCapabilityRef, composerRef, contextAccessGenerationRef, ensureSession, liveStrofeRef, localAudioHandledRef, location, mediaGenerationRef, ownRefreshRef, pendingRewriteRef, prepareContext, recordTurn, requestCapabilitiesRef, sendAgain, sentKeysOf, setBusy, setDraft, setOpen, setRequestStatus, setRetryNotice, setSendAgain, setTooLarge, settings, t, toast } = c;
 
 
   /** The slash commands of the chat (#122): `/compact` compacts now, `/context` prints in the chat what the next message carries (a note of the chat, never sent). */
@@ -168,7 +168,7 @@ export function useTurnRunner(c: PanelCtx) {
       }
     };
     try {
-      if (session.mode === "brainstorming") return await c.askBrainstorming(trimmed, session, controller.signal, ownsRequest, accountScope, { onText: updateStreamedReply, streamedId: () => streamedMessageId, finish: withCuts, sent: (keys) => { sentKeys = keys; } }, options?.again);
+      if (session.mode === "brainstorming") return await c.askBrainstorming(trimmed, session, controller.signal, ownsRequest, accountScope, { onText: updateStreamedReply, streamedId: () => streamedMessageId, finish: withCuts, sent: (keys) => { sentKeys = keys; }, ...(options?.spokenMode ? { voice: { ...(options.voiceEvents?.onSpoken ? { onSpoken: options.voiceEvents.onSpoken } : {}), ...(options.voiceEvents?.onToolCall ? { onToolCall: options.voiceEvents.onToolCall } : {}) } } : {}) }, options?.again);
       const booksState = useBooksStore.getState();
       const routeContext = await loadWriterContext(location.pathname, settings, settings.books, booksState.structures, booksState.workingBranches, branch);
       if (!ownsRequest()) return null;
@@ -179,24 +179,6 @@ export function useTurnRunner(c: PanelCtx) {
       const secretPath = routeContext.route ? directSecretPath(routeContext.route) : null;
       useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, contextTitle: routeContext.title, updatedAt: new Date().toISOString(), messages: options?.again ? current.messages : [...current.messages, userMessage], sensitiveSecretPaths: secretPath ? [...new Set([...(current.sensitiveSecretPaths ?? []), secretPath])] : current.sensitiveSecretPaths }));
       setDraft("");
-      const strofaReply = await c.tryHandleStrofaCommand(trimmed, mediaOperation);
-      if (!ownsRequest()) return null;
-      if (strofaReply) {
-        const ownedReply = { ...strofaReply, branch: routeContext.branch };
-        useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, contextTitle: routeContext.title, updatedAt: new Date().toISOString(), messages: [...current.messages, ownedReply] }));
-        setOpen(true);
-        setRequestStatus("");
-        return ownedReply;
-      }
-      const localReply = await c.tryHandleLocalVoiceTool(trimmed, { context: routeContext, book, token, spokenMode: options?.spokenMode, operation: mediaOperation });
-      if (!ownsRequest()) return null;
-      if (localReply) {
-        const ownedReply = { ...localReply, branch: routeContext.branch, action: localReply.action ? { ...localReply.action, branch: localReply.action.branch ?? routeContext.branch } : undefined };
-        useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, contextTitle: routeContext.title, updatedAt: new Date().toISOString(), messages: [...current.messages, ownedReply] }));
-        setOpen(true);
-        setRequestStatus("");
-        return ownedReply;
-      }
       // The chat compacts first when the request would reach the threshold of the window, and a request that would not fit even then is not sent (#122).
       if (!(await prepareContext(userMessage.id, trimmed, controller.signal))) {
         if (!ownsRequest()) return null;
@@ -226,6 +208,7 @@ export function useTurnRunner(c: PanelCtx) {
         attachments: latestSession.attachments,
         attachmentTarget: options?.attachmentTarget,
         spokenMode: options?.spokenMode,
+        liveReading: { strofe: liveStrofeRef.current.length, pendingRewrite: Boolean(pendingRewriteRef.current) },
         ...(options?.voiceEvents?.onSpoken ? { onSpoken: options.voiceEvents.onSpoken } : {}),
         ...(options?.voiceEvents?.onToolCall ? { onToolCall: options.voiceEvents.onToolCall } : {}),
         signal: controller.signal,
@@ -241,7 +224,9 @@ export function useTurnRunner(c: PanelCtx) {
       });
       if (!ownsRequest()) return null;
       const actionBranch = reply.action?.kind === "read-aloud" ? routeContext.structure?.loadedBranch ?? branch : routeContext.branch;
-      const ownedReply = { ...reply, text: withCuts(reply.text), branch: routeContext.branch, action: reply.action ? { ...reply.action, branch: reply.action.branch ?? actionBranch } : undefined };
+      // The command of a tool of the live reading is the panel's to run, once, now: it is never part of the message that is kept.
+      const liveCommand = reply.action?.kind === "live-voice" ? reply.action : null;
+      const ownedReply = { ...reply, ...(liveCommand ? { spoken: undefined } : {}), text: withCuts(reply.text), branch: routeContext.branch, action: reply.action && !liveCommand ? { ...reply.action, branch: reply.action.branch ?? actionBranch } : undefined };
       const finalReply = streamedMessageId ? { ...ownedReply, id: streamedMessageId } : ownedReply;
       if (streamedMessageId) {
         useAssistantStore.getState().updateSessionMessage(session.id, streamedMessageId, { text: ownedReply.text, action: ownedReply.action, branch: ownedReply.branch, mutation: ownedReply.mutation, ...(ownedReply.via ? { via: ownedReply.via } : {}), ...(ownedReply.spoken ? { spoken: ownedReply.spoken } : {}), ...(ownedReply.awaiting ? { awaiting: ownedReply.awaiting } : {}) });
@@ -251,7 +236,17 @@ export function useTurnRunner(c: PanelCtx) {
       setOpen(true);
       if (reply.action?.kind === "navigate" && c.isAssistantActionEnabled(reply.action)) {
         await c.executeNavigationAction(reply.action);
+      } else if (liveCommand) {
+        options?.voiceEvents?.onHandOver?.();
+        const result = await c.runLiveVoiceCommand(liveCommand, trimmed, mediaOperation);
+        if (!ownsRequest()) return null;
+        if (result?.text) {
+          useAssistantStore.getState().updateSessionMessage(session.id, finalReply.id, { text: result.text });
+          setRequestStatus("");
+          return { ...finalReply, text: result.text };
+        }
       } else if (reply.action?.kind === "read-aloud" && book && token && c.isAssistantActionEnabled(reply.action)) {
+        options?.voiceEvents?.onHandOver?.();
         const readBranch = routeContext.structure?.loadedBranch ?? branch;
         const spokenAction = await c.speakReadAloud(ownedReply.action as ReadAloudAction, book, token, readBranch, mediaOperation);
         if (spokenAction) useAssistantStore.getState().updateSessionMessage(session.id, finalReply.id, { action: spokenAction });

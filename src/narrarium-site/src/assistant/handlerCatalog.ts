@@ -4,7 +4,7 @@ export const COPILOT_HANDLER_IDS = [
   "search-book", "switch-branch", "import-attachments", "create-chapter", "create-paragraph", "create-entity",
   "create-script", "create-draft", "update-plot", "write-resume", "write-evaluation", "evaluate-chapter-paragraphs",
   "rewrite-paragraph", "create-note", "review-context", "summarize-context", "answer-from-context", "open-reader",
-  "navigate", "read-current-page", "list-simulated-readers", "create-simulated-reader", "toggle-simulated-reader",
+  "navigate", "read-aloud", "repeat-strofe", "rewrite-strofe", "list-simulated-readers", "create-simulated-reader", "toggle-simulated-reader",
   "evaluate-with-readers", "summarize-reader-evaluations", "open-reader-evaluations", "generate-draft-from-feedback",
   "restore-previous-drafts", "feedback-rewrite-status", "cancel-feedback-rewrite", "run-audit", "open-audit",
   "update-audit", "delete-audit", "set-audit-finding-status", "list-branches", "show-branch-diff", "list-commits",
@@ -21,7 +21,7 @@ export const EXECUTABLE_COPILOT_HANDLER_IDS: ReadonlySet<string> = new Set(COPIL
 export const LLM_COPILOT_TOOL_IDS: ReadonlySet<string> = new Set([
   "answer-from-context", "create-chapter", "create-entity", "create-from-research", "create-note", "create-paragraph",
   "create-script", "create-simulated-reader", "deep-research", "evaluate-chapter-paragraphs", "evaluate-with-readers",
-  "import-attachments", "multi-file-edit", "edit-outline", "edit-page", "review-context", "rewrite-current-paragraph", "run-audit", "summarize-context",
+  "import-attachments", "multi-file-edit", "edit-outline", "edit-page", "review-context", "rewrite-current-paragraph", "rewrite-strofe", "run-audit", "summarize-context",
   "summarize-reader-evaluations", "update-audit", "update-plot", "write-evaluation", "write-resume", "ask-provocateurs", "ask-guardians",
   "start-editorial-run", "generate-script-proposal", "generate-prose-proposal", "regenerate-with-prompt", "merge-versions", "ask-readers", "ask-director",
 ]);

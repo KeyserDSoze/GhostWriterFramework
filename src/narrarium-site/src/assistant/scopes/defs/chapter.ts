@@ -18,6 +18,8 @@ export const chapterScopes: readonly ScopeDefinition[] = [
       { id: "where-it-stands", kind: "read", tools: ["unit-status", "read_chapter"], example: true },
       { id: "audit", kind: "run", tools: ["run-audit"], example: true },
       { id: "open-audit", kind: "read", tools: ["open-audit"] },
+      { id: "read-aloud", kind: "read", tools: ["read-aloud", "repeat-strofe"], example: true },
+      { id: "voice-rewrite", kind: "run", tools: ["rewrite-strofe"] },
       { id: "explain-chapter", kind: "explain", example: true },
     ],
     starters: ["write", "status", "resume", "retitle"],

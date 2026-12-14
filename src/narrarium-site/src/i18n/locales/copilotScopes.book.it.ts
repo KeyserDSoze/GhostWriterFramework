@@ -55,6 +55,8 @@ const copilotScopesBookIt = {
           decide: "Tenere lo script attuale o usare una proposta in attesa.",
           merge: "Unire due versioni con il tuo prompt, o rifare una proposta.",
           ask: "Chiedere ai tuoi lettori o al Direttore di giudicare una versione (confermi tu, e vedi il costo).",
+          "read-aloud": "Leggere ad alta voce un capitolo o una scena, o rileggere le ultime strofe.",
+          "voice-rewrite": "Riscrivere le ultime strofe che hai sentito, o dare un sinonimo di una parola: ti rileggo la proposta e cambio il testo solo dopo il tuo sì (consuma crediti AI).",
           "explain-scripting": "Spiegare l'ambiente Scripting e come avanzano i suoi capitoli.",
         },
         ex: {
@@ -62,6 +64,7 @@ const copilotScopesBookIt = {
           "script-proposals": "Scrivi gli script dei capitoli da 3 a 5",
           consolidate: "Consolida gli script che ho approvato",
           instructions: "D'ora in poi, scene sotto le 600 parole",
+          "read-aloud": "Leggi ad alta voce il capitolo 3",
           "explain-scripting": "Come scrivo lo script del capitolo 3?",
         },
         starter: {
@@ -86,6 +89,8 @@ const copilotScopesBookIt = {
           decide: "Tenere la prosa attuale o usare una proposta in attesa.",
           merge: "Unire due versioni con il tuo prompt, o rifare una proposta.",
           ask: "Chiedere ai tuoi lettori o al Direttore di giudicare una versione (confermi tu, e vedi il costo).",
+          "read-aloud": "Leggere ad alta voce un capitolo o una scena, o rileggere le ultime strofe.",
+          "voice-rewrite": "Riscrivere le ultime strofe che hai sentito, o dare un sinonimo di una parola: ti rileggo la proposta e cambio il testo solo dopo il tuo sì (consuma crediti AI).",
           "explain-writing": "Spiegare l'ambiente Scrittura e come avanzano i suoi capitoli.",
         },
         ex: {
@@ -93,6 +98,7 @@ const copilotScopesBookIt = {
           "prose-proposals": "Scrivi la prosa del capitolo 4 a partire dal suo script",
           consolidate: "Consolida i capitoli da 1 a 3",
           instructions: "D'ora in poi, niente avverbi nelle battute di dialogo",
+          "read-aloud": "Leggi ad alta voce il capitolo 3",
           "explain-writing": "Come passa un capitolo da bozza ad approvato?",
         },
         starter: {
@@ -116,6 +122,8 @@ const copilotScopesBookIt = {
           "where-it-stands": "Dirti a che punto è: congelato o no, consolidato, cosa aspetta, le sue scene e la loro lunghezza.",
           audit: "Fare un audit del capitolo.",
           "open-audit": "Aprire i risultati del suo audit.",
+          "read-aloud": "Leggere ad alta voce un capitolo o una scena, o rileggere le ultime strofe.",
+          "voice-rewrite": "Riscrivere le ultime strofe che hai sentito, o dare un sinonimo di una parola: ti rileggo la proposta e cambio il testo solo dopo il tuo sì (consuma crediti AI).",
           "explain-chapter": "Spiegare cosa mostra questa pagina del capitolo e cosa puoi farci.",
         },
         ex: {
@@ -125,6 +133,7 @@ const copilotScopesBookIt = {
           "resume-evaluation": "Scrivi il riassunto di questo capitolo",
           "where-it-stands": "Questo capitolo è congelato? Cosa aspetta?",
           audit: "Fai un audit di questo capitolo",
+          "read-aloud": "Leggi ad alta voce il capitolo 3",
           "explain-chapter": "Cosa posso fare con questo capitolo?",
         },
         starter: {

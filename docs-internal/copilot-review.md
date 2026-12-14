@@ -300,7 +300,7 @@ Tags: **FULL / PART / READ / NONE / UI**; flags **D** destructive, **$** money, 
 | Book memory | Filter, select, forget, promote, undo change-set, archive, export selection | READ | `query-memory` | D | yes (G4) |
 | Book settings | Edit draft (audit config, export draft), save | NONE | – | – | yes (G7) |
 | Export | Configure export, download | UI | `navigate-app` | UI | no |
-| Reader preview | Read, bookmarks, settings, full screen | UI | `open-reader`, `read-current-page` (TTS) | UI | no |
+| Reader preview | Read, bookmarks, settings, full screen | UI | `open-reader`, `read-aloud` (TTS) | UI | no |
 | Audit | Run (`executeAudit`), choose depth/auditors, abort | FULL | `run-audit`, `update-audit` | $ | ok |
 | Audit | Delete report | FULL | `delete-audit` (default OFF) | D | ok |
 | Audit | Filter findings | UI | `open-audit` (filters from words) | UI | ok |

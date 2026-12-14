@@ -15,6 +15,7 @@ import { useReadAloud } from "./panel/useReadAloud";
 import { useChatExport } from "./panel/useChatExport";
 import { useVoiceMode } from "./panel/useVoiceMode";
 import { usePanelVoice } from "./panel/usePanelVoice";
+import { useVoiceInput } from "./panel/useVoiceInput";
 import { useContextCompaction } from "./panel/useContextCompaction";
 import { useTurnRunner } from "./panel/useTurnRunner";
 import { useBrainstormTurn } from "./panel/useBrainstormTurn";
@@ -47,6 +48,7 @@ export function AssistantPanel() {
   const c = {} as PanelCtx;
   usePanelCore(c);
   usePanelVoice(c);
+  useVoiceInput(c);
   usePanelLifecycle(c);
   usePanelContext(c);
   useChatPersistence(c);

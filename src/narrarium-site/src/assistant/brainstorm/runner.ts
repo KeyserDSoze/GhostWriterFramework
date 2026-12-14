@@ -17,6 +17,8 @@ import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTo
 import { copilotToolRegistry } from "@/assistant/tools/registry";
 import { TOOL_RESULTS_WARNING } from "@/assistant/toolResults";
 import { MAX_TOOL_ROUNDS, clipToolResults, parseToolTurn, runToolLoop, type ToolTurn } from "@/assistant/toolLoop";
+import { type SpokenTurnEvents, voiceSystemBlock, withVoice } from "@/assistant/spokenTurn";
+import { createFieldDeltaReader, resolveSpoken } from "@/assistant/voice/spokenStream";
 import { splitPrompt } from "@/assistant/promptMaterial";
 import { conversationText } from "@/assistant/contextBudget";
 import { classifyMutationIntent } from "@/assistant/mutationIntent";
@@ -54,6 +56,12 @@ export interface BrainstormPromptInput {
   scope?: ScopeDefinition | null;
   /** What the Design tools of the Studio work on: the book of the request, as the Copilot's tools have it. Without it only Brainstorming's own tools are there. */
   pageEnv?: PageEnv | null;
+  /** A voice turn, as the Copilot's: the answer carries `spoken` (first), told apart from the written reply; a text turn is asked exactly as ever. */
+  voice?: boolean;
+  /** What is to be said, one segment per round (see `SpokenTurnEvents`); the rule fallback arrives as the last segment when the model gave none. */
+  onSpoken?: SpokenTurnEvents["onSpoken"];
+  /** A tool of the turn is about to run. */
+  onToolCall?: SpokenTurnEvents["onToolCall"];
 }
 
 /** A request that asks to make the chapters (or the entries of the Synopsis) from what was pasted: «crea i capitoli basandoti su questo testo», «turn this into the synopsis». */
@@ -124,8 +132,11 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
 
   // The book first, then the conversation, then the request and what the tools read: each turn of a conversation, and each round of a turn, has in common with the one before everything up to where it differs,
   // which a provider that caches the start of a prompt serves from its cache (with the request first, as it was, they had in common only the instructions). The words are the same as before; only their order is not.
+  const voice = input.voice === true;
+  // The author's last turn was a decision they answer now (by voice): the same line the Copilot's system message carries.
+  const decisionMarker = voice ? voiceSystemBlock(input.history, "tool", instruction).trimEnd() : "";
   const messages = (results: readonly string[], last: boolean): LlmMessage[] => [
-    { role: "system", content: `${brainstormSystemPrompt(language, compactToolLines(design))}${input.scope ? `\n\n${scopeBrief(input.scope, i18n.getFixedT("en"))}` : ""}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
+    { role: "system", content: `${brainstormSystemPrompt(language, compactToolLines(design), { voice })}${input.scope ? `\n\n${scopeBrief(input.scope, i18n.getFixedT("en"))}` : ""}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${decisionMarker}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
     {
       role: "user",
       content: [
@@ -144,11 +155,41 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
     },
   ];
 
+  // What the model said aloud in the round that is running, and the words of the answering round: only these stand for the message.
+  let narrated = false;
+  let answerSpoken = "";
   const { answer, proposal, final, notes, refused: refusedTools } = await runToolLoop({
-    ask: async (results, last) => parseToolTurn(await completeTextRouted(input.settings, messages(results, last), BRAINSTORMING_CAPABILITY, { accountScope: input.accountScope, signal: input.signal, label: BRAINSTORMING_CAPABILITY })),
+    ask: async (results, last) => {
+      const spoken = createFieldDeltaReader("spoken");
+      let heard = "";
+      let closed = false;
+      const say = (delta: string, done: boolean) => {
+        if (closed || (!delta && !done)) return;
+        heard += delta;
+        if (delta) narrated = true;
+        input.onSpoken?.(delta, done);
+        if (done) closed = true;
+      };
+      narrated = false;
+      const raw = await completeTextRouted(input.settings, messages(results, last), BRAINSTORMING_CAPABILITY, {
+        accountScope: input.accountScope,
+        signal: input.signal,
+        label: BRAINSTORMING_CAPABILITY,
+        // The text of the JSON so far: `spoken` is said as it arrives. A candidate that failed starts its text over, and so does the reader.
+        ...(voice && input.onSpoken ? { onText: (text: string) => { if (!text) { heard = ""; closed = false; narrated = false; return; } const progress = spoken.read(text); say(progress.delta, progress.complete); } } : {}),
+      });
+      const turn = parseToolTurn(raw);
+      if (voice) {
+        // What did not stream (a call that came whole, or a model that wrote `spoken` last) is said now, and the segment closed.
+        const full = turn.spoken ?? "";
+        if (heard || full) say(full.startsWith(heard) ? full.slice(heard.length) : "", true);
+        answerSpoken = turn.calls.length ? "" : full;
+      }
+      return turn;
+    },
     run: (call) => designRegistry.has(call.tool) && pageEnv ? runScopedTool(designRegistry, call, pageEnv, (name) => `There is no tool «${name}».`) : runBrainstormTool(call, env),
     // One line per tool while it runs, as the Copilot's progress text has it.
-    ...(onText ? { onCall: (call: { tool: string }, said: string) => onText([said, italian ? `_Eseguo ${call.tool}…_` : `_Running ${call.tool}…_`].filter(Boolean).join("\n\n")) } : {}),
+    ...(onText || voice ? { onCall: (call: { tool: string }, said: string) => { input.onToolCall?.(call.tool, narrated); onText?.([said, italian ? `_Eseguo ${call.tool}…_` : `_Running ${call.tool}…_`].filter(Boolean).join("\n\n")); } } : {}),
     unescape: unescapePromptData,
   });
 
@@ -156,8 +197,16 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
     ? (italian ? `_Brainstorming non ha ${refusedTools.map((tool) => `«${tool}»`).join(", ")}: non è stato eseguito nulla._` : `_Brainstorming has no ${refusedTools.map((tool) => `«${tool}»`).join(", ")}: nothing of it was run._`)
     : "";
   // A tool that answered the author itself ends the turn with its message, after what the room said.
-  if (final) return { ...final, text: [...room, final.text].filter(Boolean).join("\n\n") };
+  if (final) return spokenMessage({ ...final, text: [...room, final.text].filter(Boolean).join("\n\n") }, "");
   // The voices of the room first, each as its own character, then Brainstorming's synthesis of them.
   const text = [...room, answer || (italian ? "Non ho una risposta da darti: riprova con altre parole." : "I have no answer for that: try asking in other words."), ...notes, proposal?.text ?? "", refusal].filter(Boolean).join("\n\n");
-  return { ...reply(text), ...(proposal?.action ? { action: proposal.action } : {}) };
+  return spokenMessage({ ...reply(text), ...(proposal?.action ? { action: proposal.action } : {}) }, proposal ? "" : answerSpoken);
+
+  /** A voice turn: its message says it was by voice, what was said (the model's own words, or the rule fallback on the written text, said as the last segment) and whether the author must choose. */
+  function spokenMessage(message: AssistantMessage, own: string): AssistantMessage {
+    if (!voice) return message;
+    const resolved = resolveSpoken(own, message.text, { language });
+    if (resolved.source === "fallback") input.onSpoken?.(resolved.text, true);
+    return withVoice(message, resolved.text, resolved.source === "model");
+  }
 }

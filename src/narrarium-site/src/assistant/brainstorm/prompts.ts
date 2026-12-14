@@ -1,4 +1,5 @@
 import { brainstormToolLines } from "@/assistant/pages/planning";
+import { VOICE_LOOP_INSTRUCTION } from "@/assistant/spokenTurn";
 
 /**
  * Brainstorming's instructions: a creative partner for the big design of the book (premise, arcs, pacing, stakes, structure), in the language of the
@@ -32,9 +33,12 @@ const IDEATION: Record<BrainstormLanguage, string> = {
 };
 
 /** How to answer and which tools exist: the same for both languages, since the model reads the names and the JSON as they are. */
-function toolsSection(designTools: readonly string[] = []): string {
+function toolsSection(designTools: readonly string[] = [], voice = false): string {
   return [
-    "HOW YOU ANSWER: one JSON object and nothing else, {\"reply\":\"what you tell the author, in Markdown\",\"calls\":[{\"tool\":\"<name>\",\"args\":{…}}]}. \"calls\" may be empty, and most turns need none.",
+    // In a voice turn the object carries `spoken` first (the model writes in the order of the schema, so it is heard before the written reply is done).
+    voice
+      ? `HOW YOU ANSWER: one JSON object and nothing else, {"spoken":"what the author hears","reply":"what you tell the author, in Markdown","calls":[{"tool":"<name>","args":{…}}]}. "calls" may be empty, and most turns need none.\n${VOICE_LOOP_INSTRUCTION}`
+      : "HOW YOU ANSWER: one JSON object and nothing else, {\"reply\":\"what you tell the author, in Markdown\",\"calls\":[{\"tool\":\"<name>\",\"args\":{…}}]}. \"calls\" may be empty, and most turns need none.",
     "YOUR TOOLS, the only ones that exist:",
     ...brainstormToolLines(),
     ...(designTools.length ? [`The Design tools of the Studio, with their arguments (they work on the design of the book only, never on Scripts, prose or chapters): each one that changes the book or spends AI credits proposes it on a card the author confirms, with the cost, and nothing runs before; one proposal per turn:`, ...designTools] : []),
@@ -46,6 +50,6 @@ function toolsSection(designTools: readonly string[] = []): string {
 }
 
 /** Brainstorming's system prompt in its language, with its tools. */
-export function brainstormSystemPrompt(language: BrainstormLanguage, designTools: readonly string[] = []): string {
-  return `${IDEATION[language]}\n\n${toolsSection(designTools)}`;
+export function brainstormSystemPrompt(language: BrainstormLanguage, designTools: readonly string[] = [], options: { voice?: boolean } = {}): string {
+  return `${IDEATION[language]}\n\n${toolsSection(designTools, options.voice === true)}`;
 }

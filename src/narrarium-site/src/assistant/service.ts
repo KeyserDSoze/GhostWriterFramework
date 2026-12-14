@@ -2,6 +2,8 @@ import { type AppSettings, type BookEntry, type ChatCapability } from "@/types/s
 import { type AssistantAttachment, type AssistantMessage } from "@/assistant/store";
 import { type AttachmentImportTarget } from "@/assistant/attachmentImport";
 import { type CatalogueArgs, catalogueArgsLine } from "@/assistant/catalogueArgs";
+import { resolveReadAloudAction } from "@/assistant/planner";
+import { type LiveReadingState, detectLiveVoiceCommand, plainConfirmation } from "@/assistant/liveStrofe";
 import { type CopilotToolRuntimeContext, assertToolExecutionResult, evaluateToolContract, missingToolRequirementsMessage } from "@/assistant/tools/runtimeContract";
 import { ENVIRONMENT_TOOL_IDS, isEnvironmentToolId } from "@/assistant/environment/ids";
 import { type LoadedWriterContext } from "@/assistant/context";
@@ -26,7 +28,7 @@ import { buildSystemMessage, buildUserMessage } from "@/assistant/writers/prompt
 import { cancelFeedbackRewrite, feedbackRewriteNavigation } from "@/assistant/writers/feedbackRewrite";
 import { createChapterFromPrompt, createDraftFromPrompt, createEntityFromPrompt, createParagraphFromPrompt, createScriptFromPrompt, importAttachmentsIntoBook, proposeEntityFromResearch, runDeepResearchFromPrompt } from "@/assistant/writers/create";
 import { createContextNote, searchCurrentBook } from "@/assistant/writers/notes";
-import { createPullRequestFromPrompt, listBranchesMessage, listCommitsMessage, listPullRequestsMessage, navigateFromPrompt, openReaderNavigation, readCurrentPageFromPrompt, showBranchDiffMessage, switchBookBranchFromPrompt } from "@/assistant/writers/repository";
+import { createPullRequestFromPrompt, listBranchesMessage, listCommitsMessage, liveVoiceCommandMessage, listPullRequestsMessage, navigateFromPrompt, openReaderNavigation, readCurrentPageFromPrompt, showBranchDiffMessage, switchBookBranchFromPrompt } from "@/assistant/writers/repository";
 import { createSimulatedReaderFromPrompt, evaluateWithReadersFromPrompt, listSimulatedReaders, openReaderEvaluationsFromContext, summarizeReaderEvaluationsFromPrompt, toggleSimulatedReaderFromPrompt } from "@/assistant/writers/readers";
 import { getBodyInfo, getBookInfo, getCanonEntityInfo, getChapterInfo, getFrontmatterInfo, getParagraphInfo, requestDeleteEntity, requestDeleteNote, requestDeleteParagraph, requestDeleteReaderEvaluation } from "@/assistant/writers/info";
 import { makeAssistantMessage, promptIsItalian } from "@/assistant/writers/messages";
@@ -58,6 +60,8 @@ type AssistantPromptInput = {
     requestOwner?: { requestId: string; sessionId: string };
     accountScope: string | null;
     capability?: ChatCapability;
+    /** What the author is listening to now (see `PromptInput.liveReading`): given by the panel, which holds the reading. */
+    liveReading?: LiveReadingState;
 } & SpokenTurnEvents;
 
 /**
@@ -94,6 +98,7 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
     requestOwner,
     accountScope,
     capability,
+    liveReading,
   } = input;
   // A text the author pasted and set apart as material («Use this text as material») is not an attachment of the limits of the files: it is material, as one pasted in the message.
   const attachments = constrainAttachmentsToTokenBudget(rawAttachments.filter((attachment) => !attachment.material), selectedAttachmentTokenBudget(settings));
@@ -125,6 +130,7 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
     ...(voice ? { voice, ...(loopText ? { loopText } : {}), ...(onSpoken ? { onSpoken } : {}), ...(onToolCall ? { onToolCall } : {}) } : {}),
     ...(capability ? { capability } : {}),
     ...(material ? { material } : {}),
+    ...(liveReading ? { liveReading } : {}),
   };
   // Handlers are not invoked until prerequisite checks pass; constructing them here lets capability reporting use the real map.
   const book = selectedBook as BookEntry;
@@ -149,7 +155,9 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
     "answer-from-context": () => answerFromContext({ ...promptInput, book, token }),
     "open-reader": () => openReaderNavigation({ ...promptInput, book }),
     "navigate": () => navigateFromPrompt({ ...promptInput, book: selectedBook }),
-    "read-current-page": () => readCurrentPageFromPrompt({ ...promptInput, book }),
+    "read-aloud": () => readCurrentPageFromPrompt({ ...promptInput, book }),
+    "repeat-strofe": () => liveVoiceCommandMessage("repeat-strofe", promptInput),
+    "rewrite-strofe": () => liveVoiceCommandMessage("rewrite-strofe", promptInput),
     "list-simulated-readers": () => listSimulatedReaders({ ...promptInput, book, branch, token }),
     "create-simulated-reader": () => writeAtOnce("create-simulated-reader", { ...promptInput, book, branch, token }, (input) => createSimulatedReaderFromPrompt(input)),
     "toggle-simulated-reader": () => writeAtOnce("toggle-simulated-reader", { ...promptInput, book, branch, token }, (input) => toggleSimulatedReaderFromPrompt(input)),
@@ -207,7 +215,7 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
   assertExecutableHandlerMap(handlers);
 
   const availableHandlerIds = new Set(Object.keys(handlers));
-  const runtime: CopilotToolRuntimeContext = { settings, book: selectedBook, token, branch, context, attachments, attachmentTarget };
+  const runtime: CopilotToolRuntimeContext = { settings, book: selectedBook, token, branch, context, attachments, attachmentTarget, ...(liveReading ? { liveReading } : {}) };
   const executeTool = async (toolId: string, mutationIntent?: MutationIntent, toolArgs?: CatalogueArgs): Promise<AssistantMessage> => {
     ensureBuiltinCopilotToolsRegistered();
     const tool = copilotToolRegistry.get(toolId);
@@ -262,6 +270,11 @@ async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage>
   // A model that calls tools chooses them itself (the page's first); the keyword rules below choose for one that cannot.
   const looped = await runWithTools({ ...promptInput, book: selectedBook, token }, executeTool, (tool) => isCopilotToolEnabled(settings, tool) && evaluateToolContract(tool, runtime).available);
   if (looped) return looped;
+  // The commands of the live reading (repeat the last stanzas, rewrite them, answer the proposal) for a model that cannot call tools: the same tools, chosen by their words.
+  const live = liveReading ? detectLiveVoiceCommand(prompt, liveReading) : null;
+  if (live && (live.command.op !== "answer" || plainConfirmation(prompt))) return executeTool(live.tool);
+  // «Read chapter 3», «leggi questo paragrafo»: the same, for the reading (the keywords of the tool alone do not name a chapter).
+  if (selectedBook && resolveReadAloudAction(prompt, context, selectedBook.id)) return executeTool("read-aloud");
   // The page's own rule comes before the general ones.
   const pageToolId = page?.capability.fallbackToolId?.(prompt);
   if (pageToolId) return executeTool(pageToolId);
@@ -306,7 +319,7 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
   // A request that names a chapter or a paragraph the book does not have is answered by the keyword rules, as it always was. On the Synopsis (and whenever
   // the request names it) «chapter N» is an entry of the Synopsis, which a planned chapter has before it is written: that is no missing chapter.
   const outlineChapter = input.context.route ? resolveChapterReference(input.prompt, input.context.route)?.target === "outline" : false;
-  if (!routeCallsTools(input.settings) || (!outlineChapter && unresolvedTargetMessage(input))) return null;
+  if (!routeCallsTools(input.settings, input.voice ? "voice" : "copilot") || (!outlineChapter && unresolvedTargetMessage(input))) return null;
   ensureBuiltinCopilotToolsRegistered();
   await input.page?.readState?.();
   // The tools of the three environments take arguments (the units, the preset, the text of an instruction): the model calls them with them, and a tool turned

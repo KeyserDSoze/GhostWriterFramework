@@ -41,7 +41,9 @@ export function canonicalAssistantActionToolIds(action: AssistantAction): string
     case "confirm-create-pull-request":
       return ["create-pull-request"];
     case "read-aloud":
-      return ["read-current-page"];
+      return ["read-aloud"];
+    case "live-voice":
+      return action.op === "repeat" ? ["repeat-strofe"] : ["rewrite-strofe"];
     case "confirm-delete":
       if (action.target === "note") return ["delete-current-note"];
       if (action.target === "paragraph") return ["delete-current-paragraph"];

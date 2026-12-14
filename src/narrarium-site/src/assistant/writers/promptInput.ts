@@ -1,3 +1,4 @@
+import { type LiveReadingState } from "@/assistant/liveStrofe";
 import { type AppSettings, type ChatCapability } from "@/types/settings";
 import { type AssistantAttachment, type AssistantMessage } from "@/assistant/store";
 import { type AttachmentImportTarget } from "@/assistant/attachmentImport";
@@ -58,4 +59,6 @@ export type PromptInput = {
   capability?: ChatCapability;
   /** What the model that called a tool of the catalogue said of its target and focus (see `catalogueArgs`): it only says which chapter or paragraph, never whether the tool may run. */
   toolArgs?: CatalogueArgs;
+  /** What the author is listening to now (the stanzas of a reading, a rewrite waiting for their answer): the tools of the live reading exist only then. */
+  liveReading?: LiveReadingState;
 };

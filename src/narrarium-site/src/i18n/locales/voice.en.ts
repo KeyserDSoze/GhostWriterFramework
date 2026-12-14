@@ -91,7 +91,10 @@ const voiceEn = {
       close: "Close voice",
       backToChat: "Back to chat",
     },
+    modeChip: "Mode: {{mode}}",
     interruptedChip: "interrupted",
+    answerLabel: "The written answer",
+    answerEmpty: "The written answer will appear here.",
     interruptedLabel: "This answer was interrupted before it was finished",
     headphones: {
       advice: "Hands-free works best with headphones: the microphone can hear the speakers.",
@@ -111,6 +114,9 @@ const voiceEn = {
     privacy: {
       title: "Where your voice goes",
       body: "With an AI route, your recording is sent to {{sttProvider}} to be turned into text, and the sentences to be spoken are sent to {{ttsProvider}}. Narrarium stores no audio, only the text of the conversation.",
+      bodyStt: "With an AI route, your recording is sent to {{sttProvider}} to be turned into text. Narrarium stores no audio, only the text of the conversation.",
+      bodyTts: "The sentences to be spoken are sent to {{ttsProvider}}. Narrarium stores no audio, only the text of the conversation.",
+      localOnly: "Both the recognition and the voice are the browser's: nothing is sent to an AI provider. Narrarium stores no audio, only the text of the conversation.",
       browser: "With the browser engine, recognition may be done by your browser's vendor: Chrome, for example, sends the audio to Google.",
       accept: "Understood",
       learnMore: "Change the routes",

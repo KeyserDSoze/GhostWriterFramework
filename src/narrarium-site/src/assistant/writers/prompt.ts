@@ -13,7 +13,7 @@ import { type PromptInput } from "./promptInput";
  * starts with a `<spoken>` block) or `none` (the default: a request that writes something has nothing to say aloud). A text turn adds nothing.
  */
 export function buildSystemMessage(input: PromptInput, instruction: string, taskLanguage?: "book" | "user", voiceRoute: "tool" | "tag" | "none" = "none"): LlmMessage {
-  const spokenInstruction = input.voice ? voiceSystemBlock(input.history, voiceRoute) : "";
+  const spokenInstruction = input.voice ? voiceSystemBlock(input.history, voiceRoute, input.prompt) : "";
   const chapterRule = input.context.route ? chapterTargetInstruction(input.context.route) : "";
   const page = input.page ? `\n\n${input.page.instruction}` : "";
   return { role: "system", content: `${instruction}${page}${chapterRule ? `\n\n${chapterRule}` : ""}${spokenInstruction}${languageInstruction(input, taskLanguage)}\n\n${systemContextBundle(input)}` };

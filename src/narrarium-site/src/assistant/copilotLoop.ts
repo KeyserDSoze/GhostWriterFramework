@@ -30,8 +30,8 @@ import type { AppSettings } from "@/types/settings";
 export const COPILOT_TURN_TOOL = "copilot_turn";
 
 /** Whether the Copilot's route has a model that calls tools: a model marked as without tool calls is left to the keyword rules, as is Microsoft 365 Copilot. */
-export function routeCallsTools(settings: AppSettings): boolean {
-  return resolveTaskCandidates(settings, "copilot").some((candidate) => Boolean(candidate.integration && candidate.model) && candidate.integration!.provider !== "m365_copilot" && candidate.supportsToolCalls !== false);
+export function routeCallsTools(settings: AppSettings, task: "copilot" | "voice" = "copilot"): boolean {
+  return resolveTaskCandidates(settings, task).some((candidate) => Boolean(candidate.integration && candidate.model) && candidate.integration!.provider !== "m365_copilot" && candidate.supportsToolCalls !== false);
 }
 
 /** The function of every turn. `tool` is a plain string checked when the call runs (an id the request listed, `tools_of`, or one it found with it), not a list of every id there is. */
@@ -202,7 +202,7 @@ export async function runCopilotLoop(input: CopilotLoopInput): Promise<Assistant
         results.length ? untrustedData("repository_content", `TOOL RESULTS:\n${clipToolResults(results.join("\n\n"))}`, TOOL_RESULTS_WARNING) : "",
       ].filter(Boolean).join("\n\n");
       const messages = input.messages(last ? `${instruction}\n\nThis is your last round: answer the author now, with no calls.` : instruction, request);
-      const response = await completeToolRouted<unknown>(input.settings, messages, "copilot", tool, {
+      const response = await completeToolRouted<unknown>(input.settings, messages, voice ? "voice" : "copilot", tool, {
         accountScope: input.accountScope,
         signal: input.signal,
         label: "copilot:turn",

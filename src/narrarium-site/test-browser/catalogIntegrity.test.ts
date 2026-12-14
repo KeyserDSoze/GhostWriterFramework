@@ -52,7 +52,10 @@ const EXPECTED_PREREQUISITES: Record<string, CopilotToolPrerequisite[]> = {
   "set-audit-finding-status": ["book open", "context loaded"],
   "deep-research": ["book open", "context loaded"],
   "create-from-research": ["book open", "research available", "context loaded"],
-  "read-current-page": ["current page", "book open", "context loaded"],
+  "read-aloud": ["current page", "book open", "context loaded"],
+  // The tools of the live reading exist only while something was read aloud (what the panel tells the turn).
+  "repeat-strofe": ["live reading"],
+  "rewrite-strofe": ["live reading"],
   // The tools of the three environments (§10) work on the book's working copy, never on a credential.
   "unit-status": ["book open", "context loaded"],
   "consolidate-units": ["book open", "context loaded"],
@@ -181,6 +184,18 @@ describe("Copilot catalog integrity", () => {
         expect(evaluateToolContract(tool, runtime(emptyContext, "token")).missing, tool.id).toContain("context loaded");
       }
     }
+  });
+
+  it("offers the tools of the live reading only while something was read aloud, and only with an LLM for the rewrite", () => {
+    const context = { route: { kind: "book", bookId: "book-id" }, branchReady: true, branch: "main", structure: { defaultBranch: "main" }, chapter: null, paragraph: null, relevantFiles: [] } as unknown as LoadedWriterContext;
+    const book = { id: "book-id", name: "Book", owner: "owner", repo: "repo", tokenIndex: null, addedAt: "now" };
+    const repeat = BUILTIN_TOOLS.find((tool) => tool.id === "repeat-strofe")!;
+    const rewrite = BUILTIN_TOOLS.find((tool) => tool.id === "rewrite-strofe")!;
+    const base = { settings, book, token: "", branch: "main", context, attachments: [] };
+    expect(evaluateToolContract(repeat, base).missing).toEqual(["live reading"]);
+    expect(evaluateToolContract(repeat, { ...base, liveReading: { strofe: 0, pendingRewrite: false } }).available).toBe(false);
+    expect(evaluateToolContract(repeat, { ...base, liveReading: { strofe: 3, pendingRewrite: false } }).available).toBe(true);
+    expect(evaluateToolContract(rewrite, { ...base, liveReading: { strofe: 3, pendingRewrite: false } }).missing).toEqual(["configured compatible AI model"]);
   });
 
   it.each([
