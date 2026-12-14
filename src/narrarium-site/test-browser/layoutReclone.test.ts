@@ -28,6 +28,7 @@ import { buildLocalBookStructure, getLocalFile, listDirtyLocalFiles, listLocalFi
 import { inBook, workingCopyOwnerId } from "@/repository/bookLocator";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { recloneLocalWorkingCopy } from "@/repository/repositoryService";
+import { isRepositoryLayoutError } from "@/repository/repositoryLayoutError";
 import { useAuthStore } from "@/store/authStore";
 import { resetLocalWorkspace } from "./helpers/localFirst";
 import { createLayoutProjectClone, layoutProjectFiles } from "./helpers/layoutProject";
@@ -49,6 +50,7 @@ test("a working copy of a book at the root of its repository is re-cloned after 
   const project = await createLayoutProjectClone({ files: oldFiles });
   const entry = { ...project.one, root: undefined, bookUid: undefined, projectId: undefined } as typeof project.one;
   const migrated = Object.fromEntries(Object.entries(layoutProjectFiles()).filter(([path]) => !path.startsWith("books/book_002/") && !path.startsWith("sagas/")));
+  migrated["project.md"] = migrated["project.md"].replace(/\n  - uid: bk-7g8h9i0j1k2l[\s\S]*?(?=\n[a-z]|\n---)/, "").replace(/\nsagas:[\s\S]*?(?=\n---)/, "");
   const files = new Map(Object.entries(migrated).map(([path, text]) => [path, { sha: `new-${path}`, text }]));
   octokit.getRepo.mockResolvedValue({ data: { default_branch: "main", private: true } });
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "migrated-head" } } });
@@ -56,7 +58,12 @@ test("a working copy of a book at the root of its repository is re-cloned after 
   octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [...files].map(([path, file]) => ({ type: "blob", path, sha: file.sha })) } });
   octokit.getBlob.mockImplementation(async ({ file_sha }: { file_sha: string }) => ({ data: { encoding: "base64", content: base64([...files.values()].find((f) => f.sha === file_sha)?.text ?? "") } }));
 
-  const result = await recloneLocalWorkingCopy({ bookId: workingCopyOwnerId(entry), book: entry, token: project.token, accountIdentity: identity, branch: project.branch });
+  const reclone = (book: typeof entry) => recloneLocalWorkingCopy({ bookId: workingCopyOwnerId(book), book, token: project.token, accountIdentity: identity, branch: project.branch });
+  // The entry has no folder yet: the project names it, and the caller corrects the entry and runs again (the status dialog does).
+  const refused = await reclone(entry).catch((error: unknown) => error);
+  expect(isRepositoryLayoutError(refused) && refused.healed).toMatchObject({ root: "books/book_001" });
+  const healed = (refused as { healed: { root: string; bookUid?: string } }).healed;
+  const result = await reclone({ ...entry, root: healed.root, ...(healed.bookUid ? { bookUid: healed.bookUid } : {}) });
 
   const paths = (await listLocalFiles(project.meta.id)).map((file) => file.path);
   expect(paths).toContain("books/book_001/book.md");

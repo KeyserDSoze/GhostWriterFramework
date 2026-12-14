@@ -34,7 +34,7 @@ test("the template tree: the book moves, the tooling stays, scripts/ is split, a
   const fixture = templateTree();
   const { plan, after } = migrate(fixture);
   assert.deepEqual(plan.entity, { kind: "book", folder: "book_001", root: "books/book_001", uid: "bk-000000000001", title: "Alessandro" });
-  assert.deepEqual(plan.moves.map((move) => move.from), ["assets", "autopilot", "book.md", "chapters", "characters", "context.md", "editorial", "memory", "outline", "plot.md"]);
+  assert.deepEqual(plan.moves.map((move) => move.from), ["assets", "autopilot", "book.md", "build", "chapters", "characters", "context.md", "editorial", "manuscript.yaml", "memory", "outline", "plot.md"]);
   assert.deepEqual(plan.splits, [{ folder: "scripts", toBook: ["scripts/001-first/001-opening.md"], stay: ["scripts/build_manuscript.py", "scripts/requirements-manuscript.txt", "scripts/run-manuscript.mjs"] }]);
   assert.deepEqual(plan.unknown, []);
   assert.ok(after["books/book_001/scripts/001-first/001-opening.md"]);
@@ -54,7 +54,7 @@ test("the template tree: the book moves, the tooling stays, scripts/ is split, a
   ]);
   assert.equal(after["reader/.env"], "NARRARIUM_BOOK_ROOT=../books/book_001\n# NARRARIUM_READER_CANON_MODE=full\n");
   assert.equal(after["reader/scripts/book-config.mjs"], 'export const defaultBookRoot = "../books/book_001";\n');
-  assert.match(after[".github/workflows/deploy-reader-pages.yml"], /NARRARIUM_BOOK_ROOT: \.\/books\/book_001\n/);
+  assert.match(after[".github/workflows/deploy-reader-pages.yml"], /NARRARIUM_BOOK_ROOT: \.\.\/books\/book_001\n/);
   assert.equal(after["books/book_001/book.md"], fixture.files["book.md"].replace("---\n", "---\nuid: bk-000000000001\n"));
   assert.equal(readProjectManifest(after["project.md"]).manifest.books[0].folder, "book_001");
 });
@@ -143,6 +143,21 @@ test("classification: the tables are disjoint and scripts/ is split by file", ()
   assert.equal(classifyPath("README.md").level, "project");
   assert.equal(classifyPath(".github/workflows/x.yml").level, "project");
   assert.equal(classifyPath("LICENSE").level, "unknown");
+  assert.equal(classifyPath("manuscript.yaml").level, "book");
+  assert.equal(classifyPath("manuscript.yml").level, "book");
+  assert.equal(classifyPath("build/manuscript.docx").level, "book");
+  assert.equal(classifyPath("build").level, "unknown");
+});
+
+test("the manuscript export is the book's: manuscript.yaml and build/ move into the entity", () => {
+  const fixture = templateTree();
+  const { plan, after } = migrate(fixture);
+  assert.ok(plan.moves.some((move) => move.from === "manuscript.yaml" && move.type === "blob"));
+  assert.ok(plan.moves.some((move) => move.from === "build" && move.type === "tree"));
+  assert.equal(layoutTargetOf(plan, "build/manuscript.docx"), "books/book_001/build/manuscript.docx");
+  assert.equal(after["books/book_001/manuscript.yaml"], fixture.files["manuscript.yaml"]);
+  assert.ok(!("manuscript.yaml" in after));
+  assert.ok(!plan.warnings.some((warning) => warning.code === "unknown_entry"));
 });
 
 test("idempotence: the plan of a migrated tree is empty, for every fixture that migrates", () => {
@@ -242,6 +257,37 @@ test("verifier: project.md missing, broken, or not listing the entity", async ()
     files["project.md"] = serializeProjectManifest({ ...manifest, books: [{ ...manifest.books[0], uid: "bk-zzzzzzzzzzzz" }] });
   });
   assert.ok(codes(other).includes("project_entity_missing"));
+});
+
+test("verifier: a book that cannot be read before the migration is a coded problem, not a silent skip", async () => {
+  const fixture = templateTree();
+  const { plan, after } = migrate(fixture);
+  const before = new MemoryBookStore(fixture.files);
+  const original = before.list.bind(before);
+  let calls = 0;
+  before.list = async () => {
+    calls += 1;
+    if (calls > 1) throw new Error("the listing broke");
+    return original();
+  };
+  const result = await verifyLayoutMigration({ before, after: new MemoryBookStore(after), plan });
+  assert.ok(!result.ok);
+  assert.deepEqual(result.problems.filter((problem) => problem.code === "snapshot_unreadable").map((problem) => problem.message.startsWith("the book before the migration cannot be read: the listing broke")), [true]);
+});
+
+test("verifier: a book that cannot be read after the migration is also reported", async () => {
+  const fixture = templateTree();
+  const { plan, after } = migrate(fixture);
+  const broken = new MemoryBookStore(after);
+  const original = broken.list.bind(broken);
+  let calls = 0;
+  broken.list = async () => {
+    calls += 1;
+    if (calls > 1) throw new Error("the listing broke");
+    return original();
+  };
+  const result = await verifyLayoutMigration({ before: new MemoryBookStore(fixture.files), after: broken, plan });
+  assert.ok(codes(result).includes("snapshot_unreadable"));
 });
 
 test("verifier: a plan that is not executable verifies nothing", async () => {

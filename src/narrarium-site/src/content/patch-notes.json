@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.180.0",
+    "date": "2026-12-14",
+    "en": {
+      "title": "Every new book is a project; the library groups books and sagas; re-cloning a migrated book works",
+      "summary": "New books, sagas and volumes are created as projects (project.md with books/book_001…) in one repository. The library shows a project with several books or a saga as one card, and a project has its own page. A book that was migrated to the project layout can now be re-cloned from GitHub.",
+      "changes": [
+        "New book: creates a repository holding a project with one book. New saga: a project with the saga and no books yet. Add a book now adds it to an existing project (one atomic commit: the book folder and the project entry, and the saga's volume list), or starts a new project.",
+        "A saga and its volumes live in the same repository: adding, removing and reordering a volume is a single commit. Linking a book from another repository is no longer offered.",
+        "The library groups a project with several books or a saga into one card (open a book, add a book, open the saga); a project with a single book looks like a book. The new project page (/app/projects/…) lists its saga and books and repairs the library from project.md.",
+        "Fix: «Force re-clone» and «Re-clone local» on a book whose repository became a project failed with a generic message and left paragraphs empty; the book's folder is now read from project.md, the entry is corrected, and real layout errors are shown.",
+        "The manuscript settings (manuscript.yaml) and the build folder belong to each book, inside its folder."
+      ]
+    },
+    "it": {
+      "title": "Ogni libro nuovo è un progetto; la libreria raggruppa libri e saghe; il reclone di un libro migrato funziona",
+      "summary": "Libri, saghe e volumi nuovi si creano come progetti (project.md con books/book_001…) in un solo repository. La libreria mostra come una sola scheda un progetto con più libri o una saga, e il progetto ha una pagina propria. Un libro migrato al layout progetto ora si può riclonare da GitHub.",
+      "changes": [
+        "Nuovo libro: crea un repository con un progetto e un libro. Nuova saga: un progetto con la saga e senza libri. Aggiungi un libro lo aggiunge a un progetto esistente (un solo commit atomico: cartella del libro, voce nel progetto ed elenco dei volumi della saga) oppure apre un nuovo progetto.",
+        "Una saga e i suoi volumi vivono nello stesso repository: aggiungere, togliere e riordinare un volume è un solo commit. Il collegamento di un libro di un altro repository non è più offerto.",
+        "La libreria raggruppa in una scheda un progetto con più libri o una saga (apri un libro, aggiungi un libro, apri la saga); un progetto con un solo libro appare come un libro. La nuova pagina del progetto (/app/projects/…) elenca saga e libri e ripara la libreria da project.md.",
+        "Correzione: «Forza re-clone» e «Reclona locale» su un libro il cui repository è diventato un progetto fallivano con un messaggio generico e lasciavano i paragrafi vuoti; la cartella del libro ora si legge da project.md, la voce si corregge e gli errori di layout veri vengono mostrati.",
+        "Le impostazioni del manoscritto (manuscript.yaml) e la cartella build appartengono a ogni libro, dentro la sua cartella."
+      ]
+    }
+  },
+  {
     "version": "0.179.0",
     "date": "2026-12-14",
     "en": {

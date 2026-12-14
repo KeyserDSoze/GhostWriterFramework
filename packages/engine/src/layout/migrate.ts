@@ -115,7 +115,7 @@ const READER_ROOT_PATCHES: Array<{ path: string; pattern: RegExp; current: reado
   { path: "reader/.env", pattern: /^(NARRARIUM_BOOK_ROOT=)[ \t]*(["']?)([^\r\n"']*)\2[ \t]*(?=\r?$)/m, current: ["..", "../"], replace: (match, root) => `${match[1]}../${root}` },
   { path: "reader/scripts/book-config.mjs", pattern: /(defaultBookRoot\s*=\s*)(["'])([^"'\r\n]*)\2/, current: ["..", "../"], replace: (match, root) => `${match[1]}${match[2]}../${root}${match[2]}` },
   { path: "reader/src/lib/book-config.ts", pattern: /(defaultBookRoot\s*=\s*)(["'])([^"'\r\n]*)\2/, current: ["..", "../"], replace: (match, root) => `${match[1]}${match[2]}../${root}${match[2]}` },
-  { path: ".github/workflows/deploy-reader-pages.yml", pattern: /^([ \t]*NARRARIUM_BOOK_ROOT:[ \t]*)(["']?)([^\r\n"'#]*?)\2[ \t]*(?=\r?$)/m, current: [".", "./"], replace: (match, root) => `${match[1]}./${root}` },
+  { path: ".github/workflows/deploy-reader-pages.yml", pattern: /^([ \t]*NARRARIUM_BOOK_ROOT:[ \t]*)(["']?)([^\r\n"'#]*?)\2[ \t]*(?=\r?$)/m, current: [".", "./"], replace: (match, root) => `${match[1]}../${root}` },
 ];
 
 /** `raw` (the `book.md`) with `uid: <uid>` as its first key; every other byte kept. An empty `uid:` is filled in place. */
@@ -303,7 +303,7 @@ export function planLayoutMigration(input: LayoutPlanInput): LayoutPlan {
       if (raw === null || !match) continue;
       const value = match[3].trim();
       if (!patch.current.includes(value)) {
-        warnings.push(issue("reader_config_unrecognised", `${patch.path} points the reader at «${value}»: it is not changed, set it to ${patch.path.endsWith(".yml") ? "./" : "../"}${entity.root}`, patch.path));
+        warnings.push(issue("reader_config_unrecognised", `${patch.path} points the reader at «${value}»: it is not changed, set it to ../${entity.root}`, patch.path));
         continue;
       }
       writes.push({ path: patch.path, kind: "edit", commit: "identity", reason: "the reader's root", content: raw.slice(0, match.index) + patch.replace(match, entity.root) + raw.slice(match.index + match[0].length) });

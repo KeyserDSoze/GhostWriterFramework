@@ -17,6 +17,9 @@ export const BOOK_LEVEL_FILES: readonly string[] = Object.freeze([
   "director.md",
   "brainstormer.md",
   "evaluation-guidelines.md",
+  // The manuscript export is the book's: `scripts/build_manuscript.py` reads its settings from, and writes `build/` into, the book root.
+  "manuscript.yaml",
+  "manuscript.yml",
 ]);
 
 export const BOOK_LEVEL_FOLDERS: readonly string[] = Object.freeze([
@@ -57,6 +60,7 @@ export const BOOK_LEVEL_FOLDERS: readonly string[] = Object.freeze([
   "brainstormers",
   "evaluation-styles",
   "notes",
+  "build",
 ]);
 
 /** Every top-level name that moves with the book (files and folders). */
@@ -77,7 +81,6 @@ export const PROJECT_LEVEL_ENTRIES: ReadonlySet<string> = new Set([
   "package.json",
   "package-lock.json",
   "opencode.jsonc",
-  "manuscript.yaml",
   ".gitignore",
   ".gitattributes",
 ]);

@@ -58,7 +58,7 @@ export function templateTree(): LayoutFixture {
       "reader/.github/workflows/deploy-pages.yml": "name: nested\n",
       ".github/workflows/deploy-reader-pages.yml": "jobs:\n  build:\n    steps:\n      - name: Build reader site\n        env:\n          NARRARIUM_BOOK_ROOT: .\n          SITE_BASE: /x/\n        run: npm run build\n",
     },
-    binaries: { "assets/book/cover.png": 120_000, "assets/characters/alessandro.png": 80_000 },
+    binaries: { "assets/book/cover.png": 120_000, "assets/characters/alessandro.png": 80_000, "build/manuscript.docx": 60_000 },
   };
 }
 

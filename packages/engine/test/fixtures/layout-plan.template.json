@@ -26,6 +26,11 @@
       "type": "blob"
     },
     {
+      "from": "build",
+      "to": "books/book_001/build",
+      "type": "tree"
+    },
+    {
       "from": "chapters",
       "to": "books/book_001/chapters",
       "type": "tree"
@@ -44,6 +49,11 @@
       "from": "editorial",
       "to": "books/book_001/editorial",
       "type": "tree"
+    },
+    {
+      "from": "manuscript.yaml",
+      "to": "books/book_001/manuscript.yaml",
+      "type": "blob"
     },
     {
       "from": "memory",
@@ -81,7 +91,6 @@
     ".opencode",
     ".vscode",
     "README.md",
-    "manuscript.yaml",
     "opencode.jsonc",
     "package.json",
     "reader",
@@ -101,7 +110,7 @@
       "kind": "edit",
       "commit": "identity",
       "reason": "the reader's root",
-      "content": "jobs:\n  build:\n    steps:\n      - name: Build reader site\n        env:\n          NARRARIUM_BOOK_ROOT: ./books/book_001\n          SITE_BASE: /x/\n        run: npm run build\n"
+      "content": "jobs:\n  build:\n    steps:\n      - name: Build reader site\n        env:\n          NARRARIUM_BOOK_ROOT: ../books/book_001\n          SITE_BASE: /x/\n        run: npm run build\n"
     },
     {
       "path": "books/book_001/book.md",
@@ -145,11 +154,11 @@
   "warnings": [],
   "refusals": [],
   "counts": {
-    "files": 31,
-    "bytes": 200814,
-    "topLevelEntries": 21,
-    "moved": 14,
-    "stayed": 17,
+    "files": 32,
+    "bytes": 260814,
+    "topLevelEntries": 22,
+    "moved": 16,
+    "stayed": 16,
     "unknown": 0,
     "edited": 5
   }

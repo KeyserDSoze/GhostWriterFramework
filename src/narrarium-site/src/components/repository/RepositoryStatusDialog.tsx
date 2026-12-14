@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import type { BookEntry, AppSettings } from "@/types/settings";
+import { isRepositoryLayoutError } from "@/repository/repositoryLayoutError";
+import { useSettingsStore } from "@/store/settingsStore";
 import { bookStorageMode, resolveBookToken } from "@/types/settings";
 import { buildLocalBookStructure, deleteLocalRecoverySnapshot, effectiveRemoteStatus, type LocalRepoLogEntry, type LocalRepoLogKind, type LocalRepositoryDiagnostic, type LocalRepositoryFile, type LocalRepositoryMeta, type LocalRepositoryRecovery, type LocalRepoStatus } from "@/repository/localRepository";
 import { commitLocalChanges, ensureLocalBookStructure, fetchRemoteStatus, forceRecloneLocalWorkingCopy, overwriteRemoteWithLocal, pullRemoteChanges, recloneLocalWorkingCopy, removeLocalWorkingCopy, restoreLocalFilesToBase, restoreRepositoryRecovery, checkRepositoryTokenHealth } from "@/repository/repositoryService";
@@ -173,9 +175,23 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
   }
 
   function maintenanceErrorText(error: unknown): string {
+    if (isRepositoryLayoutError(error)) return error.message;
     return error instanceof RepositoryMaintenanceError
       ? t(`repoStatus.maintenanceErrors.${error.code}`)
       : t("repoStatus.maintenanceErrors.UNKNOWN");
+  }
+
+  /** An entry from before its repository became a project has no folder: the project.md names it, the entry is corrected and the operation runs again once. */
+  async function withHealedEntry<T>(run: (entry: BookEntry) => Promise<T>): Promise<T> {
+    if (!book) throw new Error("No book");
+    try { return await run(book); } catch (error) {
+      if (!isRepositoryLayoutError(error) || !error.healed) throw error;
+      const { healed } = error;
+      const entry: BookEntry = { ...book, root: healed.root, ...(healed.bookUid ? { bookUid: healed.bookUid } : {}) };
+      const current = useSettingsStore.getState();
+      current.patchSettings({ books: current.settings.books.map((candidate) => candidate.id === book.id ? entry : candidate) });
+      return run(entry);
+    }
   }
 
   async function refreshBookStructure() {
@@ -255,7 +271,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     try {
       const current = await currentRepo().catch(() => null);
       if (!currentAccountIdentity) throw new Error(t("repoStatus.notCloned"));
-      const result = await recloneLocalWorkingCopy({ bookId: workingCopyOwnerId(book), book, token, accountIdentity: currentAccountIdentity, branch: current?.branch, onProgress: (p) => setCloneProgress(book.id, p) });
+      const result = await withHealedEntry((entry) => recloneLocalWorkingCopy({ bookId: workingCopyOwnerId(entry), book: entry, token, accountIdentity: currentAccountIdentity, branch: current?.branch, onProgress: (p) => setCloneProgress(book.id, p) }));
       setStructure(book.id, result.structure);
       toast({ title: t("repoStatus.recloneDone") });
       await refresh();
@@ -271,7 +287,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     if (!book || !token || !branch || !currentAccountIdentity) return;
     setBusy("force-reclone");
     try {
-      const result = await forceRecloneLocalWorkingCopy({ bookId: workingCopyOwnerId(book), book, token, accountIdentity: currentAccountIdentity, branch, confirmation: forceConfirmation, onProgress: (p) => setCloneProgress(book.id, p) });
+      const result = await withHealedEntry((entry) => forceRecloneLocalWorkingCopy({ bookId: workingCopyOwnerId(entry), book: entry, token, accountIdentity: currentAccountIdentity, branch, confirmation: forceConfirmation, onProgress: (p) => setCloneProgress(book.id, p) }));
       setStructure(book.id, result.structure);
       setForceConfirmation("");
       toast({ title: t("repoStatus.recloneDone") });

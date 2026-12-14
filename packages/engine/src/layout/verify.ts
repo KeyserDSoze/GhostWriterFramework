@@ -144,8 +144,8 @@ export async function verifyLayoutMigration(input: { before: BookStore; after: B
     } catch (error) {
       say("snapshot_unreadable", `the book after the migration cannot be read: ${error instanceof Error ? error.message : String(error)}`);
     }
-  } catch {
-    // A tree that was not a readable book before cannot be compared as a snapshot; the file-by-file checks above still hold.
+  } catch (error) {
+    say("snapshot_unreadable", `the book before the migration cannot be read: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   return result({ moved, stayed, edited: plan.writes.filter((write) => afterMap.has(write.path)).map((write) => write.path), digestBefore, digestAfter });

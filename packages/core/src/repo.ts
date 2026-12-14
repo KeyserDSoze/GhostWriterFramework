@@ -1302,10 +1302,10 @@ export async function initializeBookRepo(
     await ensureFile(root, file.relativePath, file.content, created);
   }
 
-  if (!bookOnly) {
-    for (const file of getInitOnlyBookScaffoldFiles()) {
-      await ensureFile(root, file.relativePath, file.content, created);
-    }
+  // The manuscript config is the book's (`books/book_001/manuscript.yaml` in a project); the other init-only files are the repository's.
+  for (const file of getInitOnlyBookScaffoldFiles()) {
+    if (bookOnly && file.relativePath !== "manuscript.yaml") continue;
+    await ensureFile(root, file.relativePath, file.content, created);
   }
 
   return { rootPath: root, created };
@@ -1317,14 +1317,14 @@ function isRepositoryToolingPath(relativePath: string): boolean {
   return (
     first.startsWith(".") ||
     relativePath === "opencode.jsonc" ||
-    relativePath === "manuscript.yaml" ||
     (first === "scripts" && relativePath !== "scripts")
   );
 }
 
 /**
  * The tooling of a repository that holds a project (layout 2), written once at the project root: `.github`, `.opencode`, `.claude`, `.vscode`, `opencode.jsonc`,
- * `manuscript.yaml` and the manuscript scripts. The books under `books/` do not repeat it. Files that exist are kept.
+ * and the manuscript scripts. The books under `books/` do not repeat it. `manuscript.yaml` and `build/` are the book's, not the tooling's: each book folder has its
+ * own `manuscript.yaml`, and nothing creates one at the root. Files that exist are kept.
  */
 export async function initializeProjectTooling(
   rootPath: string,
@@ -1342,6 +1342,7 @@ export async function initializeProjectTooling(
     await ensureFile(root, file.relativePath, file.content, created);
   }
   for (const file of getInitOnlyBookScaffoldFiles()) {
+    if (file.relativePath === "manuscript.yaml") continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
   return { rootPath: root, created };
@@ -12277,7 +12278,7 @@ function buildManuscriptRunner(project = false): string {
           "}",
           "",
           "// Forward remaining CLI args to the Python script.",
-          'const args = [script, "--book-root", `books/${book.folder}`, "--config", "manuscript.yaml", ...rest];',
+          'const args = [script, "--book-root", `books/${book.folder}`, "--config", `books/${book.folder}/manuscript.yaml`, ...rest];',
         ]
       : [
           "// Forward remaining CLI args to the Python script.",
@@ -12457,7 +12458,7 @@ function getManagedBookScaffoldFiles(createSkills: boolean, project = false): Ar
         ]
       : []),
     { relativePath: ".opencode/commands/resume-book.md", content: buildResumeBookCommand() },
-    { relativePath: ".opencode/plugins/conversation-export.js", content: buildConversationExportPlugin() },
+    { relativePath: ".opencode/plugins/conversation-export.js", content: buildConversationExportPlugin(project) },
     { relativePath: "conversations/README.md", content: buildConversationsReadme() },
     { relativePath: "scripts/build_manuscript.py", content: buildManuscriptScript() },
     { relativePath: "scripts/requirements-manuscript.txt", content: buildManuscriptRequirements() },
@@ -12540,7 +12541,7 @@ function buildResumeBookCommand(): string {
   ].join("\n");
 }
 
-function buildConversationExportPlugin(): string {
+function buildConversationExportPlugin(project = false): string {
   return [
     'import { mkdir, readFile, writeFile } from "node:fs/promises";',
     'import path from "node:path";',
@@ -12549,9 +12550,23 @@ function buildConversationExportPlugin(): string {
     'const MAX_CONTINUATION_LENGTH = 1400;',
     'const pending = new Map();',
     '',
+    ...(project
+      ? [
+          '// A project (layout 2): the conversations belong to the book, so they land in books/<folder>/conversations (NARRARIUM_BOOK picks the folder or uid when',
+          '// the project has several books; without it, or without a project.md, they stay in <root>/conversations).',
+          'async function resolveConversationsRoot(root) {',
+          '  const manifest = await readFile(path.join(root, "project.md"), "utf8").catch(() => "");',
+          '  const books = [...manifest.matchAll(/uid:\\s*(bk-[0-9a-z]+)\\W+folder:\\s*(book_\\d+)/g)].map((match) => ({ uid: match[1], folder: match[2] }));',
+          '  const wanted = process.env.NARRARIUM_BOOK;',
+          '  const book = wanted ? books.find((entry) => entry.uid === wanted || entry.folder === wanted.replace(/^books[\\\\/]/, "")) : books.length === 1 ? books[0] : undefined;',
+          '  return book ? path.join(root, "books", book.folder) : root;',
+          '}',
+          '',
+        ]
+      : []),
     'export const ConversationExportPlugin = async ({ client, worktree, directory }) => {',
     '  const root = worktree || directory;',
-    '  const conversationsDir = path.join(root, "conversations");',
+    project ? '  const conversationsDir = path.join(await resolveConversationsRoot(root), "conversations");' : '  const conversationsDir = path.join(root, "conversations");',
     '  const sessionsDir = path.join(conversationsDir, "sessions");',
     '',
     '  return {',
