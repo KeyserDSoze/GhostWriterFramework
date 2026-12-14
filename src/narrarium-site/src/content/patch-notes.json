@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.180.0",
+    "version": "0.180.1",
     "date": "2026-12-14",
     "en": {
       "title": "Every new book is a project; the library groups books and sagas; re-cloning a migrated book works",
@@ -10,7 +10,8 @@
         "A saga and its volumes live in the same repository: adding, removing and reordering a volume is a single commit. Linking a book from another repository is no longer offered.",
         "The library groups a project with several books or a saga into one card (open a book, add a book, open the saga); a project with a single book looks like a book. The new project page (/app/projects/…) lists its saga and books and repairs the library from project.md.",
         "Fix: «Force re-clone» and «Re-clone local» on a book whose repository became a project failed with a generic message and left paragraphs empty; the book's folder is now read from project.md, the entry is corrected, and real layout errors are shown.",
-        "The manuscript settings (manuscript.yaml) and the build folder belong to each book, inside its folder."
+        "The manuscript settings (manuscript.yaml) and the build folder belong to each book, inside its folder.",
+        "Adding a volume to a saga and taking it out again before syncing no longer fails with «No local changes to commit»."
       ]
     },
     "it": {
@@ -21,7 +22,8 @@
         "Una saga e i suoi volumi vivono nello stesso repository: aggiungere, togliere e riordinare un volume è un solo commit. Il collegamento di un libro di un altro repository non è più offerto.",
         "La libreria raggruppa in una scheda un progetto con più libri o una saga (apri un libro, aggiungi un libro, apri la saga); un progetto con un solo libro appare come un libro. La nuova pagina del progetto (/app/projects/…) elenca saga e libri e ripara la libreria da project.md.",
         "Correzione: «Forza re-clone» e «Reclona locale» su un libro il cui repository è diventato un progetto fallivano con un messaggio generico e lasciavano i paragrafi vuoti; la cartella del libro ora si legge da project.md, la voce si corregge e gli errori di layout veri vengono mostrati.",
-        "Le impostazioni del manoscritto (manuscript.yaml) e la cartella build appartengono a ogni libro, dentro la sua cartella."
+        "Le impostazioni del manoscritto (manuscript.yaml) e la cartella build appartengono a ogni libro, dentro la sua cartella.",
+        "Aggiungere un volume a una saga e toglierlo prima di sincronizzare non fallisce più con «No local changes to commit»."
       ]
     }
   },
