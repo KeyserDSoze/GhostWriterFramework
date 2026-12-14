@@ -21,8 +21,10 @@ export function resolveEntryLayout(layout: RepositoryLayout, entry: LayoutEntryR
   const entities = entityRoots(layout).filter((candidate) => candidate.kind === kind);
   const byUid = entry.bookUid ? entities.find((candidate) => candidate.uid === entry.bookUid) : undefined;
   const byRoot = entryRoot ? entities.find((candidate) => candidate.root === entryRoot) : undefined;
-  const found = byUid ?? byRoot;
-  if (found) return { ok: true, schema: 2, root: found.root, entity: found };
+  // The uid names the book when the entry has one: a folder that holds another book is not this book.
+  const found = entry.bookUid ? byUid : byRoot;
+  // Every call site addresses the book through the entry's `root`: a book the project places elsewhere than the entry says is corrected first, never opened half-way.
+  if (found && found.root === entryRoot) return { ok: true, schema: 2, root: found.root, entity: found };
   const only = !entry.bookUid && !entryRoot && entities.length === 1 ? entities[0] : undefined;
   return {
     ok: false,
