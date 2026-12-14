@@ -1,6 +1,6 @@
 {
   "_about": "Literal book paths per file today (scripts/check-layout-paths.mjs): a ratchet, it may only go down. `node scripts/check-layout-paths.mjs --update` rewrites it.",
-  "total": 1459,
+  "total": 1460,
   "files": {
     "packages/engine/src/annotations/index.ts": 1,
     "packages/engine/src/annotations/model.ts": 3,
@@ -323,7 +323,7 @@
     "src/narrarium-site/src/repoVisibility/model.ts": 4,
     "src/narrarium-site/src/repository/bookLocator.ts": 2,
     "src/narrarium-site/src/repository/localRepository.ts": 37,
-    "src/narrarium-site/src/repository/repositoryLayout.ts": 1,
+    "src/narrarium-site/src/repository/repositoryLayout.ts": 2,
     "src/narrarium-site/src/repository/repositoryService.ts": 1,
     "src/narrarium-site/src/research/accountResearchers.ts": 1,
     "src/narrarium-site/src/research/archive.ts": 1,

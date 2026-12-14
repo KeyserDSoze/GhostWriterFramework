@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.179.0",
+    "date": "2026-12-14",
+    "en": {
+      "title": "The app and the personal server can now open a book that lives inside a project",
+      "summary": "A repository can hold several books (and a saga) under books/book_001, books/book_002…; the app and the personal server read, edit, reorder and sync such a book exactly like a book at the root of its repository. Your existing books are unchanged, and nothing is converted automatically.",
+      "changes": [
+        "The app understands a project repository (a project.md at its root with the list of its books): a book inside it opens, is edited, reordered, committed, pushed and pulled like any other, and two books of one repository do not interfere. A repository from a newer format, or with a project file that cannot be read, is refused with a clear message and nothing is written.",
+        "The personal server hosts a project with several books, keeps one working copy per repository and one turn at a time for its commits so that two books published together never lose a commit; it announces the layout-2 capability. Books at the root of their repository behave exactly as before.",
+        "New books are still created in the old layout, and converting your existing repositories is an explicit step that comes later, one repository at a time, with a dry-run, a backup and a check."
+      ]
+    },
+    "it": {
+      "title": "L'app e il server personale ora aprono un libro che vive dentro un progetto",
+      "summary": "Un repository può contenere più libri (e una saga) in books/book_001, books/book_002…; l'app e il server personale leggono, modificano, riordinano e sincronizzano un libro così esattamente come un libro alla radice del suo repository. I tuoi libri esistenti non cambiano e nulla viene convertito in automatico.",
+      "changes": [
+        "L'app capisce un repository di progetto (un project.md alla radice con l'elenco dei libri): un libro al suo interno si apre, si modifica, si riordina, si committa, si invia e si riceve come qualunque altro, e due libri dello stesso repository non si disturbano. Un repository di un formato più nuovo, o con un file di progetto illeggibile, viene rifiutato con un messaggio chiaro e senza scrivere nulla.",
+        "Il server personale ospita un progetto con più libri, tiene una copia di lavoro per repository e un solo turno alla volta per i suoi commit, così due libri pubblicati insieme non perdono mai un commit; annuncia la capacità layout 2. I libri alla radice del loro repository si comportano esattamente come prima.",
+        "I libri nuovi si creano ancora nel vecchio layout, e la conversione dei tuoi repository esistenti è un passo esplicito che viene dopo, un repository alla volta, con una prova a secco, un backup e una verifica."
+      ]
+    }
+  },
+  {
     "version": "0.178.2",
     "date": "2026-12-14",
     "en": {

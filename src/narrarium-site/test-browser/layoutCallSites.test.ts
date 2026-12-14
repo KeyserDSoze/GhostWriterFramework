@@ -67,7 +67,7 @@ describe("the repository call sites of the book", () => {
     const offenders: string[] = [];
     let scanned = 0;
     for (const file of walk(SRC)) {
-      const name = relative(SRC, file).replaceAll("\\", "/");
+      const name = relative(SRC, file).replace(/\\/g, "/");
       if (EXEMPT.some((pattern) => pattern.test(name))) continue;
       const source = readFileSync(file, "utf8");
       for (const match of source.matchAll(call)) {
@@ -89,7 +89,7 @@ describe("the repository call sites of the book", () => {
     const offenders: string[] = [];
     let scanned = 0;
     for (const file of walk(SRC)) {
-      const name = relative(SRC, file).replaceAll("\\", "/");
+      const name = relative(SRC, file).replace(/\\/g, "/");
       if (EXEMPT.some((pattern) => pattern.test(name))) continue;
       const source = readFileSync(file, "utf8");
       for (const match of source.matchAll(call)) {
