@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import en from "../src/i18n/locales/en.ts";
 import brainstormEn from "../src/i18n/locales/brainstorm.en.ts";
@@ -10,7 +10,14 @@ function leaves(tree, prefix = "") {
 }
 
 const placeholders = (text) => [...String(text).matchAll(/\{\{\s*([\w]+)/g)].map((match) => match[1]).sort();
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+/** The Copilot panel is the component and the parts it is made of (`components/assistant/panel/`): what its source says, all of them say. */
+const panelParts = (read) => (path) => {
+  const text = read(path);
+  if (!/components\/assistant\/AssistantPanel\.tsx$/.test(path)) return text;
+  const dir = new URL("../src/components/assistant/panel/", import.meta.url);
+  return text + readdirSync(dir).sort().map((name) => readFileSync(new URL(name, dir), "utf8")).join("\n");
+};
+const read = panelParts((path) => readFileSync(new URL(path, import.meta.url), "utf8"));
 
 test("Brainstorming speaks both languages, with the same texts and the same placeholders", () => {
   const english = new Map(leaves(brainstormEn));

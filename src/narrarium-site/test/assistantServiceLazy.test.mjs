@@ -5,7 +5,7 @@ import { readdir, readFile } from "node:fs/promises";
 const SITE = new URL("../", import.meta.url);
 
 // The assistant's service is the largest module of the Copilot: the bundle of the app is tight, and what the app shell imports statically is in every page. The service is opened by the
-// Assistant panel and the evaluation style page, which are lazy, and by `narrarium/pipeline.ts` with import() when a score is asked for. Types are imported as types.
+// Assistant panel (the hooks of `components/assistant/panel/`) and the evaluation style page, which are lazy, and by `narrarium/pipeline.ts` with import() when a score is asked for. Types are imported as types.
 
 const sources = [];
 for (const entry of await readdir(new URL("src/", SITE), { recursive: true })) {
@@ -18,7 +18,7 @@ test("only the lazy Assistant panel and the evaluation style page import the ass
     .filter((source) => /^import\s+(?!type\b)(?:[^;]*?\bfrom\s+)?["'](?:@\/assistant\/service|\.\/service)["']/m.test(source.text) && (source.path.startsWith("src/assistant/") ? source.path !== "src/assistant/service.ts" : true))
     .map((source) => source.path)
     .sort();
-  assert.deepEqual(importers, ["src/components/assistant/AssistantPanel.tsx", "src/pages/EvaluationStylePage.tsx"]);
+  assert.deepEqual(importers, ["src/components/assistant/panel/useApplyFlow.tsx", "src/components/assistant/panel/useChatExport.ts", "src/components/assistant/panel/useTurnRunner.ts", "src/pages/EvaluationStylePage.tsx"]);
 });
 
 test("the evaluation pipeline opens the service when a score is asked for", () => {

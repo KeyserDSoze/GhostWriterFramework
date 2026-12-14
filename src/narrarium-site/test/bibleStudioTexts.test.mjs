@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import en from "../src/i18n/locales/en.ts";
 import it from "../src/i18n/locales/it.ts";
@@ -12,7 +12,14 @@ function leaves(tree, prefix = "") {
 
 const placeholders = (text) => [...String(text).matchAll(/\{\{\s*([\w]+)/g)].map((match) => match[1]).sort();
 const SITE = new URL("../", import.meta.url);
-const source = (path) => readFileSync(new URL(path, SITE), "utf8");
+/** The Copilot panel is the component and the parts it is made of (`components/assistant/panel/`): what its source says, all of them say. */
+const panelParts = (read) => (path) => {
+  const text = read(path);
+  if (!/components\/assistant\/AssistantPanel\.tsx$/.test(path)) return text;
+  const dir = new URL("../src/components/assistant/panel/", import.meta.url);
+  return text + readdirSync(dir).sort().map((name) => readFileSync(new URL(name, dir), "utf8")).join("\n");
+};
+const source = panelParts((path) => readFileSync(new URL(path, SITE), "utf8"));
 const english = new Map(leaves(bibleStudioEn));
 const italian = new Map(leaves(bibleStudioIt));
 // A key with a plural is written once for each form: the code asks for the key without it.

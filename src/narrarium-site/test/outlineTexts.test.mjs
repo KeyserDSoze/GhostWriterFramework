@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import en from "../src/i18n/locales/en.ts";
 import it from "../src/i18n/locales/it.ts";
@@ -50,8 +50,10 @@ test("the app entry carries only the menu label of the Synopsis: its page brings
 });
 
 test("the Copilot panel brings only the few texts of the Outline it shows, not those of the whole page", () => {
-  const panel = readFileSync(new URL("../src/components/assistant/AssistantPanel.tsx", import.meta.url), "utf8");
-  assert.match(panel, /^import "@\/i18n\/outlineCopilot";$/m);
+  const panelDir = new URL("../src/components/assistant/panel/", import.meta.url);
+  const entry = readFileSync(new URL("../src/components/assistant/AssistantPanel.tsx", import.meta.url), "utf8");
+  const panel = entry + readdirSync(panelDir).sort().map((name) => readFileSync(new URL(name, panelDir), "utf8")).join("\n");
+  assert.match(entry, /^import "@\/i18n\/outlineCopilot";$/m);
   assert.doesNotMatch(panel, /^import "@\/i18n\/outline";$/m);
   const used = [...panel.matchAll(/t\("(outline\.[\w.]+)"/g)].map((match) => match[1]);
   assert.ok(used.length > 0);
