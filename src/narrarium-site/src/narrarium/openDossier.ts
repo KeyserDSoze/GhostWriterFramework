@@ -1,4 +1,5 @@
 import { loadFileContent, optionalBinaryFileContent, slugToTitle } from "@/github/githubClient";
+import { inRoot } from "@/repository/bookLocator";
 import { useDossierStore, type DossierEntry } from "@/store/dossierStore";
 import { useUiStore } from "@/store/uiStore";
 import type { BookFile } from "@/types/book";
@@ -27,6 +28,7 @@ export interface OpenDossierInput {
   token: string;
   owner: string;
   repo: string;
+  root?: string;
   branch: string;
   bookId: string;
   section: CanonSection | string;
@@ -35,13 +37,13 @@ export interface OpenDossierInput {
 
 /** Load a canon file's content (+ optional image) and open it in the dossier dock. */
 export async function openCanonDossier(input: OpenDossierInput): Promise<void> {
-  const { token, owner, repo, branch, bookId, section, file } = input;
+  const { token, owner, repo, root = "", branch, bookId, section, file } = input;
   const slug = fileSlug(file.path);
-  const content = await loadFileContent(token, owner, repo, file.path, branch);
+  const content = await loadFileContent(token, owner, repo, inRoot(root, file.path), branch);
 
   let imageUrl: string | undefined;
   if (file.imagePath) {
-    const bytes = await optionalBinaryFileContent(token, owner, repo, file.imagePath, branch);
+    const bytes = await optionalBinaryFileContent(token, owner, repo, inRoot(root, file.imagePath), branch);
     if (bytes) {
       try { imageUrl = URL.createObjectURL(new Blob([bytesToArrayBuffer(bytes)], { type: imageMimeType(file.imagePath) })); } catch { /* ignore */ }
     }

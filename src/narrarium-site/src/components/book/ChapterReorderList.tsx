@@ -92,6 +92,7 @@ export function ChapterReorderList({
         branch,
         pending.map((c) => ({ slug: c.slug })),
         "Reorder chapters",
+        { root: book.root },
       );
       if (outcome.canonical?.warningCount) toast({ title: t("bookPage.chaptersReordered"), description: outcome.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
       setPending(null);

@@ -102,3 +102,10 @@ export function inBookItems<T extends { path: string }>(book: BookRootCarrier | 
   const root = bookRoot(book);
   return root ? items.map((item) => ({ ...item, path: inRoot(root, item.path) })) : [...items];
 }
+
+/** The changed files of a branch comparison (`filename`, a repository path) that belong to a book, with book-relative names; every file for a book at the root. */
+export function scopeDiffToBook<T extends { filename: string }>(files: readonly T[], book: BookRootCarrier | null | undefined): T[] {
+  const root = bookRoot(book);
+  if (!root) return [...files];
+  return scopeToBookRoot(files.map((file) => ({ file, path: file.filename })), root).map(({ file, path }) => ({ ...file, filename: path }));
+}

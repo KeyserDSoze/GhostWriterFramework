@@ -89,7 +89,7 @@ export function useApplyActions(c: PanelCtx) {
           resolveRepositoryHeadForMutation({ token, book, branch, signal }),
         ]);
         const remaining = chapter.paragraphs.filter((paragraph) => paragraph.path !== action.path);
-        const outcome = await reorderParagraphsInChapter(token, book.owner, book.repo, branch, chapter.path, chapter.paragraphs, remaining, `Delete paragraph: ${action.title}`, { expectedRemoteHeadSha, expectedParagraphHashes: { [action.path]: loaded.sha }, signal });
+        const outcome = await reorderParagraphsInChapter(token, book.owner, book.repo, branch, chapter.path, chapter.paragraphs, remaining, `Delete paragraph: ${action.title}`, { expectedRemoteHeadSha, expectedParagraphHashes: { [action.path]: loaded.sha }, signal, root: book.root });
         changedPaths = outcome.canonical?.changedPaths ?? [action.path];
         if (outcome.canonical?.warningCount) toast({ title: t("assistant.toastDeleted", { title: action.title }), description: outcome.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
       } else {

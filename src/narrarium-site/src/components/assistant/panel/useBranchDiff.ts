@@ -1,4 +1,5 @@
 import { type AssistantFileUpdate } from "@/assistant/store";
+import { scopeDiffToBook } from "@/repository/bookLocator";
 import { inBook } from "@/repository/bookLocator";
 import { type BranchDiffFile, compareBranches, readFileWithSha } from "@/github/githubClient";
 import { type MutationDelivery, RepositoryConflictError, commitAndPushTextFileMutation, resolveRepositoryHeadForMutation, sha256Text } from "@/repository/safeRepositoryMutation";
@@ -35,7 +36,7 @@ export function useBranchDiff(c: PanelCtx) {
     setLoadingDiff(true);
     try {
       const files = await compareBranches(token, book.owner, book.repo, structure.defaultBranch, branch);
-      setDiffFiles(files);
+      setDiffFiles(scopeDiffToBook(files, book));
       setSyncOpen(true);
     } catch (err) {
       toast({ title: t("assistant.toastBranchDiffFailed"), description: repositoryErrorDescription(err, t), variant: "destructive" });

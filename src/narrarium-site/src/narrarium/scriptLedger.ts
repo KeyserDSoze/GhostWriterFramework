@@ -1,5 +1,5 @@
 import { Octokit } from "@octokit/rest";
-import { inBook } from "@/repository/bookLocator";
+import { bookRoot, inBook, scopeToBookRoot } from "@/repository/bookLocator";
 import { parseDocument, stringify } from "yaml";
 import type { ScriptLedgerSourceFile } from "narrarium/script-ledger";
 import { loadRemoteFileContentAtRef } from "@/github/githubClient";
@@ -23,7 +23,7 @@ async function collectSources(input: { token: string; book: BookEntry; branch: s
   input.signal?.throwIfAborted();
   if (local) {
     const preflight = await preflightRepositoryOperation(input);
-    const files = (await listLocalFiles(local.id))
+    const files = scopeToBookRoot(await listLocalFiles(local.id), bookRoot(input.book))
       .filter((file) => file.kind === "text" && typeof file.text === "string" && (isLedgerSource(file.path) || requested.has(file.path)))
       .map((file) => ({ path: file.path, content: file.text! }));
     input.signal?.throwIfAborted();
@@ -38,7 +38,7 @@ async function collectSources(input: { token: string; book: BookEntry; branch: s
   const headSha = ref.data.object.sha;
   const tree = await octokit.rest.git.getTree({ owner: input.book.owner, repo: input.book.repo, tree_sha: headSha, recursive: "1", ...request });
   if (tree.data.truncated) throw new Error("Repository tree is truncated; the script ledger cannot be rebuilt safely.");
-  const paths = tree.data.tree.filter((entry) => entry.type === "blob" && entry.path && (isLedgerSource(entry.path) || requested.has(entry.path))).map((entry) => entry.path!);
+  const paths = scopeToBookRoot(tree.data.tree, bookRoot(input.book)).filter((entry) => entry.type === "blob" && entry.path && (isLedgerSource(entry.path) || requested.has(entry.path))).map((entry) => entry.path!);
   const files = await Promise.all(paths.map(async (path) => ({ path, content: (await loadRemoteFileContentAtRef(input.token, input.book.owner, input.book.repo, inBook(input.book, path), headSha, input.signal)).content })));
   input.signal?.throwIfAborted();
   return { files, headSha };

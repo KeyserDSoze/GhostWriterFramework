@@ -493,7 +493,7 @@ export function ParagraphPage() {
           newPath,
           rawContent,
           `Rename paragraph ${slotNum}: ${currentTitle}`,
-          { expectedCurrentHash: sha },
+          { expectedCurrentHash: sha, root: book.root },
         );
         const updatedParagraph = renamed.paragraph;
         if (renamed.canonical?.warningCount) toast({ title: t("common.saved"), description: renamed.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });

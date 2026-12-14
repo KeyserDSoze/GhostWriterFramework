@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getLocalFileEntry, getLocalRepository } from "@/repository/localRepository";
+import { inBook } from "@/repository/bookLocator";
 import type { BookEntry } from "@/types/settings";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 
@@ -26,7 +27,7 @@ export function useCurrentObjectPendingCommit(input: {
         if (active) setState({ pending: false, count: 0, paths: [] });
         return;
       }
-      const files = await Promise.all(normalizedPaths.map((path) => getLocalFileEntry(repo.id, path, scope).catch(() => null)));
+      const files = await Promise.all(normalizedPaths.map((path) => getLocalFileEntry(repo.id, inBook(input.book, path), scope).catch(() => null)));
       const pendingPaths = normalizedPaths.filter((_path, index) => {
         const file = files[index];
         return Boolean(file && file.status !== "clean" && !file.committed);

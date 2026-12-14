@@ -1,4 +1,5 @@
 import { type AssistantMessage } from "@/assistant/store";
+import { scopeDiffToBook } from "@/repository/bookLocator";
 import { type BookEntry } from "@/types/settings";
 import { branchNotOnDeviceMessage, githubNeededMessage } from "@/assistant/tools/runtimeContract";
 import { buildPullRequestProposal, pullRequestRevision, summarizePullRequestFiles } from "@/assistant/pullRequestProposal";
@@ -97,7 +98,7 @@ export async function showBranchDiffMessage(input: PromptInput & { book: BookEnt
   const head = input.branch;
   const t = writerText(input);
   if (base === head) return makeAssistantMessage("assistant", t("branch.onDefault", { base }));
-  const files = await compareBranches(input.token, input.book.owner, input.book.repo, base, head);
+  const files = scopeDiffToBook(await compareBranches(input.token, input.book.owner, input.book.repo, base, head), input.book);
   if (!files.length) return makeAssistantMessage("assistant", t("branch.noDiff", { head, base }));
   const additions = files.reduce((sum, file) => sum + file.additions, 0);
   const deletions = files.reduce((sum, file) => sum + file.deletions, 0);

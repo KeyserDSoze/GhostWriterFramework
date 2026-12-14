@@ -1,3 +1,4 @@
+import { inBook } from "@/repository/bookLocator";
 import type { BookEntry } from "@/types/settings";
 import type { AssistantFileUpdate } from "@/assistant/store";
 import { getLocalFile, getLocalRepository } from "@/repository/localRepository";
@@ -51,7 +52,7 @@ export async function conflictKindOf(book: BookEntry, branch: string, path: stri
   try {
     const scope = captureRepositoryOperationScope();
     const local = await getLocalRepository(book.owner, book.repo, branch, scope);
-    const file = local ? await getLocalFile(local.id, path, scope) : null;
+    const file = local ? await getLocalFile(local.id, inBook(book, path), scope) : null;
     return file && file.status !== "clean" && !file.committed ? "local-edits" : "changed";
   } catch {
     return "changed";

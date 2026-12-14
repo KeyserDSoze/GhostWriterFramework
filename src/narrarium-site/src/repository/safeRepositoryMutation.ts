@@ -1,5 +1,5 @@
 import type { BookEntry } from "@/types/settings";
-import { inBook } from "@/repository/bookLocator";
+import { bookPathOf, inBookItems, workingCopyOwnerId } from "@/repository/bookLocator";
 import { isUsableGitHubToken } from "@/github/remoteAvailability";
 import {
   getLocalCommit,
@@ -112,6 +112,8 @@ async function mutateRemoteTextFiles(input: {
   signal?: AbortSignal;
 }): Promise<string> {
   input.signal?.throwIfAborted();
+  // The mutations name files of the book; the repository is written under the book's root.
+  const mutations = inBookItems(input.book, input.mutations);
   const identity = currentAccountIdentity();
   const octokit = createTrackedGitHubClient(input.token, identity ? { accountIdentity: identity, owner: input.book.owner, repo: input.book.repo, branch: input.branch } : undefined);
   const request = { request: { signal: input.signal } };
@@ -121,15 +123,15 @@ async function mutateRemoteTextFiles(input: {
   const commit = await octokit.rest.git.getCommit({ owner: input.book.owner, repo: input.book.repo, commit_sha: input.expectedRemoteHeadSha, ...request });
   input.signal?.throwIfAborted();
 
-  for (const mutation of input.mutations) {
+  for (const mutation of mutations) {
     if (mutation.expectedCurrentHash === undefined) continue;
-    const current = await optionalRepositoryRead(() => loadRemoteFileContentAtRef(input.token, input.book.owner, input.book.repo, inBook(input.book, mutation.path), input.expectedRemoteHeadSha, input.signal));
+    const current = await optionalRepositoryRead(() => loadRemoteFileContentAtRef(input.token, input.book.owner, input.book.repo, mutation.path, input.expectedRemoteHeadSha, input.signal));
     input.signal?.throwIfAborted();
     const actual = current ? await sha256Text(current.content) : null;
-    if (actual !== mutation.expectedCurrentHash) throw new RepositoryConflictError(`File changed since it was read: ${mutation.path}`, mutation.path);
+    if (actual !== mutation.expectedCurrentHash) throw new RepositoryConflictError(`File changed since it was read: ${mutation.path}`, bookPathOf(input.book, mutation.path) ?? mutation.path);
   }
 
-  const writes = input.mutations.filter((mutation) => mutation.content !== undefined);
+  const writes = mutations.filter((mutation) => mutation.content !== undefined);
   if (!writes.length) return input.expectedRemoteHeadSha;
   const tree = await octokit.rest.git.createTree({
     owner: input.book.owner,
@@ -156,7 +158,7 @@ async function mutateRemoteTextFiles(input: {
   try {
     await octokit.rest.git.updateRef({ owner: input.book.owner, repo: input.book.repo, ref: `heads/${input.branch}`, sha: nextCommit.data.sha, force: false, ...request });
   } catch (error) {
-    const reconciled = await reconcileRemoteMutation({ octokit, owner: input.book.owner, repo: input.book.repo, branch: input.branch, generatedCommitSha: nextCommit.data.sha, revisions: input.mutations });
+    const reconciled = await reconcileRemoteMutation({ octokit, owner: input.book.owner, repo: input.book.repo, branch: input.branch, generatedCommitSha: nextCommit.data.sha, revisions: mutations });
     if (reconciled.landed && reconciled.headSha) {
       if (identity) await recordRepositoryWriteValidated({ accountIdentity: identity, token: input.token, owner: input.book.owner, repo: input.book.repo, branch: input.branch });
       return reconciled.headSha;
@@ -184,8 +186,9 @@ export async function commitAndPushTextFileMutation(input: {
   /** `true` publishes immediately. Omitted/false leaves the commit on this device for the scheduled or manual sync. */
   push?: boolean;
 }): Promise<{ commitSha: string; mode: "local" | "remote"; /** Only for a change that was to be published (`push` not `false`) and made a commit. */ delivery?: MutationDelivery }> {
+  const mutations = inBookItems(input.book, input.mutations);
   const meter = new RepositoryByteMeter("mutation");
-  for (const mutation of input.mutations) if (typeof mutation.content === "string") meter.add("text", utf8Bytes(mutation.content));
+  for (const mutation of mutations) if (typeof mutation.content === "string") meter.add("text", utf8Bytes(mutation.content));
   const operationScope = captureRepositoryOperationScope();
   input.signal?.throwIfAborted();
   const identity = currentAccountIdentity();
@@ -202,7 +205,7 @@ export async function commitAndPushTextFileMutation(input: {
   const wantsPush = input.push === true;
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
   const publish = wantsPush && local.remoteKind !== "none" && !local.pendingBranch && isUsableGitHubToken(input.token) && online;
-  const writes = input.mutations.filter((mutation) => mutation.content !== undefined);
+  const writes = mutations.filter((mutation) => mutation.content !== undefined);
   const snapshots = await Promise.all(writes.map(async (mutation) => ({ path: mutation.path, file: await getLocalFile(local.id, mutation.path, operationScope) ?? null })));
   input.signal?.throwIfAborted();
   const desiredHashes = new Map(await Promise.all(writes.map(async (mutation) => [mutation.path, typeof mutation.content === "string" ? await sha256Text(mutation.content) : null] as const)));
@@ -212,11 +215,11 @@ export async function commitAndPushTextFileMutation(input: {
   });
   if (!writes.length || !hasChanges) {
     try {
-      await mutateLocalTextFilesAtomically(local.id, operationScope, input.mutations);
+      await mutateLocalTextFilesAtomically(local.id, operationScope, mutations);
     } catch (error) {
       if (error instanceof Error && error.message.startsWith("File changed since")) {
         const path = /^File changed since it was read:\s*(.+)$/.exec(error.message)?.[1];
-        throw new RepositoryConflictError(error.message, path);
+        throw new RepositoryConflictError(error.message, path === undefined ? path : bookPathOf(input.book, path) ?? path);
       }
       throw error;
     }
@@ -227,11 +230,11 @@ export async function commitAndPushTextFileMutation(input: {
   try {
     input.signal?.throwIfAborted();
     if (wantsPush) earlier = await earlierWork(local.id, new Set(writes.map((mutation) => mutation.path)), input.signal);
-    localCommit = await mutateLocalTextFilesAndCreateCommitAtomically(local.id, operationScope, input.message, input.mutations);
+    localCommit = await mutateLocalTextFilesAndCreateCommitAtomically(local.id, operationScope, input.message, mutations);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("File changed since")) {
       const path = /^File changed since it was read:\s*(.+)$/.exec(error.message)?.[1];
-      throw new RepositoryConflictError(error.message, path);
+      throw new RepositoryConflictError(error.message, path === undefined ? path : bookPathOf(input.book, path) ?? path);
     }
     throw error;
   }
@@ -250,7 +253,7 @@ export async function commitAndPushTextFileMutation(input: {
     input.signal?.throwIfAborted();
     pushStarted = true;
     pushed = await pushLocalCommits({
-      bookId: input.book.id,
+      bookId: workingCopyOwnerId(input.book),
       token: input.token,
       expectedRemoteHeadSha: input.expectedRemoteHeadSha,
       repoId: local.id,
@@ -267,7 +270,7 @@ export async function commitAndPushTextFileMutation(input: {
     }
     if (error instanceof AmbiguousLocalPushError) {
       const octokit = createTrackedGitHubClient(input.token, { accountIdentity: identity!, owner: input.book.owner, repo: input.book.repo, branch: input.branch });
-      const reconciled = await reconcileRemoteMutation({ octokit, owner: input.book.owner, repo: input.book.repo, branch: input.branch, generatedCommitSha: error.generatedCommitSha, revisions: input.mutations });
+      const reconciled = await reconcileRemoteMutation({ octokit, owner: input.book.owner, repo: input.book.repo, branch: input.branch, generatedCommitSha: error.generatedCommitSha, revisions: mutations });
       if (reconciled.landed && reconciled.headSha) {
         await markLocalCommitsPushed(local.id, operationScope, [localCommit.id], reconciled.headSha, reconciled.blobShas ?? {}).catch(() => undefined);
         await recordRepositoryWriteValidated({ accountIdentity: identity!, token: input.token, owner: input.book.owner, repo: input.book.repo, branch: input.branch });
@@ -305,7 +308,7 @@ async function syncAfterLocalCommit(context: {
   earlier: number;
 }): Promise<{ commitSha: string; mode: "local"; delivery: MutationDelivery }> {
   const { input, local, identity, earlier } = context;
-  const target = { bookId: input.book.id, repoId: local.id, owner: input.book.owner, repo: input.book.repo, branch: input.branch, accountIdentity: identity };
+  const target = { bookId: workingCopyOwnerId(input.book), repoId: local.id, owner: input.book.owner, repo: input.book.repo, branch: input.branch, accountIdentity: identity };
   try {
     const result = await syncFullRepository({ ...target, token: input.token, signal: input.signal });
     const settled = await getLocalRepository(input.book.owner, input.book.repo, input.branch, context.operationScope).catch(() => null);

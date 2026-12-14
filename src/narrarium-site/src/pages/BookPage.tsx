@@ -238,7 +238,7 @@ export function BookPage() {
   async function handleOpenDossier(section: string, file: BookFile) {
     if (!structure || !token || !bookId) return;
     try {
-      await openCanonDossier({ token, owner: book!.owner, repo: book!.repo, branch, bookId, section, file });
+      await openCanonDossier({ token, owner: book!.owner, repo: book!.repo, root: book!.root, branch, bookId, section, file });
     } catch (err) {
       toast({ title: t("bookPage.dossierLoadFailed"), description: String(err), variant: "destructive" });
     }

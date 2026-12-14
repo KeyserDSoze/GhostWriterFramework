@@ -1,5 +1,5 @@
 import { parseDocument } from "yaml";
-import { inBook } from "@/repository/bookLocator";
+import { inBook, inBookItems } from "@/repository/bookLocator";
 import { loadProseCandidate, newUid, writeProseCandidate, type ProseCandidate, type ProseCandidateSource } from "narrarium-engine";
 import { completeToolRouted } from "@/assistant/router";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
@@ -305,9 +305,9 @@ async function requireLocalWorkingCopy(context: RewriteRepositoryContext): Promi
   return { ...context, repoId: local.id, localInstanceId: local.localInstanceId };
 }
 
-async function mutateLocalDraftFiles(repoId: string, mutations: Array<{ path: string; content?: string | null; expectedCurrentHash?: string | null }>): Promise<void> {
+async function mutateLocalDraftFiles(context: RewriteWorkspaceContext, mutations: Array<{ path: string; content?: string | null; expectedCurrentHash?: string | null }>): Promise<void> {
   try {
-    await mutateLocalTextFilesAtomically(repoId, captureRepositoryOperationScope(), mutations);
+    await mutateLocalTextFilesAtomically(context.repoId, captureRepositoryOperationScope(), inBookItems(context.book, mutations));
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("File changed since")) throw new RepositoryConflictError(error.message);
     throw error;
@@ -315,7 +315,7 @@ async function mutateLocalDraftFiles(repoId: string, mutations: Array<{ path: st
 }
 
 async function readWorkingCopyText(context: RewriteWorkspaceContext, path: string): Promise<{ content: string | null; hash: string | null }> {
-  const local = await getLocalFileEntry(context.repoId, path, captureRepositoryOperationScope());
+  const local = await getLocalFileEntry(context.repoId, inBook(context.book, path), captureRepositoryOperationScope());
   if (!local || local.status === "deleted") return { content: null, hash: null };
   if (local.kind === "text") return { content: local.text ?? "", hash: local.currentHash };
   return { content: new TextDecoder().decode(await local.blob?.arrayBuffer() ?? new ArrayBuffer(0)), hash: local.currentHash };
@@ -759,7 +759,7 @@ export async function applyParagraphFeedbackProposal(input: RewriteRepositoryCon
     await saveLocalRewriteOperation(manifest, captureRepositoryOperationScope());
     input.signal?.throwIfAborted();
     const write = await feedbackProposalWrite(context, { candidateId, chapter, scenes: [{ paragraph: paragraph!, body: proposal.generatedBody, finalHash: proposal.finalSourceHash }], feedback: { path: proposal.feedbackPath, hash: proposal.feedbackFileHash }, feedbackApplied: proposal.feedbackApplied, status: "proposed" });
-    await mutateLocalDraftFiles(context.repoId, [
+    await mutateLocalDraftFiles(context, [
       ...write.mutations,
       { path: proposal.feedbackPath, expectedCurrentHash: proposal.feedbackFileHash },
       { path: proposal.finalSourcePath, expectedCurrentHash: proposal.finalSourceHash },
@@ -893,7 +893,7 @@ export async function runChapterFeedbackRewrite(input: RewriteRepositoryContext 
       const write = await feedbackProposalWrite(context, { candidateId, chapter, scenes, feedback: { path: chapterFeedback.primary.path, hash: chapterFeedback.fileHash }, feedbackApplied: manifest.generationRuns.flatMap((run) => run.feedbackApplied).concat(generated.output.feedbackApplied), status: index === chapter.paragraphs.length - 1 ? "proposed" : "generating" });
       const generatedContent = write.mutations.find((mutation) => mutation.path === manifest.modifiedFiles[index].path)?.content ?? generated.output.body;
       const generatedHash = await sha256Text(generatedContent);
-      await mutateLocalDraftFiles(context.repoId, [
+      await mutateLocalDraftFiles(context, [
         ...write.mutations,
         { path: paragraph.path, expectedCurrentHash: final.hash },
         { path: chapterFeedback.primary.path, expectedCurrentHash: chapterFeedback.fileHash },
@@ -1057,7 +1057,7 @@ export async function resumeChapterFeedbackRewrite(input: RewriteRepositoryConte
       const write = await feedbackProposalWrite(context, { candidateId, chapter, scenes, feedback: { path: chapterFeedback.primary.path, hash: chapterFeedback.fileHash }, feedbackApplied: manifest.generationRuns.flatMap((run) => run.feedbackApplied).concat(generated.output.feedbackApplied), status: last ? "proposed" : "generating" });
       const generatedContent = write.mutations.find((mutation) => mutation.path === file.path)?.content ?? generated.output.body;
       const generatedHash = await sha256Text(generatedContent);
-      await mutateLocalDraftFiles(context.repoId, [
+      await mutateLocalDraftFiles(context, [
         ...write.mutations,
         { path: paragraph.path, expectedCurrentHash: final.hash },
         { path: chapterFeedback.primary.path, expectedCurrentHash: chapterFeedback.fileHash },
@@ -1181,7 +1181,7 @@ export async function restorePreviousDrafts(input: RewriteRepositoryContext & {
       restoredFiles.push(file);
     }
     input.signal?.throwIfAborted();
-    await mutateLocalDraftFiles(context.repoId, mutations);
+    await mutateLocalDraftFiles(context, mutations);
     for (const file of restoredFiles) file.status = "restored";
   } catch (error) {
     manifest.status = error instanceof RepositoryConflictError ? "conflict" : "failed";

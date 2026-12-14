@@ -250,6 +250,7 @@ export function ChapterPage() {
         chapter.paragraphs,
         pendingReorder,
         `Reorder paragraphs in ${chapter.slug}`,
+        { root: book.root },
       );
       const updated = outcome.paragraphs;
       if (outcome.canonical?.warningCount) toast({ title: t("common.saved"), description: outcome.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
@@ -300,7 +301,7 @@ export function ChapterPage() {
         chapter.paragraphs,
         remaining,
         `Delete paragraph ${toDelete.paragraph.number}: ${toDelete.paragraph.title}`,
-        { expectedRemoteHeadSha: toDelete.expectedRemoteHeadSha, expectedParagraphHashes: { [toDelete.paragraph.path]: toDelete.expectedCurrentHash } },
+        { expectedRemoteHeadSha: toDelete.expectedRemoteHeadSha, expectedParagraphHashes: { [toDelete.paragraph.path]: toDelete.expectedCurrentHash }, root: book.root },
       );
       const updated = outcome.paragraphs;
       if (outcome.canonical?.warningCount) toast({ title: t("common.saved"), description: outcome.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });

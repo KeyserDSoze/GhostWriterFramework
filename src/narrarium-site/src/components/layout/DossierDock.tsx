@@ -165,7 +165,7 @@ function DossierSearch({ structure, bookId, onPicked, autoFocus }: { structure: 
     setQuery("");
     onPicked?.();
     try {
-      await openCanonDossier({ token, owner: book.owner, repo: book.repo, branch, bookId, section: hit.section, file: { path: hit.path, name: hit.name, imagePath: hit.imagePath } });
+      await openCanonDossier({ token, owner: book.owner, repo: book.repo, root: book.root, branch, bookId, section: hit.section, file: { path: hit.path, name: hit.name, imagePath: hit.imagePath } });
     } catch (err) {
       toast({ title: t("dossier.openFailed"), description: String(err), variant: "destructive" });
     }

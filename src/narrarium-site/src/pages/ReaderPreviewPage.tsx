@@ -808,7 +808,7 @@ async function loadImageUrl(input: { token: string; book?: BookEntry; owner?: st
   const repo = input.repo ?? input.book?.repo;
   // A book kept on this device has no owner and no repository: its images are in its working copy all the same.
   if (owner === undefined || repo === undefined) return undefined;
-  const bytes = await optionalBinaryFileContent(input.token, owner, repo, path, input.branch);
+  const bytes = await optionalBinaryFileContent(input.token, owner, repo, inBook(input.book, path), input.branch);
   if (!bytes) return undefined;
   const url = URL.createObjectURL(new Blob([bytesToArrayBuffer(bytes)], { type: imageMimeType(path) }));
   input.objectUrls.push(url);
