@@ -5,7 +5,7 @@ import type { LlmMessage } from "@/assistant/llm";
 import type { AssistantMessage } from "@/assistant/store";
 import { brainstormContextText, loadBrainstormContext } from "@/assistant/brainstorm/context";
 import { brainstormLanguage, brainstormSystemPrompt } from "@/assistant/brainstorm/prompts";
-import { runBrainstormTool } from "@/assistant/brainstorm/tools";
+import { runBrainstormTool } from "@/assistant/pages/planning";
 import type { PageEnv, PageTool } from "@/assistant/pages/types";
 import { compactToolLines, runScopedTool } from "@/assistant/scopedTools";
 import { scopeBrief, toolsOfScope } from "@/assistant/scopes/describe";

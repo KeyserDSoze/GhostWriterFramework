@@ -62,7 +62,7 @@ export function systemContextBundle(input: PromptInput): string {
 }
 
 /** How much of a page's state the model reads: a page of 40 readers or 30 ghostwriters fits whole. */
-export const PAGE_STATE_CHARS = 12_000;
+const PAGE_STATE_CHARS = 12_000;
 
 /**
  * What the page the author is on shows now (`page_state`): data of the book, read within the secret policy like the rest of the context. It goes in the user message, after what stays the same while the author asks
@@ -120,7 +120,7 @@ export function untrustedBlock(name: string, warning: string, content: string): 
  * The request of a turn (`<current_request>`), the data that came with it (the text of the chapter or the paragraph it is about) and, in a tool loop, what the tools of the earlier rounds gave: a request that is
  * not framed is all request.
  */
-export function splitRequest(requestText: string): { asked: string; data: string; results: string } {
+function splitRequest(requestText: string): { asked: string; data: string; results: string } {
   const close = "</current_request>";
   const end = requestText.startsWith("<current_request") ? requestText.indexOf(close) : -1;
   if (end < 0) return { asked: requestText, data: "", results: "" };

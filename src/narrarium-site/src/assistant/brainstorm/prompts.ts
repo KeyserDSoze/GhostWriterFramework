@@ -1,4 +1,4 @@
-import { brainstormToolLines } from "@/assistant/brainstorm/tools";
+import { brainstormToolLines } from "@/assistant/pages/planning";
 
 /**
  * Brainstorming's instructions: a creative partner for the big design of the book (premise, arcs, pacing, stakes, structure), in the language of the

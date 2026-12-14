@@ -12,7 +12,7 @@ vi.mock("@/assistant/router", () => ({ completeTextRouted: mocks.complete }));
 
 import { designEnvironmentTools } from "@/assistant/brainstorm/environment";
 import { runBrainstormPrompt } from "@/assistant/brainstorm/runner";
-import { BRAINSTORM_TOOL_IDS } from "@/assistant/brainstorm/tools";
+import { BRAINSTORM_TOOL_IDS } from "@/assistant/pages/planning";
 import { SCOPES, scopeById } from "@/assistant/scopes";
 import { BRAINSTORM_CATALOGUE } from "@/assistant/scopes/defs/planning";
 import { toolsOfScope } from "@/assistant/scopes/describe";

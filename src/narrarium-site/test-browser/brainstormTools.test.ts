@@ -13,7 +13,7 @@ vi.mock("@/assistant/router", () => ({ completeTextRouted: mocks.complete }));
 // The room's calls go to the engine's fake provider: the voices answer by their names.
 vi.mock("@/wildcards/roomRunner", async (original) => ({ ...(await original<typeof import("@/wildcards/roomRunner")>()), roomAi: () => mocks.ai, roomWindow: () => undefined }));
 
-import { BRAINSTORM_TOOL_IDS, appendBrainstormNotes, brainstormToolIds, runBrainstormTool, synopsisFindings, type BrainstormToolEnv } from "@/assistant/brainstorm/tools";
+import { BRAINSTORM_TOOL_IDS, appendBrainstormNotes, brainstormToolIds, runBrainstormTool, synopsisFindings, type BrainstormToolEnv } from "@/assistant/pages/planning";
 import { loadBrainstormContext } from "@/assistant/brainstorm/context";
 import { brainstormLanguage, brainstormSystemPrompt } from "@/assistant/brainstorm/prompts";
 import { MAX_BRAINSTORM_ROUNDS, parseBrainstormTurn, runBrainstormPrompt } from "@/assistant/brainstorm/runner";

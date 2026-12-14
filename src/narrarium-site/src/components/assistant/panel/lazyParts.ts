@@ -1,7 +1,7 @@
 import { lazy } from "react";
 
 // Brainstorming's own parts (the Copilot's mode on the Planning pages): loaded the first time the panel is in that mode, and only the Planning pages enter it.
-export const brainstormParts = () => import("@/components/assistant/brainstorm/BrainstormPanelParts");
+const brainstormParts = () => import("@/components/assistant/brainstorm/BrainstormPanelParts");
 
 export const BrainstormIdentity = lazy(() => brainstormParts().then((module) => ({ default: module.BrainstormIdentity })));
 

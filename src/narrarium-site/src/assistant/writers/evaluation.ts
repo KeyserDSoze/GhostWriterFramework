@@ -12,7 +12,7 @@ import { buildSystemMessage, buildUserMessage, untrustedBlock } from "./prompt";
 import { makeAssistantMessage, mutationMessage } from "./messages";
 import { parseMarkdown, renderMarkdown } from "./markdown";
 
-export async function ensureEvaluationGuidelines(input: { token: string; book: BookEntry; branch: string; language?: string; remoteHeadSha: string }): Promise<{ content: string; created: boolean; snapshot: ImmediateMutationSnapshot }> {
+async function ensureEvaluationGuidelines(input: { token: string; book: BookEntry; branch: string; language?: string; remoteHeadSha: string }): Promise<{ content: string; created: boolean; snapshot: ImmediateMutationSnapshot }> {
   const snapshot = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: EVALUATION_GUIDELINES_PATH, remoteHeadSha: input.remoteHeadSha });
   const existing = snapshot.content;
   if (existing) return { content: existing, created: false, snapshot };
@@ -106,7 +106,7 @@ export async function scoreEvaluationRouted(
   return result.output;
 }
 
-export async function resolveEvaluationTarget(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<
+async function resolveEvaluationTarget(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<
   | { kind: "paragraph"; chapterSlug: string; title: string; targetPath: string; body: string; fileFrontmatter: Record<string, unknown> }
   | { kind: "chapter"; chapterSlug: string; title: string; targetPath: string; body: string; fileFrontmatter: Record<string, unknown> }
   | null
@@ -153,9 +153,9 @@ export async function resolveEvaluationTarget(input: PromptInput & { book: BookE
   };
 }
 
-export type ResolvedEvaluationTarget = NonNullable<Awaited<ReturnType<typeof resolveEvaluationTarget>>>;
+type ResolvedEvaluationTarget = NonNullable<Awaited<ReturnType<typeof resolveEvaluationTarget>>>;
 
-export async function prepareEvaluationTarget(
+async function prepareEvaluationTarget(
   input: PromptInput & { book: BookEntry; branch: string; token: string },
   target: ResolvedEvaluationTarget,
   guidelines: string,

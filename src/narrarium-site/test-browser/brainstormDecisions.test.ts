@@ -11,7 +11,7 @@ vi.mock("@/outline/outlineSource", async (original) => {
 });
 vi.mock("@/assistant/router", () => ({ completeTextRouted: mocks.complete }));
 
-import { BRAINSTORM_TOOL_IDS, appendBrainstormNotes, brainstormToolIds, runBrainstormTool, synopsisFindings, type BrainstormToolEnv } from "@/assistant/brainstorm/tools";
+import { BRAINSTORM_TOOL_IDS, appendBrainstormNotes, brainstormToolIds, runBrainstormTool, synopsisFindings, type BrainstormToolEnv } from "@/assistant/pages/planning";
 import { loadBrainstormContext } from "@/assistant/brainstorm/context";
 import { brainstormLanguage, brainstormSystemPrompt } from "@/assistant/brainstorm/prompts";
 import { MAX_BRAINSTORM_ROUNDS, parseBrainstormTurn, runBrainstormPrompt } from "@/assistant/brainstorm/runner";

@@ -16,7 +16,7 @@ import type { SynopsisSections } from "@/assistant/synopsisImport";
 
 /**
  * The pack of the Planning pages (scope mode Brainstorm; `@/assistant/scopes/defs/planning`): the tools of Brainstorming, moved here from
- * `@/assistant/brainstorm/tools` (which re-exports them: ids and schemas are unchanged). They work on Brainstorming's context (`BrainstormToolEnv`),
+ * `@/assistant/brainstorm/tools` (now removed: ids and schemas are unchanged). They work on Brainstorming's context (`BrainstormToolEnv`),
  * not on a page's (`PageEnv`), so the pack has no loader in `pages/registry.ts`: the Copilot's loop never lists them, only the Brainstorm runner does.
  *
  * Brainstorming's tools, and only these: it reads the Synopsis, an entry, the summary of a written chapter and an entry of the canon, it proposes a

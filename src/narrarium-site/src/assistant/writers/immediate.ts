@@ -22,7 +22,7 @@ export async function runImmediateHandler(handler: () => Promise<AssistantMessag
   }
 }
 
-export type PromptWriterInput = PromptInput & { book: BookEntry; branch: string; token: string };
+type PromptWriterInput = PromptInput & { book: BookEntry; branch: string; token: string };
 
 /**
  * A writer of the catalogue that changes the book at once (`IMMEDIATE_WRITER_IDS`): it runs only when the author's words ask for the change
@@ -53,7 +53,7 @@ export async function frozenWriteMessage(input: PromptWriterInput, en: string, i
   return { id: crypto.randomUUID(), role: "assistant", text: `${head}\n\n${proposed.notice}\n\n${proposed.updates.map((update) => `- ${update.path}`).join("\n")}`, action: { ...provenance, kind: "apply-file-updates", bookId: input.book.id, updates: proposed.updates } };
 }
 
-export type GeneratedDocumentWrite = { path: string; content: string; mode?: "create" | "replace" | "if-absent" };
+type GeneratedDocumentWrite = { path: string; content: string; mode?: "create" | "replace" | "if-absent" };
 
 export async function commitGeneratedDocuments(
   input: PromptInput & { book: BookEntry; branch: string; token: string },

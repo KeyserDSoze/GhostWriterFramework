@@ -64,7 +64,7 @@ export async function feedbackRewriteNavigation(input: PromptInput & { book: Boo
   return { id: crypto.randomUUID(), role: "assistant", text: `${label} requires confirmation in Reader Evaluations.`, action: { kind: "navigate", to: `${base}?${params.toString()}`, label } };
 }
 
-export async function feedbackTargetForResolvedContext(
+async function feedbackTargetForResolvedContext(
   input: PromptInput & { book: BookEntry; branch?: string; token?: string },
   chapter: NonNullable<LoadedWriterContext["chapter"]>,
   paragraph: NonNullable<LoadedWriterContext["paragraph"]> | null | undefined,
@@ -119,7 +119,7 @@ export async function cancelFeedbackRewrite(input: PromptInput & { book: BookEnt
   return feedbackRewriteNavigation(input, "status");
 }
 
-export function feedbackRewriteCancellationTarget(input: PromptInput & { book: BookEntry }, identity: NonNullable<ReturnType<typeof useFeedbackRewriteWorkflowStore.getState>["operationIdentity"]>): { scope: "chapter" | "paragraph"; chapterSlug: string; paragraphSlug?: string } | null {
+function feedbackRewriteCancellationTarget(input: PromptInput & { book: BookEntry }, identity: NonNullable<ReturnType<typeof useFeedbackRewriteWorkflowStore.getState>["operationIdentity"]>): { scope: "chapter" | "paragraph"; chapterSlug: string; paragraphSlug?: string } | null {
   const lower = input.prompt.toLowerCase();
   const wantsParagraph = /\b(paragraph|paragrafo|scene|scena)\b/.test(lower);
   const wantsChapter = !wantsParagraph && /\b(chapter|capitolo)\b/.test(lower);
@@ -146,12 +146,12 @@ export function feedbackRewriteCancellationTarget(input: PromptInput & { book: B
   return { scope: "paragraph", chapterSlug: route.chapterId, paragraphSlug: identity.paragraphSlug };
 }
 
-export function paragraphSlugMatchesRouteNumber(paragraphSlug: string, paragraphNum: string): boolean {
+function paragraphSlugMatchesRouteNumber(paragraphSlug: string, paragraphNum: string): boolean {
   const slugNumber = paragraphSlug.match(/^(\d+)(?:-|$)/)?.[1];
   return Boolean(slugNumber && /^\d+$/.test(paragraphNum) && Number(slugNumber) === Number(paragraphNum));
 }
 
-export function routeMatchesExplicitCancellationTarget(
+function routeMatchesExplicitCancellationTarget(
   prompt: string,
   route: { chapterId: string; paragraphNum?: string },
   identity: NonNullable<ReturnType<typeof useFeedbackRewriteWorkflowStore.getState>["operationIdentity"]>,

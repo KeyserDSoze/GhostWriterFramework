@@ -136,13 +136,13 @@ export async function createPullRequestFromPrompt(input: PromptInput & { book: B
   };
 }
 
-export function extractPullRequestTitle(prompt: string): string | null {
+function extractPullRequestTitle(prompt: string): string | null {
   const match = prompt.match(/(?:titled?|title|dal titolo|con titolo|chiamala|call it)\s+["“']?([^"”'\n]+)["”']?/i);
   const title = match?.[1]?.trim();
   return title && title.length > 1 ? title : null;
 }
 
-export function extractPullRequestBody(prompt: string): string | null {
+function extractPullRequestBody(prompt: string): string | null {
   const match = prompt.match(/(?:body|description|corpo|descrizione)\s+["“']([^"”'\n]+)["”']/i);
   return match?.[1]?.trim() || null;
 }

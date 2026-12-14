@@ -78,7 +78,7 @@ export async function proposeMultiFileUpdates(input: PromptInput & { book: BookE
  * The chapter.md a proposal writes keeps the freeze the file holds now (the engine's `keepChapterFreeze`): a model never freezes a chapter or
  * takes its freeze away, so a change of a frozen chapter is noticed and the author is asked about it. Read only when a proposal writes one.
  */
-export async function keepChapterFreezes(input: { book: BookEntry; branch: string; token: string }, updates: AssistantFileUpdate[]): Promise<AssistantFileUpdate[]> {
+async function keepChapterFreezes(input: { book: BookEntry; branch: string; token: string }, updates: AssistantFileUpdate[]): Promise<AssistantFileUpdate[]> {
   const writesChapterFile = (update: AssistantFileUpdate) => typeof update.content === "string" && chapterTextFile(update.path)?.name === "chapter.md";
   if (!updates.some(writesChapterFile)) return updates;
   const { keepChapterFreeze } = await import("narrarium-engine");
@@ -93,7 +93,7 @@ export async function keepChapterFreezes(input: { book: BookEntry; branch: strin
 }
 
 /** The folder of the Outline (the Scaletta), which only «Edit the Outline» writes. */
-export function isOutlineFolder(path: string): boolean {
+function isOutlineFolder(path: string): boolean {
   return path === "outline" || path.startsWith("outline/");
 }
 

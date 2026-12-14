@@ -13,7 +13,7 @@ vi.mock("@/outline/outlineSource", async (importOriginal) => {
 });
 
 import { runBrainstormPrompt } from "@/assistant/brainstorm/runner";
-import { BRAINSTORM_TOOL_IDS } from "@/assistant/brainstorm/tools";
+import { BRAINSTORM_TOOL_IDS } from "@/assistant/pages/planning";
 import type { PageChangesReview } from "@/assistant/store";
 import type { BookStructure } from "@/types/book";
 import { DEFAULT_SETTINGS, type AppSettings, type BookEntry, type ChatModel } from "@/types/settings";

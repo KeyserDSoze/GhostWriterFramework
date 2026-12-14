@@ -8,7 +8,7 @@ import { actionProvenance } from "./immediate";
 import { chapterTargetResolution, paragraphTargetResolution, unresolvedTargetMessage, routeChapterTarget } from "./targets";
 import { makeAssistantMessage, mutationMessage } from "./messages";
 
-export function auditTargetFromPrompt(input: PromptInput & { book: BookEntry }): AuditTarget | null {
+function auditTargetFromPrompt(input: PromptInput & { book: BookEntry }): AuditTarget | null {
   const lower = input.prompt.toLowerCase();
   const wantsParagraph = /\b(paragraph|paragrafo|scene|scena)\b/.test(lower);
   const wantsChapter = /\b(chapter|capitolo)\b/.test(lower);
@@ -32,7 +32,7 @@ export function auditTargetFromPrompt(input: PromptInput & { book: BookEntry }):
   return { scope: "book", bookId: input.book.id };
 }
 
-export function auditFiltersFromPrompt(prompt: string): URLSearchParams {
+function auditFiltersFromPrompt(prompt: string): URLSearchParams {
   const lower = prompt.toLowerCase();
   const params = new URLSearchParams();
   const severityPatterns: Array<[AuditSeverity, RegExp]> = [
@@ -143,7 +143,7 @@ export async function auditNavigationFromPrompt(input: PromptInput & { book: Boo
   return { id: crypto.randomUUID(), role: "assistant", text: `${verb} **${resolved.title}**.`, action: { ...provenance, kind: "navigate", to: href, label: "Audit" } };
 }
 
-export function auditFindingStatusFromPrompt(prompt: string): AuditFindingStatus | null {
+function auditFindingStatusFromPrompt(prompt: string): AuditFindingStatus | null {
   const lower = prompt.toLowerCase();
   if (/\b(false positive|falso positivo|falsa positiva)\b/.test(lower)) return "false-positive";
   if (/\b(needs review|need review|da verificare|richiede revisione)\b/.test(lower)) return "needs-review";

@@ -139,7 +139,7 @@ export async function importAttachmentsIntoBook(input: PromptInput & { book: Boo
   return createParagraphFromPrompt({ ...input, prompt });
 }
 
-export async function importAttachmentsAsScript(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
+async function importAttachmentsAsScript(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const chapter = input.context.chapter;
   if (!chapter) return makeAssistantMessage("assistant", "Open a chapter or paragraph before importing attachments as a script.");
   const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
@@ -158,7 +158,7 @@ export async function importAttachmentsAsScript(input: PromptInput & { book: Boo
   return mutationMessage(`${summary}${warnings.length ? `\n\nLedger warnings:\n${warnings.map((warning) => `- ${warning}`).join("\n")}` : ""}`, result.changedPaths);
 }
 
-export async function importAttachmentsAsDraft(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
+async function importAttachmentsAsDraft(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const chapter = input.context.chapter;
   if (!chapter) return makeAssistantMessage("assistant", "Open a chapter or paragraph before importing attachments as a draft.");
   const remoteHeadSha = await resolveRepositoryHeadForMutation(input);
