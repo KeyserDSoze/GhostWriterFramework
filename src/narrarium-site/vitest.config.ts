@@ -29,6 +29,7 @@ export default defineConfig({
         "src/drive/migrationSafety.ts",
         // The modules of the editorial work (mandate 2, B68): every file of these folders is measured, also one no test loads (it counts as 0 %).
         "src/assistant/environment/**/*.ts",
+        "src/assistant/voice/**/*.ts",
         "src/auditors/**/*.ts",
         "src/compare/**/*.ts",
         "src/editorial/**/*.ts",

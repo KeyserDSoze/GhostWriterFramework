@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.173.3",
+    "date": "2026-12-14",
+    "en": {
+      "title": "The Copilot's code is reorganised, with no change in what it does",
+      "summary": "The Copilot panel and its service are split into smaller modules, and the voice parts that will make the dialogue fluid have their first building blocks and texts. Nothing changes on screen.",
+      "changes": [
+        "The Copilot's panel and its writers are reorganised into small, separately tested pieces, so the next features (voice, new pages) are quicker and safer to add; the behaviour, the texts and the saved chats are identical.",
+        "The first building blocks of the fluid voice dialogue are in place and tested (the splitting of the answer into spoken sentences, the queue of audio clips, the waiting phrases in English and Italian), but they are not connected to the Copilot yet."
+      ]
+    },
+    "it": {
+      "title": "Il codice del Copilot è riorganizzato, senza cambiare ciò che fa",
+      "summary": "Il pannello del Copilot e il suo servizio sono divisi in moduli più piccoli, e le parti della voce che renderanno il dialogo fluido hanno i primi mattoni e i testi. Sullo schermo non cambia nulla.",
+      "changes": [
+        "Il pannello del Copilot e i suoi scrittori sono riorganizzati in pezzi piccoli e provati ciascuno, così le prossime funzioni (voce, nuove pagine) sono più rapide e sicure da aggiungere; il comportamento, i testi e le chat salvate sono identici.",
+        "I primi mattoni del dialogo vocale fluido sono pronti e provati (la divisione della risposta in frasi da pronunciare, la coda dei clip audio, le frasi di attesa in italiano e inglese), ma non sono ancora collegati al Copilot."
+      ]
+    }
+  },
+  {
     "version": "0.173.2",
     "date": "2026-12-13",
     "en": {

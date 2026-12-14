@@ -92,6 +92,7 @@ function setup(options: Partial<Omit<SpeechQueueOptions, "engine">> & { engine?:
 }
 
 let T0 = 0;
+const last = <T,>(items: T[]): T => items[items.length - 1];
 const types = (events: QueueEvent[]) => events.map((event) => event.type);
 const starts = (events: QueueEvent[]): Array<[number, number]> => events.flatMap((event): Array<[number, number]> => (event.type === "clipStart" ? [[event.index, event.at - T0]] : []));
 
@@ -115,7 +116,7 @@ describe("speech queue: ordering and prefetch", () => {
     await queue.drained;
     expect(starts(events)).toEqual([[0, 100], [1, 1100], [2, 2100]]);
     expect(types(events).filter((type) => type === "clipEnd")).toHaveLength(3);
-    expect(types(events).at(-1)).toBe("drained");
+    expect(last(types(events))).toBe("drained");
   });
 
   it("keeps the order when a later clip is synthesised first", async () => {
@@ -252,7 +253,7 @@ describe("speech queue: failures never stop the dialogue", () => {
     await vi.advanceTimersByTimeAsync(5000);
     await queue.drained;
     expect(types(events)).toContain("clipSkipped");
-    expect(types(events).at(-1)).toBe("drained");
+    expect(last(types(events))).toBe("drained");
   });
 
   it("after three failures in a row the rest of the turn uses the fallback engine, announced once", async () => {
@@ -335,7 +336,7 @@ describe("speech queue: interrupt", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(engine.played).toEqual(["uno"]);
     expect(types(events)).not.toContain("clipEnd");
-    expect(events.at(-1)).toMatchObject({ type: "interrupted", dropped: 5 });
+    expect(last(events)).toMatchObject({ type: "interrupted", dropped: 5 });
     expect(types(events)).not.toContain("drained");
     expect(queue.snapshot()).toMatchObject({ interrupted: true, pending: 0, playing: null });
   });
@@ -678,7 +679,7 @@ describe("speech queue: closing and events", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(types(events)).not.toContain("drained");
     await vi.advanceTimersByTimeAsync(100);
-    expect(types(events).at(-1)).toBe("drained");
+    expect(last(types(events))).toBe("drained");
   });
 
   it("the snapshot follows the clips", async () => {
