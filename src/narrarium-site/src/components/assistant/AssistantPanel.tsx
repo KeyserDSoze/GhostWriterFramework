@@ -14,6 +14,7 @@ import { useSpeechToText } from "./panel/useSpeechToText";
 import { useReadAloud } from "./panel/useReadAloud";
 import { useChatExport } from "./panel/useChatExport";
 import { useVoiceMode } from "./panel/useVoiceMode";
+import { usePanelVoice } from "./panel/usePanelVoice";
 import { useContextCompaction } from "./panel/useContextCompaction";
 import { useTurnRunner } from "./panel/useTurnRunner";
 import { useBrainstormTurn } from "./panel/useBrainstormTurn";
@@ -45,6 +46,7 @@ export { diffRevertRevisionsMatch, speechRecognitionResultDelta } from "./panel/
 export function AssistantPanel() {
   const c = {} as PanelCtx;
   usePanelCore(c);
+  usePanelVoice(c);
   usePanelLifecycle(c);
   usePanelContext(c);
   useChatPersistence(c);

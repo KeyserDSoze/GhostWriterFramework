@@ -213,7 +213,17 @@ function message(value: unknown, index: number, quarantine: AssistantQuarantined
     if (!Array.isArray(source.changedPaths) || source.changedPaths.length > 100 || source.refresh !== "book-structure-and-context") throw new AssistantSessionValidationError(`${label}.mutation is invalid.`);
     mutation = { changedPaths: source.changedPaths.map((item, pathIndex) => repositoryPath(item, `${label}.mutation.changedPaths[${pathIndex}]`)), refresh: source.refresh };
   }
-  return { id: messageId, role: raw.role, text: text(raw.text, `${label}.text`), ...(safeAction ? { action: safeAction } : {}), ...(raw.branch === undefined ? {} : { branch: branch(raw.branch, `${label}.branch`) }), ...(mutation ? { mutation } : {}) };
+  return { id: messageId, role: raw.role, text: text(raw.text, `${label}.text`), ...(safeAction ? { action: safeAction } : {}), ...(raw.branch === undefined ? {} : { branch: branch(raw.branch, `${label}.branch`) }), ...(mutation ? { mutation } : {}), ...voiceFields(raw) };
+}
+
+/** The optional fields of a voice turn: an old chat has none, and one that is not what it should be is left out rather than refused. */
+function voiceFields(raw: Record<string, unknown>): Pick<AssistantMessage, "spoken" | "via" | "interrupted" | "awaiting"> {
+  return {
+    ...(typeof raw.spoken === "string" && raw.spoken.length <= 2_000 ? { spoken: raw.spoken } : {}),
+    ...(raw.via === "voice" ? { via: "voice" as const } : {}),
+    ...(raw.interrupted === true ? { interrupted: true } : {}),
+    ...(raw.awaiting === "choice" ? { awaiting: "choice" as const } : {}),
+  };
 }
 
 function attachment(value: unknown, label: string): AssistantAttachment {

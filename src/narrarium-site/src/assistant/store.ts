@@ -225,6 +225,14 @@ export interface AssistantMessage {
   action?: AssistantAction;
   branch?: string;
   mutation?: AssistantMutationResult;
+  /** What the voice said of this answer (voice turns): a short narration, apart from the written `text`. */
+  spoken?: string;
+  /** The turn was made by voice. */
+  via?: "voice";
+  /** The author interrupted this answer: `text` is what had arrived. */
+  interrupted?: boolean;
+  /** The author has to choose among the options this answer listed: the next voice request is read as that choice. */
+  awaiting?: "choice";
 }
 
 export interface AssistantMutationResult {

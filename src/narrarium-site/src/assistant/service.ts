@@ -30,12 +30,13 @@ import { createPullRequestFromPrompt, listBranchesMessage, listCommitsMessage, l
 import { createSimulatedReaderFromPrompt, evaluateWithReadersFromPrompt, listSimulatedReaders, openReaderEvaluationsFromContext, summarizeReaderEvaluationsFromPrompt, toggleSimulatedReaderFromPrompt } from "@/assistant/writers/readers";
 import { getBodyInfo, getBookInfo, getCanonEntityInfo, getChapterInfo, getFrontmatterInfo, getParagraphInfo, requestDeleteEntity, requestDeleteNote, requestDeleteParagraph, requestDeleteReaderEvaluation } from "@/assistant/writers/info";
 import { makeAssistantMessage, promptIsItalian } from "@/assistant/writers/messages";
+import { createPlainSpokenStream, type SpokenTurnEvents } from "@/assistant/spokenTurn";
 import { proposeMultiFileUpdates, proposeOutlineEditFromPrompt, rewriteCurrentParagraph, whichChapterMessage, writePlotUpdate } from "@/assistant/writers/edit";
 import { resolveChapterFromPrompt, resolveParagraphFromPrompt, resolveTargetBody, unresolvedTargetMessage } from "@/assistant/writers/targets";
 import { writeAllParagraphEvaluations, writeEvaluation } from "@/assistant/writers/evaluation";
 import { writeResume } from "@/assistant/writers/resume";
 
-export async function runAssistantPrompt(input: {
+type AssistantPromptInput = {
   prompt: string;
   context: LoadedWriterContext;
   settings: AppSettings;
@@ -48,12 +49,29 @@ export async function runAssistantPrompt(input: {
   attachments: AssistantAttachment[];
     attachmentTarget?: AttachmentImportTarget;
     spokenMode?: boolean;
+    /** A voice turn (default: the turn is spoken when `spokenMode` is): the Copilot also gives what is to be said, apart from the written answer. */
+    voice?: boolean;
     signal?: AbortSignal;
     onText?: (text: string) => void;
+    /** The text channel of the Copilot's tool loop, apart from `onText` (see `PromptInput.loopText`): set by `runAssistantPrompt` of a voice turn. */
+    loopText?: (text: string) => void;
     requestOwner?: { requestId: string; sessionId: string };
     accountScope: string | null;
     capability?: ChatCapability;
-}): Promise<AssistantMessage> {
+} & SpokenTurnEvents;
+
+/**
+ * One turn of the Copilot. A voice turn (`voice`, or `spokenMode` as the panel still asks it) also gives what is to be said (`onSpoken`: streamed, one segment per round) and leaves
+ * `spoken`, `via` and `awaiting` on its message; a text turn is asked and answered exactly as ever.
+ */
+export async function runAssistantPrompt(input: AssistantPromptInput): Promise<AssistantMessage> {
+  if (!(input.voice ?? input.spokenMode)) return runPrompt(input);
+  const stream = createPlainSpokenStream({ ...(input.onText ? { onText: input.onText } : {}), ...(input.onSpoken ? { onSpoken: input.onSpoken } : {}), language: promptIsItalian(input.prompt, input.settings) ? "it" : "en" });
+  const message = await runPrompt({ ...input, voice: true, loopText: input.onText ?? (() => {}), onText: stream.onText });
+  return stream.finish(message);
+}
+
+async function runPrompt(input: AssistantPromptInput): Promise<AssistantMessage> {
   const {
     prompt: message,
     context,
@@ -67,8 +85,12 @@ export async function runAssistantPrompt(input: {
     attachments: rawAttachments,
     attachmentTarget,
     spokenMode,
+    voice,
     signal,
     onText,
+    loopText,
+    onSpoken,
+    onToolCall,
     requestOwner,
     accountScope,
     capability,
@@ -95,12 +117,12 @@ export async function runAssistantPrompt(input: {
     attachments,
     attachmentTarget,
     branch,
-    spokenMode,
     signal,
     onText,
     requestOwner,
     accountScope,
     page,
+    ...(voice ? { voice, ...(loopText ? { loopText } : {}), ...(onSpoken ? { onSpoken } : {}), ...(onToolCall ? { onToolCall } : {}) } : {}),
     ...(capability ? { capability } : {}),
     ...(material ? { material } : {}),
   };
@@ -299,7 +321,8 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
       settings: input.settings,
       accountScope: input.accountScope,
       signal: input.signal,
-      onText: input.onText,
+      onText: input.loopText ?? input.onText,
+      ...(input.voice ? { voice: true, ...(input.onSpoken ? { onSpoken: input.onSpoken } : {}), ...(input.onToolCall ? { onToolCall: input.onToolCall } : {}) } : {}),
       italian: promptIsItalian(input.prompt, input.settings),
       page: input.page ?? null,
       scope: input.context.route ? scopeForRoute(input.context.route) ?? null : null,
@@ -310,7 +333,7 @@ async function runWithTools(input: PromptInput & { book: BookEntry | null; token
       bookTools: environment,
       prompt: input.prompt,
       target: input.token ? await resolveTargetBody(input, input.token) : null,
-      messages: (instruction, request) => [buildSystemMessage(input, instruction), buildUserMessage(input, request)],
+      messages: (instruction, request) => [buildSystemMessage(input, instruction, undefined, "tool"), buildUserMessage(input, request)],
       runCatalogueTool: (toolId, args) => {
         ran = true;
         return executeTool(toolId, undefined, args);

@@ -612,6 +612,13 @@ export interface SpeechSettings {
   ttsProvider: SpeechProvider;
   ttsVoice: string;
   ttsRate: number;
+  /** The voice dialogue. Absent, or a field absent: on. */
+  voice?: {
+    /** Read the (short, spoken) answer aloud in voice mode. */
+    autoSpeak?: boolean;
+    /** A witty line, in the browser's voice, while the Copilot is busy. */
+    waitingPhrases?: boolean;
+  };
 }
 
 export type RepositorySyncCadence = "five-minutes" | "manual" | "off";

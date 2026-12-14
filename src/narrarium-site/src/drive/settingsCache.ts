@@ -135,7 +135,7 @@ export function assertOfflineSettingsReplacementAllowed(current: AppSettings, ne
     }
     if (key === "speech") {
       const paths = changedPaths(current.speech, next.speech, "speech");
-      const rejected = paths.find((path) => path !== "speech.ttsVoice" && path !== "speech.ttsRate");
+      const rejected = paths.find((path) => !/^speech\.(ttsVoice|ttsRate|voice(\.|$))/.test(path));
       if (!rejected) continue;
       throw new Error(`Settings path ${rejected} cannot be changed offline; only browser voice and speed are editable.`);
     }

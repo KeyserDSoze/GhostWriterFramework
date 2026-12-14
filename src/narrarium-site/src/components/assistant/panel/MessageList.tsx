@@ -14,6 +14,7 @@ import { useAssistantStore } from "@/assistant/store";
 import { ApplyConflict, ApplyHold, BrainstormCapture, BrainstormEmpty, BrainstormProposal, PageChangesReview, SettingsActionCard } from "./lazyParts";
 import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
+import "@/i18n/voice";
 
 export function MessageList({ c }: { c: PanelCtx }) {
   const { applyBranchSwitch, applyRewrite, applySelectedFileUpdates, bookEntryOf, brainstorming, branch, busy, cancelEnvironmentAction, composerRef, confirmCreateFromResearch, confirmCreatePullRequest, confirmDeleteAction, confirmEnvironmentAction, confirmFeedbackRewriteCancellation, copyAssistantMessage, currentSession, diffMode, executeNavigationAction, includeOptionalUpdates, isAssistantActionEnabled, keepMineOf, loadingDiffPath, markersAfter, messagesEndRef, orphanMarkers, previousContents, raiseRoutingLimitAndSend, readText, renderMarker, replayReadAloud, restoreRoutingLimit, retryNotice, routingLimitValue, runningEnvironmentAction, scope, sendPrompt, setDraft, settings, t, toggleDiff, undoFileUpdates } = c;
@@ -41,6 +42,7 @@ export function MessageList({ c }: { c: PanelCtx }) {
                 <div className="doc-prose max-w-none text-sm leading-7" dangerouslySetInnerHTML={{ __html: renderAssistantMarkdownHtml(message.text) }} />
               </div>
             )}
+            {message.role === "assistant" && message.interrupted && <p data-testid="interrupted-chip" aria-label={t("voice.interruptedLabel")} className="mt-1 inline-block rounded-full border border-layer px-2 py-0.5 text-xs text-muted-foreground">{t("voice.interruptedChip")}</p>}
             {message.role === "assistant" && message.text.trim() && (
               <div className="mt-1 flex items-center gap-1 opacity-100 motion-safe:transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
                 <DropdownMenu>

@@ -11,7 +11,10 @@ import type { LiveVoiceSource, PendingLiveVoiceRewrite } from "@/assistant/liveV
 import type { MutationDelivery } from "@/repository/safeRepositoryMutation";
 import type { SlashCommandName } from "@/components/assistant/context/ContextRing";
 import type { SpeechController } from "@/assistant/speech";
+import type { VoiceApi } from "@/assistant/voice/useVoiceSession";
+import type { VoiceState } from "@/assistant/voice/voiceSession";
 import type { TooLargeNoticeData } from "@/components/assistant/context/ContextParts";
+import type { SendPromptOptions } from "./useTurnRunner";
 import type { ConfirmedMutationOperation, MediaOperation, PendingDiffRevert, QuickAction, SentKeys, TurnRecord } from "./shared";
 import type { MutableRefObject } from "react";
 import type { BrainstormingTarget, AssistantAction, AssistantActionProvenance } from "@/assistant/store";
@@ -115,7 +118,7 @@ export interface PanelCtx {
   handleVoiceTranscript: (transcript: string, generation: number, signal: AbortSignal) => Promise<void>;
   historyView: ReactElement;
   includeOptionalUpdates: (message: AssistantMessage) => void;
-  interruptLiveVoice: () => void;
+  interruptVoice: () => void;
   isAssistantActionEnabled: (action: NonNullable<AssistantAction | undefined>) => boolean;
   isMobile: boolean;
   keepMineOf: (messageIndex: number, path: string) => void;
@@ -191,7 +194,7 @@ export interface PanelCtx {
   savedSessionFingerprintsRef: MutableRefObject<Map<string, string>>;
   scope: ScopeDefinition;
   sendAgain: { prompt: string; messageId: string; capability?: ChatCapability | undefined; } | null;
-  sendPrompt: (prompt: string, options?: { spokenMode?: boolean | undefined; signal?: AbortSignal | undefined; attachmentTarget?: "paragraph" | "chapter" | "note" | "character" | "location" | "faction" | "item" | "secret" | "timeline" | "script" | "draft" | undefined; again?: string | undefined; capability?: ChatCapability | undefined; } | undefined) => Promise<AssistantMessage | null>;
+  sendPrompt: (prompt: string, options?: SendPromptOptions) => Promise<AssistantMessage | null>;
   sentKeysOf: (session: AssistantSession, prompt: string) => SentKeys;
   sessionContext: ChatNoteDestination | undefined;
   sessionFileBaseName: (session: AssistantSession) => string;
@@ -235,7 +238,6 @@ export interface PanelCtx {
   setSyncOpen: (value: SetStateAction<boolean>) => void;
   setTooLarge: (value: SetStateAction<TooLargeNoticeData | null>) => void;
   setVoiceMode: (value: SetStateAction<boolean>) => void;
-  setVoiceStatus: (value: SetStateAction<"idle" | "listening" | "thinking" | "speaking" | "paused" | "not-heard">) => void;
   settings: AppSettings;
   settingsRef: MutableRefObject<AppSettings>;
   silenceTimerRef: MutableRefObject<ReturnType<typeof setInterval> | null>;
@@ -247,7 +249,7 @@ export interface PanelCtx {
   speechRecognitionSentRef: MutableRefObject<boolean>;
   speechRecognitionTranscriptRef: MutableRefObject<string>;
   startSpeechToText: (forceBrowser?: boolean, candidateIndex?: number) => Promise<void>;
-  startVoiceTurn: () => Promise<void>;
+  tapVoice: () => Promise<void>;
   startWaitingTone: () => void;
   stopReading: () => void;
   stopSilenceMonitor: () => void;
@@ -274,7 +276,8 @@ export interface PanelCtx {
   validatePersistedMutation: (action: NonNullable<AssistantAction | undefined>, book: BookEntry, token: string) => Promise<boolean>;
   voiceMode: boolean;
   voiceModeRef: MutableRefObject<boolean>;
-  voiceStatus: "idle" | "listening" | "thinking" | "speaking" | "paused" | "not-heard";
+  voiceStatus: VoiceState;
+  voice: VoiceApi;
   waitingCueContextsRef: MutableRefObject<Set<AudioContext>>;
   waitingCueTimersRef: MutableRefObject<Set<number>>;
   waitingToneTimerRef: MutableRefObject<ReturnType<typeof setInterval> | null>;

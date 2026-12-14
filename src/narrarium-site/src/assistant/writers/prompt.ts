@@ -5,12 +5,15 @@ import { chapterTargetInstruction } from "@/assistant/outlineTarget";
 import { conversationText } from "@/assistant/contextBudget";
 import { truncateText } from "@/assistant/sessionCompaction";
 import { untrustedData } from "@/assistant/promptTrust";
+import { voiceSystemBlock } from "@/assistant/spokenTurn";
 import { type PromptInput } from "./promptInput";
 
-export function buildSystemMessage(input: PromptInput, instruction: string, taskLanguage?: "book" | "user"): LlmMessage {
-  const spokenInstruction = input.spokenMode
-    ? "\n\nThis answer will be read aloud. Be conversational, direct, and natural. Use short spoken paragraphs. Avoid tables, dense markdown, long lists, code blocks, and anything that is hard to understand through audio. If you need to list things, use a few concise spoken points."
-    : "";
+/**
+ * The system message of a request. `voiceRoute` says what a voice turn adds to it: `tool` (the Copilot's loop, whose function carries the spoken part), `tag` (an answer in plain text, which
+ * starts with a `<spoken>` block) or `none` (the default: a request that writes something has nothing to say aloud). A text turn adds nothing.
+ */
+export function buildSystemMessage(input: PromptInput, instruction: string, taskLanguage?: "book" | "user", voiceRoute: "tool" | "tag" | "none" = "none"): LlmMessage {
+  const spokenInstruction = input.voice ? voiceSystemBlock(input.history, voiceRoute) : "";
   const chapterRule = input.context.route ? chapterTargetInstruction(input.context.route) : "";
   const page = input.page ? `\n\n${input.page.instruction}` : "";
   return { role: "system", content: `${instruction}${page}${chapterRule ? `\n\n${chapterRule}` : ""}${spokenInstruction}${languageInstruction(input, taskLanguage)}\n\n${systemContextBundle(input)}` };

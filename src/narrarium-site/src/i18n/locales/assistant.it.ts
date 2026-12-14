@@ -107,22 +107,6 @@ export default {
     rewriteSourceChanged: "La sorgente, il branch, il libro o la sessione sono cambiati dopo la proposta. Non ho applicato la riscrittura; richiedila di nuovo.",
     rewriteNoModel: "Per riscrivere serve un modello di scrittura configurato nelle impostazioni.",
     rewriteFailed: "Non sono riuscito a riscrivere il testo: {{error}}",
-    voiceStatusTitle: {
-      idle: "Sono pronto",
-      listening: "Ti ascolto",
-      thinking: "Ci sto pensando",
-      speaking: "Ti sto rispondendo",
-      paused: "In pausa",
-      "not-heard": "Non ho sentito"
-    },
-    voiceStatus: {
-      idle: "Premi Parla, fai una domanda e io risponderò a voce.",
-      listening: "Ti sto ascoltando. Fermati quando hai finito: partirò da solo.",
-      thinking: "Sto preparando la risposta e le eventuali azioni.",
-      speaking: "Sto rispondendo a voce. Puoi fermarmi quando vuoi.",
-      paused: "In pausa. Puoi parlarmi sopra o premere Riprendi per continuare.",
-      "not-heard": "Non ho ricevuto una trascrizione utilizzabile. Premi e riprova."
-    },
     read: "Leggi",
     stopReading: "Ferma lettura",
     readContext: "Leggi contesto",

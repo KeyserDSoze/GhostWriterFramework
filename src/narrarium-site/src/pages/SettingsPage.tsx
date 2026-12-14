@@ -53,6 +53,7 @@ import "@/i18n/costs";
 import { AnnotationTagsSettingsBody } from "@/components/settings/AnnotationTagsSettingsBody";
 import "@/i18n/annotations";
 import "@/i18n/settings";
+import "@/i18n/voice";
 import "@/i18n/appearance";
 
 /** How long the bar of the settings says that a save is done before it goes away. */
@@ -458,6 +459,20 @@ function SpeechCardBody({ settings, patchSettings }: { settings: AppSettings; pa
       <div className="grid gap-2">
         <Label>{t("speech.browserTtsSpeed")}</Label>
         <Input type="number" min="0.5" max="1.5" step="0.05" value={settings.speech.ttsRate} onChange={(e) => patchSettings({ speech: { ...settings.speech, ttsRate: Number(e.target.value) || 0.95 } })} />
+      </div>
+      <div className="flex items-start justify-between gap-3 rounded-lg border border-layer p-3 sm:col-span-2">
+        <div className="grid gap-1">
+          <Label htmlFor="speech-auto-speak">{t("voice.settings.autoSpeak")}</Label>
+          <p id="speech-auto-speak-hint" className="text-xs text-muted-foreground">{t("voice.settings.autoSpeakHint")}</p>
+        </div>
+        <Switch id="speech-auto-speak" aria-describedby="speech-auto-speak-hint" checked={settings.speech.voice?.autoSpeak !== false} onCheckedChange={(autoSpeak) => patchSettings({ speech: { ...settings.speech, voice: { ...settings.speech.voice, autoSpeak } } })} />
+      </div>
+      <div className="flex items-start justify-between gap-3 rounded-lg border border-layer p-3 sm:col-span-2">
+        <div className="grid gap-1">
+          <Label htmlFor="speech-waiting-phrases">{t("voice.settings.waitingPhrases")}</Label>
+          <p id="speech-waiting-phrases-hint" className="text-xs text-muted-foreground">{t("voice.settings.waitingPhrasesHint")}</p>
+        </div>
+        <Switch id="speech-waiting-phrases" aria-describedby="speech-waiting-phrases-hint" checked={settings.speech.voice?.waitingPhrases !== false} onCheckedChange={(waitingPhrases) => patchSettings({ speech: { ...settings.speech, voice: { ...settings.speech.voice, waitingPhrases } } })} />
       </div>
       <p className="text-xs text-muted-foreground sm:col-span-2"><Mic className="mr-1 inline h-3 w-3" />{t("speech.routerHint")}</p>
     </div>

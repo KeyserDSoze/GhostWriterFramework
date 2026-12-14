@@ -17,7 +17,7 @@ import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
 
 export function useLiveVoiceTools(c: PanelCtx) {
-  const { activeBookIdRef, activeBranchRef, activePathnameRef, beginMediaOperation, currentMediaOperation, currentSession, liveStrofeIndexRef, liveStrofeRef, liveStrofeSourcesRef, localAudioDoneRef, localAudioHandledRef, navigate, ownsMediaOperation, pendingRewriteRef, readText, route, setLiveStrofeCount, setVoiceStatus, settings, settingsRef, startWaitingTone, stopWaitingTone, structures, t, toast, voiceModeRef } = c;
+  const { activeBookIdRef, activeBranchRef, activePathnameRef, beginMediaOperation, currentMediaOperation, currentSession, liveStrofeIndexRef, liveStrofeRef, liveStrofeSourcesRef, localAudioDoneRef, localAudioHandledRef, navigate, ownsMediaOperation, pendingRewriteRef, readText, route, setLiveStrofeCount, settings, settingsRef, startWaitingTone, stopWaitingTone, structures, t, toast, voice, voiceModeRef } = c;
 
 
   async function tryHandleLocalVoiceTool(
@@ -87,7 +87,7 @@ export function useLiveVoiceTools(c: PanelCtx) {
     const sourceRevisions = Object.fromEntries(documents.map((document, index) => [action.paths[index], document.source.sourceHash]));
     const boundAction = bindReadAloudActionProvenance(action, { owner: book.owner, repo: book.repo, branch: readBranch, sourceRevisions });
     localAudioHandledRef.current = true;
-    setVoiceStatus("speaking");
+    voice.session.setExternal("speaking");
     const controller = await readText(text, { operation, segments, sources });
     if (!controller) return null;
     if (!ownsMediaOperation(operation.generation, operation.signal)) {
@@ -244,7 +244,7 @@ export function useLiveVoiceTools(c: PanelCtx) {
       const text = strofeSlice(window);
       if (!text) return makeAssistantReply(t("assistant.strofaEmpty"));
       localAudioHandledRef.current = true;
-      setVoiceStatus("speaking");
+      voice.session.setExternal("speaking");
       const controller = await readText(text, { operation });
       if (operation && !ownsMediaOperation(operation.generation, operation.signal)) return null;
       localAudioDoneRef.current = controller?.done ?? Promise.resolve();
@@ -272,7 +272,7 @@ export function useLiveVoiceTools(c: PanelCtx) {
     if (!snapshot) return makeAssistantReply(t("assistant.rewritePersistentUnavailable"));
     const langName = settings.ui.language === "it" ? "Italian" : "English";
     const task = opts.synonymWord ? "Replace the selected word with a fitting synonym." : "Rewrite the passage according to the supplied user request.";
-    setVoiceStatus("thinking");
+    voice.session.setExternal("waiting");
     startWaitingTone();
     let generated: Awaited<ReturnType<typeof generateLiveVoiceRewrite>>;
     try {
@@ -298,7 +298,7 @@ export function useLiveVoiceTools(c: PanelCtx) {
     pendingRewriteRef.current = generated.pending;
     const spoken = `${t("assistant.rewriteProposal")} ${generated.rewritten} ${t("assistant.rewriteConfirmAsk", { path: generated.pending.path })}`;
     localAudioHandledRef.current = true;
-    setVoiceStatus("speaking");
+    voice.session.setExternal("speaking");
     const controller = await readText(spoken, { operation, trackLiveSource: false });
     if (operation && !ownsMediaOperation(operation.generation, operation.signal)) return null;
     localAudioDoneRef.current = controller?.done ?? Promise.resolve();
@@ -367,7 +367,7 @@ export function useLiveVoiceTools(c: PanelCtx) {
     liveStrofeSourcesRef.current = sources;
     setLiveStrofeCount(segments.length);
     localAudioHandledRef.current = true;
-    setVoiceStatus("speaking");
+    voice.session.setExternal("speaking");
     const controller = await readText("", { segments, sources, startIndex: pending.from, operation });
     if (operation && !ownsMediaOperation(operation.generation, operation.signal)) return null;
     localAudioDoneRef.current = controller?.done ?? Promise.resolve();

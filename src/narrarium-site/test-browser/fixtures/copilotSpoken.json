@@ -1,0 +1,62 @@
+[
+  {
+    "prompt": "What happens in chapter 3?",
+    "language": "en",
+    "reply": "Chapter 3 opens with **Mara** reaching the harbor at dawn.\n\n- She finds the lighthouse dark.\n- Tomas lies about the key.\n- The chapter ends on the storm warning.\n\nSee `chapters/003-storm/chapter.md` for the full text.",
+    "spoken": "Chapter three: Mara reaches the harbor, finds the lighthouse dark, and Tomas lies about the key."
+  },
+  {
+    "prompt": "Dimmi di cosa parla il capitolo 2",
+    "language": "it",
+    "reply": "## Capitolo 2\n\nIl capitolo racconta la **tempesta** che isola il porto. Mara e Tomas si rifugiano nel faro, dove scoprono la lettera nascosta.\n\n| Personaggio | Ruolo |\n|---|---|\n| Mara | protagonista |\n| Tomas | alleato incerto |\n",
+    "spoken": "Nel capitolo due la tempesta isola il porto, e Mara e Tomas trovano una lettera nel faro."
+  },
+  {
+    "prompt": "Who is Tomas?",
+    "language": "en",
+    "reply": "Tomas is the lighthouse keeper's son. He knows where the key is hidden, but he lies about it in chapter 3 to protect his father. Source: [character file](characters/tomas.md).",
+    "spoken": "Tomas is the keeper's son, and he lies about the key to protect his father."
+  },
+  {
+    "prompt": "Controlla se c'è un buco nella trama",
+    "language": "it",
+    "reply": "Ho controllato la trama. Ci sono **tre** possibili incongruenze:\n\n1. Il faro è spento nel capitolo 1 ma acceso nel 2.\n2. Tomas conosce la lettera prima di trovarla.\n3. La data della tempesta cambia.\n\nPosso proporre una correzione per ciascuna.",
+    "spoken": "Ho trovato tre possibili incongruenze, soprattutto sul faro e sulla lettera. I dettagli sono sullo schermo."
+  },
+  {
+    "prompt": "Rename the harbor, what are my options?",
+    "language": "en",
+    "reply": "You have three options:\n\n1. **Glass Harbor** — keeps the book title.\n2. **Salt Quay** — plainer.\n3. **Lantern Bay** — more romantic.\n\nTell me which one you prefer.",
+    "spoken": "I see three options: first Glass Harbor, second Salt Quay, third Lantern Bay. Which one do you prefer?"
+  },
+  {
+    "prompt": "Riassumi il libro",
+    "language": "it",
+    "reply": "Il libro segue **Mara**, una cartografa che torna nel suo porto natale dopo vent'anni. Scopre che la città è stata costruita sul vetro e che il faro nasconde un segreto di famiglia. La storia alterna presente e ricordi, e culmina in una tempesta che costringe tutti a scegliere da che parte stare.",
+    "spoken": "È la storia di Mara, che torna al suo porto natale e scopre il segreto del faro."
+  },
+  {
+    "prompt": "List the characters that know the secret",
+    "language": "en",
+    "reply": "The characters who know the secret by chapter 5 are Tomas, the keeper, and the harbor master. Mara learns it only in chapter 6.\n\n```\nknown_from: 005\n```\n",
+    "spoken": "Three characters know the secret before Mara does: Tomas, the keeper and the harbor master."
+  },
+  {
+    "prompt": "Che modello sto usando per il Copilot?",
+    "language": "it",
+    "reply": "Per il Copilot stai usando `gpt-5-mini` tramite l'integrazione **Azure**. Il fallback è disattivato. Puoi cambiarlo in Impostazioni → Router AI, https://example.test/help/router.",
+    "spoken": "Stai usando un modello veloce tramite Azure; puoi cambiarlo nelle impostazioni del router."
+  },
+  {
+    "prompt": "Is the evaluation of chapter 4 done?",
+    "language": "en",
+    "reply": "Yes. The evaluation of chapter 4 was written on Monday. It scores pacing 7/10, voice 8/10 and continuity 6/10, and it flags two continuity problems in the second scene, both about the lantern.",
+    "spoken": "Yes, chapter four was evaluated: pacing seven, voice eight, continuity six, with two lantern problems."
+  },
+  {
+    "prompt": "Apri la pagina dei lettori",
+    "language": "it",
+    "reply": "Apro la pagina dei lettori simulati.",
+    "spoken": "Eccomi, ti apro i lettori."
+  }
+]

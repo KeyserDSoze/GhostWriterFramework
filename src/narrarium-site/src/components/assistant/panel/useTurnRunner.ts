@@ -27,7 +27,20 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { SentKeys, TurnRecord, conversationBefore } from "./shared";
 import { contextParts } from "./lazyParts";
 import type { PanelCtx } from "./ctx";
+import type { SpokenTurnEvents } from "@/assistant/spokenTurn";
 import "@/i18n/assistant";
+
+export interface SendPromptOptions {
+  spokenMode?: boolean;
+  signal?: AbortSignal;
+  attachmentTarget?: AttachmentImportTarget;
+  again?: string;
+  capability?: ChatCapability;
+  /** A voice turn: what the Copilot says (`onSpoken`), the tools it calls, and that the request failed (the written failure is in the chat). */
+  voiceEvents?: SpokenTurnEvents & { onFailure?: () => void };
+  /** What an answer cut short by the author gets besides `interrupted`: evaluated when the turn was aborted after text had arrived. */
+  interruptedPatch?: () => Partial<AssistantMessage>;
+}
 
 export function useTurnRunner(c: PanelCtx) {
   const { activeBookIdRef, activeBranchRef, activePathnameRef, activePromptRef, activeSecretPath, bookId, branch, compactContext, compactingRef, composerCapabilityRef, composerRef, contextAccessGenerationRef, ensureSession, localAudioHandledRef, location, mediaGenerationRef, ownRefreshRef, prepareContext, recordTurn, requestCapabilitiesRef, sendAgain, sentKeysOf, setBusy, setDraft, setOpen, setRequestStatus, setRetryNotice, setSendAgain, setTooLarge, settings, t, toast } = c;
@@ -58,7 +71,7 @@ export function useTurnRunner(c: PanelCtx) {
    * Sends a request. `again` sends once more the author's message `again` (a request a routing limit refused, after the limit was raised): it is not added to the chat a second
    * time, and the model reads the conversation as it was before it.
    */
-  async function sendPrompt(prompt: string, options?: { spokenMode?: boolean; signal?: AbortSignal; attachmentTarget?: AttachmentImportTarget; again?: string; capability?: ChatCapability }): Promise<AssistantMessage | null> {
+  async function sendPrompt(prompt: string, options?: SendPromptOptions): Promise<AssistantMessage | null> {
     const accountScope = localWorkspaceScope();
     const requestCapability = options?.capability ?? composerCapabilityRef.current ?? undefined;
     composerCapabilityRef.current = null;
@@ -213,6 +226,8 @@ export function useTurnRunner(c: PanelCtx) {
         attachments: latestSession.attachments,
         attachmentTarget: options?.attachmentTarget,
         spokenMode: options?.spokenMode,
+        ...(options?.voiceEvents?.onSpoken ? { onSpoken: options.voiceEvents.onSpoken } : {}),
+        ...(options?.voiceEvents?.onToolCall ? { onToolCall: options.voiceEvents.onToolCall } : {}),
         signal: controller.signal,
         onText: updateStreamedReply,
         requestOwner: { requestId, sessionId: session.id },
@@ -229,7 +244,7 @@ export function useTurnRunner(c: PanelCtx) {
       const ownedReply = { ...reply, text: withCuts(reply.text), branch: routeContext.branch, action: reply.action ? { ...reply.action, branch: reply.action.branch ?? actionBranch } : undefined };
       const finalReply = streamedMessageId ? { ...ownedReply, id: streamedMessageId } : ownedReply;
       if (streamedMessageId) {
-        useAssistantStore.getState().updateSessionMessage(session.id, streamedMessageId, { text: ownedReply.text, action: ownedReply.action, branch: ownedReply.branch, mutation: ownedReply.mutation });
+        useAssistantStore.getState().updateSessionMessage(session.id, streamedMessageId, { text: ownedReply.text, action: ownedReply.action, branch: ownedReply.branch, mutation: ownedReply.mutation, ...(ownedReply.via ? { via: ownedReply.via } : {}), ...(ownedReply.spoken ? { spoken: ownedReply.spoken } : {}), ...(ownedReply.awaiting ? { awaiting: ownedReply.awaiting } : {}) });
       } else {
         useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, contextTitle: routeContext.title, updatedAt: new Date().toISOString(), messages: [...current.messages, ownedReply] }));
       }
@@ -245,6 +260,7 @@ export function useTurnRunner(c: PanelCtx) {
       return finalReply;
     } catch (err) {
       if (!ownsRequest()) return null;
+      options?.voiceEvents?.onFailure?.();
       const failure = describeAiFailure(err, t, useSettingsStore.getState().settings);
       const errorMessage = { id: streamedMessageId ?? crypto.randomUUID(), role: "assistant" as const, text: failure?.text ?? (err instanceof Error ? err.message : t("assistant.requestFailed")), ...(failure?.action ? { action: failure.action } : {}), branch };
       if (streamedMessageId) useAssistantStore.getState().updateSessionMessage(session.id, streamedMessageId, { text: errorMessage.text, branch, ...(failure?.action ? { action: failure.action } : {}) });
@@ -253,6 +269,8 @@ export function useTurnRunner(c: PanelCtx) {
       return errorMessage;
     } finally {
       options?.signal?.removeEventListener("abort", abortFromCaller);
+      // An answer the author cut short keeps what had arrived, and says so (a quiet chip in the chat).
+      if (controller.signal.aborted && streamedMessageId && options?.interruptedPatch) useAssistantStore.getState().updateSessionMessage(session.id, streamedMessageId, { interrupted: true, ...options.interruptedPatch() });
       stopListeningToRetries();
       stopListeningToCuts();
       stopListeningToTurn();

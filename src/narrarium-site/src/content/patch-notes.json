@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.174.0",
+    "date": "2026-12-14",
+    "en": {
+      "title": "Voice: the Copilot talks while it works, in short sentences, with playful waiting phrases",
+      "summary": "In voice mode the Copilot now speaks as soon as the first sentence of its spoken summary is ready and keeps speaking the next ones without gaps, says a playful phrase while you wait, narrates the tools it runs, and a tap stops everything. What it says is a short summary; the full answer stays in writing.",
+      "changes": [
+        "The spoken answer is no longer the whole written reply read at the end: the Copilot produces a short spoken summary of what it found or is doing, and the written answer keeps all the details. The first sentence starts to play as soon as it is complete, the next ones are prepared while it speaks, and a sentence that fails to play is skipped without stopping the rest.",
+        "While you wait, it says short, playful phrases with the browser's voice («One second, sharpening my quill», «Plot twist: you choose»), never twice in a row and never over its own answer; you can turn them off in Settings › Speech. When it uses a tool it tells you what it is doing, and when you have to choose it lists the options and asks, and your next voice request is read as the choice.",
+        "A tap while it is thinking or speaking stops the sound and the request; the text that had already arrived stays in the chat, marked as interrupted. Recordings are now sent with the right file type (Safari records mp4), the cost of speech recognition uses the real length of the recording, the speech speed also applies to the AI voice, and a fix keeps the end of the browser's recognition from cancelling a request that was already sent."
+      ]
+    },
+    "it": {
+      "title": "Voce: il Copilot parla mentre lavora, a frasi brevi, con frasi di attesa goliardiche",
+      "summary": "In modo voce il Copilot parla appena la prima frase del suo riassunto parlato è pronta e continua con le successive senza pause, dice una frase scherzosa mentre aspetti, racconta gli strumenti che usa, e un tocco ferma tutto. Ciò che dice è un riassunto breve; la risposta completa resta scritta.",
+      "changes": [
+        "La risposta parlata non è più l'intera risposta scritta letta alla fine: il Copilot produce un breve riassunto parlato di ciò che ha trovato o sta facendo, e la risposta scritta conserva tutti i dettagli. La prima frase parte appena è completa, le successive sono preparate mentre parla, e una frase che non si riesce a riprodurre viene saltata senza fermare le altre.",
+        "Mentre aspetti dice frasi brevi e scherzose con la voce del browser («Un secondo, temperino la penna», «Colpo di scena: scegli tu»), mai due volte di fila e mai sopra la sua risposta; puoi spegnerle in Impostazioni › Voce. Quando usa uno strumento ti dice cosa sta facendo, e quando devi scegliere elenca le opzioni e te lo chiede, e la tua richiesta vocale successiva è letta come la scelta.",
+        "Un tocco mentre pensa o parla ferma il suono e la richiesta; il testo già arrivato resta in chat, marcato come interrotto. Le registrazioni sono inviate con il tipo di file giusto (Safari registra in mp4), il costo del riconoscimento vocale usa la durata vera della registrazione, la velocità vale anche per la voce dell'AI, e una correzione impedisce che la fine del riconoscimento del browser annulli una richiesta già inviata."
+      ]
+    }
+  },
+  {
     "version": "0.173.3",
     "date": "2026-12-14",
     "en": {

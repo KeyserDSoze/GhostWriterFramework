@@ -7,6 +7,7 @@ import { type LoadedPage } from "@/assistant/pages/types";
 import { type LoadedWriterContext } from "@/assistant/context";
 import { NoCompletionCandidatesError, completeTextRouted } from "@/assistant/router";
 import { StructuredOutputError, parseStructuredOutput } from "@/assistant/structuredOutput";
+import { type SpokenTurnEvents } from "@/assistant/spokenTurn";
 import { type z } from "zod";
 
 export async function completeForTask(
@@ -39,9 +40,14 @@ export type PromptInput = {
   attachments: AssistantAttachment[];
   attachmentTarget?: AttachmentImportTarget;
   branch: string;
-  spokenMode?: boolean;
+  /** A voice turn: the Copilot also says what the author hears (`spoken`), apart from what they read (see `spokenTurn`). */
+  voice?: boolean;
   signal?: AbortSignal;
   onText?: (text: string) => void;
+  /** The text channel of the Copilot's tool loop, which never carries a `<spoken>` block (`onText` of a voice turn filters it out for the plain route). */
+  loopText?: (text: string) => void;
+  onSpoken?: SpokenTurnEvents["onSpoken"];
+  onToolCall?: SpokenTurnEvents["onToolCall"];
   requestOwner?: { requestId: string; sessionId: string };
   accountScope: string | null;
   /** The page the request was made on, when it has a contract with the Copilot: what the Copilot sees of it, and its tools. */

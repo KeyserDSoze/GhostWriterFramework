@@ -11,7 +11,7 @@ import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
 
 export function usePanelOperations(c: PanelCtx) {
-  const { activeAttachmentRunRef, activeBookIdRef, activeBranchRef, activeOpenSessionRunRef, activePathnameRef, activePromptRef, attachmentAbortRef, attachmentRunRef, audioChunksRef, autosaveAttemptsRef, autosaveStatus, bookId, confirmedMutationRef, contextLabel, localAudioDoneRef, localAudioHandledRef, mediaAbortRef, mediaGenerationRef, mediaRecorderRef, mediaStreamRef, mountedRef, notHeardTimerRef, openSessionAbortRef, openSessionRunRef, pendingRewriteRef, pendingSessionFingerprintsRef, route, savedSessionFingerprintsRef, sessionContext, setActiveTab, setAutosaveRetry, setAutosaveStatus, setBusy, setCurrentSession, setListening, setLivePaused, setOpen, setSpeechController, setVoiceMode, setVoiceStatus, speechControllerRef, speechRecognitionRef, speechRecognitionSentRef, speechRecognitionTranscriptRef, t, toast, voiceModeRef, waitingCueContextsRef, waitingCueTimersRef, waitingToneTimerRef } = c;
+  const { activeAttachmentRunRef, activeBookIdRef, activeBranchRef, activeOpenSessionRunRef, activePathnameRef, activePromptRef, attachmentAbortRef, attachmentRunRef, audioChunksRef, autosaveAttemptsRef, autosaveStatus, bookId, confirmedMutationRef, contextLabel, localAudioDoneRef, localAudioHandledRef, mediaAbortRef, mediaGenerationRef, mediaRecorderRef, mediaStreamRef, mountedRef, notHeardTimerRef, openSessionAbortRef, openSessionRunRef, pendingRewriteRef, pendingSessionFingerprintsRef, route, savedSessionFingerprintsRef, sessionContext, setActiveTab, setAutosaveRetry, setAutosaveStatus, setBusy, setCurrentSession, setListening, setLivePaused, setOpen, setSpeechController, setVoiceMode, speechControllerRef, speechRecognitionRef, speechRecognitionSentRef, speechRecognitionTranscriptRef, t, toast, voice, voiceModeRef, waitingCueContextsRef, waitingCueTimersRef, waitingToneTimerRef } = c;
 
 
   function playWaitTick() {
@@ -208,7 +208,7 @@ export function usePanelOperations(c: PanelCtx) {
       setListening(false);
       setSpeechController(null);
       setLivePaused(false);
-      setVoiceStatus("idle");
+      voice.session.setInput("idle");
       if (options.disableVoice) setVoiceMode(false);
     }
   }

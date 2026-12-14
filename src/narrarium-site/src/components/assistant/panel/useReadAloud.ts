@@ -10,7 +10,7 @@ import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
 
 export function useReadAloud(c: PanelCtx) {
-  const { beginMediaOperation, currentMediaOperation, currentSession, liveStrofeIndexRef, liveStrofeRef, liveStrofeSourcesRef, mountedRef, ownsMediaOperation, pendingRewriteRef, setLivePaused, setLiveStrofeCount, setLiveStrofeIndex, setSpeechController, setVoiceStatus, settings, speechControllerRef, t, toast, voiceModeRef } = c;
+  const { beginMediaOperation, currentMediaOperation, currentSession, liveStrofeIndexRef, liveStrofeRef, liveStrofeSourcesRef, mountedRef, ownsMediaOperation, pendingRewriteRef, setLivePaused, setLiveStrofeCount, setLiveStrofeIndex, setSpeechController, settings, speechControllerRef, t, toast, voice, voiceModeRef } = c;
 
 
   function stopReading() {
@@ -30,6 +30,8 @@ export function useReadAloud(c: PanelCtx) {
   async function readText(text: string, opts?: { startIndex?: number; segments?: string[]; sources?: Array<LiveVoiceSource | null>; operation?: MediaOperation; trackLiveSource?: boolean }): Promise<SpeechController | null> {
     const operation = opts?.operation ?? (voiceModeRef.current ? currentMediaOperation() : beginMediaOperation());
     if (!ownsMediaOperation(operation.generation, operation.signal)) return null;
+    // A read-aloud takes the voice from the dialogue's turn that asked for it: no waiting phrase or narration over it.
+    voice.session.turn?.handOver();
     stopReading();
     const segments = opts?.segments ?? splitIntoStrofe(text);
     const trackLiveSource = opts?.trackLiveSource !== false;
@@ -88,7 +90,7 @@ export function useReadAloud(c: PanelCtx) {
     if (!controller) return;
     controller.pause();
     setLivePaused(true);
-    if (voiceModeRef.current) setVoiceStatus("paused");
+    if (voiceModeRef.current) voice.session.setExternal("paused");
   }
 
   function resumeReading() {
@@ -96,10 +98,14 @@ export function useReadAloud(c: PanelCtx) {
     if (!controller) return;
     controller.resume();
     setLivePaused(false);
-    if (voiceModeRef.current) setVoiceStatus("speaking");
+    if (voiceModeRef.current) voice.session.setExternal("speaking");
   }
 
   function togglePauseReading() {
+    if (voice.session.turn) {
+      voice.session.togglePause();
+      return;
+    }
     const controller = speechControllerRef.current;
     if (!controller) return;
     if (controller.isPaused()) resumeReading();

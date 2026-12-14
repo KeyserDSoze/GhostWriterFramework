@@ -2,13 +2,13 @@ import { BrowserSpeechFallbackRequired } from "@/assistant/mediaFallback";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { stopMediaStreamTracks } from "@/assistant/mediaOwnership";
 import { sttMode } from "@/assistant/router";
-import { transcribeAudio } from "@/assistant/speech";
+import { RECORDING_MIME_TYPES, transcribeAudio } from "@/assistant/speech";
 import { speechRecognitionResultDelta } from "./shared";
 import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
 
 export function useSpeechToText(c: PanelCtx) {
-  const { appendDraftText, audioChunksRef, audioContextRef, autoSend, beginMediaOperation, currentMediaOperation, listening, manualEndRef, mediaRecorderRef, mediaStreamRef, notHeardTimerRef, ownsMediaOperation, setLastVoiceTranscript, setListening, setVoiceStatus, settings, silenceTimerRef, speechRecognitionRef, speechRecognitionSentRef, speechRecognitionTranscriptRef, t, toast, voiceModeRef } = c;
+  const { appendDraftText, audioChunksRef, audioContextRef, autoSend, beginMediaOperation, currentMediaOperation, listening, manualEndRef, mediaRecorderRef, mediaStreamRef, notHeardTimerRef, ownsMediaOperation, setLastVoiceTranscript, setListening, settings, silenceTimerRef, speechRecognitionRef, speechRecognitionSentRef, speechRecognitionTranscriptRef, t, toast, voice, voiceModeRef } = c;
 
 
   function stopSilenceMonitor() {
@@ -79,12 +79,14 @@ export function useSpeechToText(c: PanelCtx) {
           stopMediaStreamTracks(stream);
           return;
         }
-        const recorder = new MediaRecorder(stream);
+        const mimeType = typeof MediaRecorder.isTypeSupported === "function" ? RECORDING_MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type)) : undefined;
+        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        let startedAt = 0;
         mediaStreamRef.current = stream;
         audioChunksRef.current = [];
         mediaRecorderRef.current = recorder;
         setListening(true);
-        if (voiceModeRef.current) setVoiceStatus("listening");
+        if (voiceModeRef.current) voice.session.setInput("listening");
         // Manual mode: keep recording until the user explicitly presses "Done".
         if (!manualEndRef.current) monitorSilence(stream);
         recorder.ondataavailable = (event) => {
@@ -98,10 +100,11 @@ export function useSpeechToText(c: PanelCtx) {
           if (!ownsMediaOperation(operation.generation, operation.signal)) return;
           setListening(false);
           mediaRecorderRef.current = null;
-          if (voiceModeRef.current) setVoiceStatus("thinking");
+          if (voiceModeRef.current) voice.session.setInput("transcribing");
           try {
-            const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
-            const transcript = (await transcribeAudio(blob, settings, operation.signal, candidateIndex, localWorkspaceScope())).trim();
+            const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || mimeType || "audio/webm" });
+            const durationMs = startedAt > 0 ? Date.now() - startedAt : undefined;
+            const transcript = (await transcribeAudio(blob, settings, operation.signal, candidateIndex, localWorkspaceScope(), durationMs !== undefined ? { durationMs } : {})).trim();
             if (!ownsMediaOperation(operation.generation, operation.signal)) return;
             if (transcript) {
               if (voiceModeRef.current) void c.handleVoiceTranscript(transcript, operation.generation, operation.signal);
@@ -109,7 +112,7 @@ export function useSpeechToText(c: PanelCtx) {
               else appendDraftText(transcript);
             } else if (voiceModeRef.current) {
               setLastVoiceTranscript(t("assistant.noSpeechHeard"));
-              setVoiceStatus("idle");
+              voice.session.setInput("idle");
             }
           } catch (err) {
             if (!ownsMediaOperation(operation.generation, operation.signal)) return;
@@ -117,10 +120,11 @@ export function useSpeechToText(c: PanelCtx) {
               await startSpeechToText(true, err.nextCandidateIndex);
               return;
             }
-            if (voiceModeRef.current) setVoiceStatus("idle");
+            if (voiceModeRef.current) voice.session.setInput("idle");
             toast({ title: t("assistant.toastSttFailed"), description: String(err), variant: "destructive" });
           }
         };
+        startedAt = Date.now();
         recorder.start();
       } catch (err) {
         if (!ownsMediaOperation(operation.generation, operation.signal)) return;
@@ -150,7 +154,7 @@ export function useSpeechToText(c: PanelCtx) {
     recognition.interimResults = voiceModeRef.current;
     let recognitionFailed = false;
     setListening(true);
-    if (voiceModeRef.current) setVoiceStatus("listening");
+    if (voiceModeRef.current) voice.session.setInput("listening");
     recognition.onresult = (event: any) => {
       if (!ownsMediaOperation(operation.generation, operation.signal)) return;
       const { all: transcript, delta: newTranscript, hasFinal } = speechRecognitionResultDelta(event.results, event.resultIndex ?? 0);
@@ -172,7 +176,7 @@ export function useSpeechToText(c: PanelCtx) {
       speechRecognitionRef.current = null;
       speechRecognitionTranscriptRef.current = "";
       setListening(false);
-      if (voiceModeRef.current) setVoiceStatus("idle");
+      if (voiceModeRef.current) voice.session.setInput("idle");
       if (sttMode(settings, browserFallbackIndex) === "ai") void startSpeechToText(false, browserFallbackIndex);
       else toast({ title: t("assistant.toastSttFailed"), description: t("assistant.sttBrowserUnsupported"), variant: "destructive" });
     };
@@ -187,12 +191,14 @@ export function useSpeechToText(c: PanelCtx) {
         void c.handleVoiceTranscript(transcript, operation.generation, operation.signal);
         return;
       }
+      // The transcript was sent when the final result came (it asked the recognition to stop): this end is that stop, not a silence.
+      if (speechRecognitionSentRef.current && transcript) return;
       if (voiceModeRef.current) {
         setLastVoiceTranscript(t("assistant.noSpeechHeard"));
-        setVoiceStatus("not-heard");
+        voice.session.setInput("not-heard");
         notHeardTimerRef.current = window.setTimeout(() => {
           notHeardTimerRef.current = null;
-          if (ownsMediaOperation(operation.generation, operation.signal) && voiceModeRef.current) setVoiceStatus("idle");
+          if (ownsMediaOperation(operation.generation, operation.signal) && voiceModeRef.current) voice.session.setInput("idle");
         }, 1800);
       }
     };
