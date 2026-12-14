@@ -29,8 +29,8 @@ import { createContextNote, searchCurrentBook } from "@/assistant/writers/notes"
 import { createPullRequestFromPrompt, listBranchesMessage, listCommitsMessage, listPullRequestsMessage, navigateFromPrompt, openReaderNavigation, readCurrentPageFromPrompt, showBranchDiffMessage, switchBookBranchFromPrompt } from "@/assistant/writers/repository";
 import { createSimulatedReaderFromPrompt, evaluateWithReadersFromPrompt, listSimulatedReaders, openReaderEvaluationsFromContext, summarizeReaderEvaluationsFromPrompt, toggleSimulatedReaderFromPrompt } from "@/assistant/writers/readers";
 import { getBodyInfo, getBookInfo, getCanonEntityInfo, getChapterInfo, getFrontmatterInfo, getParagraphInfo, requestDeleteEntity, requestDeleteNote, requestDeleteParagraph, requestDeleteReaderEvaluation } from "@/assistant/writers/info";
-import { makeAssistantMessage } from "@/assistant/writers/messages";
-import { promptIsItalian, proposeMultiFileUpdates, proposeOutlineEditFromPrompt, rewriteCurrentParagraph, whichChapterMessage, writePlotUpdate } from "@/assistant/writers/edit";
+import { makeAssistantMessage, promptIsItalian } from "@/assistant/writers/messages";
+import { proposeMultiFileUpdates, proposeOutlineEditFromPrompt, rewriteCurrentParagraph, whichChapterMessage, writePlotUpdate } from "@/assistant/writers/edit";
 import { resolveChapterFromPrompt, resolveParagraphFromPrompt, resolveTargetBody, unresolvedTargetMessage } from "@/assistant/writers/targets";
 import { writeAllParagraphEvaluations, writeEvaluation } from "@/assistant/writers/evaluation";
 import { writeResume } from "@/assistant/writers/resume";

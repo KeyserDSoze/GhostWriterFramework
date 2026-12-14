@@ -5,9 +5,8 @@ import { auditRunBlocker } from "@/narrarium/auditAvailability";
 import { resolveRepositoryHeadForMutation } from "@/repository/safeRepositoryMutation";
 import { type PromptInput } from "./promptInput";
 import { actionProvenance } from "./immediate";
-import { chapterTargetResolution, paragraphTargetResolution, unresolvedTargetMessage } from "./targets";
+import { chapterTargetResolution, paragraphTargetResolution, unresolvedTargetMessage, routeChapterTarget } from "./targets";
 import { makeAssistantMessage, mutationMessage } from "./messages";
-import { routeChapterTarget } from "./feedbackRewrite";
 
 export function auditTargetFromPrompt(input: PromptInput & { book: BookEntry }): AuditTarget | null {
   const lower = input.prompt.toLowerCase();

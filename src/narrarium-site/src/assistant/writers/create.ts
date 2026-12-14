@@ -24,8 +24,7 @@ import { commitGeneratedDocuments, frozenWriteMessage } from "./immediate";
 import { createContextNote } from "./notes";
 import { detectEntityKind } from "./markdown";
 import { focusOf, resolveParagraphFromPrompt, resolvedMutationChapter, slugFromPath } from "./targets";
-import { makeAssistantMessage, mutationMessage } from "./messages";
-import { promptIsItalian } from "./edit";
+import { makeAssistantMessage, mutationMessage, promptIsItalian } from "./messages";
 
 export async function createChapterFromPrompt(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const structure = input.context.structure;

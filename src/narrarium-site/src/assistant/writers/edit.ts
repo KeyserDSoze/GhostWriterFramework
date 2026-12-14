@@ -10,7 +10,7 @@ import { completeForTask, completeStructuredForTask, type PromptInput } from "./
 import { actionProvenance } from "./immediate";
 import { buildSystemMessage, buildUserMessage, untrustedBlock } from "./prompt";
 import { focusOf, resolveParagraphFromPrompt, unresolvedTargetMessage } from "./targets";
-import { makeAssistantMessage, mutationMessage, noAiMessage } from "./messages";
+import { makeAssistantMessage, mutationMessage, noAiMessage, promptIsItalian } from "./messages";
 import { parseMarkdown, renderMarkdown } from "./markdown";
 
 export async function writePlotUpdate(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
@@ -95,13 +95,6 @@ export async function keepChapterFreezes(input: { book: BookEntry; branch: strin
 /** The folder of the Outline (the Scaletta), which only «Edit the Outline» writes. */
 export function isOutlineFolder(path: string): boolean {
   return path === "outline" || path.startsWith("outline/");
-}
-
-/** Whether a request is written in Italian, for the words of the Copilot that are not the model's. */
-export function promptIsItalian(prompt: string, settings: AppSettings): boolean {
-  if (/(?<![\p{L}])(?:capitol[oi]|sinossi|scalett[ae]|scen[ae]|aggiungi|sposta|elimina|riscrivi|cambia|nel|nella|della|dopo|prima|che|cosa|il|la|una?)(?![\p{L}])/iu.test(prompt)) return true;
-  if (/(?<![\p{L}])(?:chapter|synopsis|outline|the|move|add|delete|rewrite|change|after|before|what|in)(?![\p{L}])/iu.test(prompt)) return false;
-  return settings.ui.language === "it";
 }
 
 /** On an outline page, a request that speaks of scenes or prose: the Copilot asks which chapter is meant before doing anything. */

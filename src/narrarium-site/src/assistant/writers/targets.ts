@@ -153,3 +153,9 @@ export async function appendRelatedCanon(input: PromptInput, token: string, sour
   const related = loaded.filter(Boolean).join("\n\n---\n\n");
   return related ? `${body.trim()}\n\nRelated canon context:\n\n${related}` : body;
 }
+
+export function routeChapterTarget(context: LoadedWriterContext): { chapterId: string; paragraphNum?: string } | null {
+  const route = context.route;
+  if (!route || !("chapterId" in route)) return null;
+  return { chapterId: route.chapterId, ...("paragraphNum" in route ? { paragraphNum: route.paragraphNum } : {}) };
+}

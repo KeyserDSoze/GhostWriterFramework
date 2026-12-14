@@ -534,8 +534,7 @@ export class SentenceSegmenter {
       if (following === undefined) return undecided();
       return isLower(following) ? "no" : "yes";
     }
-    if (following === undefined && !final) return "wait";
-    return "yes";
+    return end >= buf.length && !final ? "wait" : "yes";
   }
 
   private balancedQuotes(text: string): boolean {

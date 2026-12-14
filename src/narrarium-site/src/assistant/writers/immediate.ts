@@ -9,9 +9,8 @@ import { copilotToolRegistry } from "@/assistant/tools/registry";
 import { isGitHubFileNotFoundError, readFileWithSha } from "@/github/githubClient";
 import { sourceRevisionFromFiles } from "@/assistant/actionValidation";
 import { type PromptInput } from "./promptInput";
-import { makeAssistantMessage } from "./messages";
+import { makeAssistantMessage, promptIsItalian } from "./messages";
 import { parseMarkdown, renderMarkdown } from "./markdown";
-import { promptIsItalian } from "./edit";
 
 export async function runImmediateHandler(handler: () => Promise<AssistantMessage>): Promise<AssistantMessage> {
   try {

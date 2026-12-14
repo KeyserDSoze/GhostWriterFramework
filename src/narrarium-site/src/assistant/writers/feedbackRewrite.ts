@@ -7,16 +7,10 @@ import { matchKey } from "@/lib/matchText";
 import { optionalRepositoryRead } from "@/repository/repositoryError";
 import { useFeedbackRewriteWorkflowStore } from "@/store/feedbackRewriteWorkflowStore";
 import { type PromptInput } from "./promptInput";
-import { chapterTargetResolution, paragraphTargetResolution, slugFromPath, unresolvedTargetMessage } from "./targets";
+import { chapterTargetResolution, paragraphTargetResolution, slugFromPath, unresolvedTargetMessage, routeChapterTarget } from "./targets";
 import { makeAssistantMessage } from "./messages";
 import { parseMarkdown } from "./markdown";
 import { readerEvaluationPrefixes } from "./readers";
-
-export function routeChapterTarget(context: LoadedWriterContext): { chapterId: string; paragraphNum?: string } | null {
-  const route = context.route;
-  if (!route || !("chapterId" in route)) return null;
-  return { chapterId: route.chapterId, ...("paragraphNum" in route ? { paragraphNum: route.paragraphNum } : {}) };
-}
 
 export async function feedbackRewriteNavigation(input: PromptInput & { book: BookEntry; branch?: string; token?: string }, workflow: "generate" | "restore" | "status"): Promise<AssistantMessage> {
   const lower = input.prompt.toLowerCase();

@@ -10,11 +10,10 @@ import { readerOutputSchema } from "@/assistant/structuredOutput";
 import { resolveRepositoryHeadForMutation } from "@/repository/safeRepositoryMutation";
 import { slugifyAny } from "@/narrarium/canon";
 import { completeStructuredForTask, type PromptInput } from "./promptInput";
-import { chapterTargetResolution, paragraphTargetResolution, resolveChapterFromPrompt, resolveParagraphFromPrompt, unresolvedTargetMessage } from "./targets";
+import { chapterTargetResolution, paragraphTargetResolution, resolveChapterFromPrompt, resolveParagraphFromPrompt, unresolvedTargetMessage, routeChapterTarget } from "./targets";
 import { makeAssistantMessage, mutationMessage } from "./messages";
 import { materialBlock } from "./prompt";
 import { parseMarkdown } from "./markdown";
-import { routeChapterTarget } from "./feedbackRewrite";
 
 export async function listSimulatedReaders(input: PromptInput & { book: BookEntry; branch: string; token: string }): Promise<AssistantMessage> {
   const structure = input.context.structure;
