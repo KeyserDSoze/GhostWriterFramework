@@ -5,10 +5,14 @@
  *   idle → listening → transcribing → waiting → streaming → speaking → ended → idle
  *   waiting|streaming|speaking → interrupted → idle (a tap), → error → idle (the model failed), paused ⇄ speaking (the author's pause)
  *
- * Signal tree. The session holds a root `AbortController` (aborted when the voice is closed). Each turn has one child `AbortController`: its signal
- * is the one the model call and its tools run with, the one the speech queue and the TTS requests of the turn hang from (the queue makes a child per clip,
- * and a child per waiting phrase), and it also follows the media operation of the panel. Aborting the turn stops the sound, aborts every pending request,
- * drops the sentences not yet spoken and aborts the model call; the written text that already arrived stays where it is (the panel marks it interrupted).
+ * Signal tree. The session holds a root `AbortController` (aborted when the voice is closed). Each turn has TWO child controllers, because stopping the sound
+ * and stopping the request are different acts (docs-internal/voice-review.md §4.5):
+ *   - the AUDIO signal: the speech queue and the TTS requests of the turn hang from it (the queue makes a child per clip, and a child per waiting phrase).
+ *     `stopAudio()` (a tap on the microphone, the author's voice over the answer in hands-free) aborts only this one: the sound stops, the pending syntheses and the
+ *     waiting phrases are aborted and the sentences not yet spoken are dropped, but THE MODEL CALL KEEPS RUNNING and its written answer arrives in full;
+ *   - the MODEL signal (`turn.signal`): the one the model call and its tools run with. Only `interrupt()` (the author's «Stop the request», the voice being closed, the
+ *     media operation of the panel ending) aborts it, and with it the audio; the written text that already arrived stays where it is (the panel marks it interrupted).
+ * Both follow the root signal and the media operation of the panel.
  *
  * Pure over ports (the speech engines, a clock, the texts): no DOM, no React, no globals except the default clock.
  */
@@ -35,6 +39,8 @@ export type VoiceTurnStatus = "ended" | "interrupted" | "failed" | "yielded";
 
 export interface VoiceTurnOutcome {
   status: VoiceTurnStatus;
+  /** The author stopped the sound while the request went on (a tap, or the voice over it): the written answer completed anyway. */
+  audioStopped?: boolean;
   /** What was actually spoken (the clips that started), in order: what the next turn can be told the author heard. */
   heard: string;
   /** Clips that were played. */
@@ -45,6 +51,7 @@ export type VoiceSessionEvent =
   | { type: "state"; state: VoiceState; previous: VoiceState }
   | { type: "clipStart"; index: number; text: string }
   | { type: "notice"; notice: VoiceNotice }
+  | { type: "audioStopped" }
   | { type: "turnEnd"; outcome: VoiceTurnOutcome };
 
 export interface VoiceSessionOptions {
@@ -114,9 +121,12 @@ export class VoiceSession {
     return () => this.listeners.delete(listener);
   }
 
-  /** The input side sets what it does (the recorder or the recognition): `listening`, `transcribing`, `not-heard`, or `idle`. */
+  /**
+   * The input side sets what it does (the recorder or the recognition): `listening`, `transcribing`, `not-heard`, or `idle`. While a request is in progress the state is the
+   * request's (the author may be talking over it: the panel shows that through its own flags): the input never changes it, and never stops the request.
+   */
   setInput(state: "listening" | "transcribing" | "not-heard" | "idle" | "error"): void {
-    if (state === "idle" && this.current) this.current.interrupt();
+    if (this.current?.active) return;
     this.setState(state);
   }
 
@@ -125,19 +135,27 @@ export class VoiceSession {
     this.setState(state);
   }
 
-  /** A turn starts when the transcript is sent. An earlier turn still going is interrupted. */
+  /** A turn starts when the transcript is sent. An earlier turn still going is silenced (its model call is not aborted: only the author's «Stop the request» does that). */
   beginTurn(options: BeginTurnOptions): VoiceTurn {
-    this.current?.interrupt();
+    this.current?.stopAudio();
     const turn = new VoiceTurn(this, options, this.clock);
     this.current = turn;
     return turn;
   }
 
-  /** The tap: stops everything the turn does. Returns whether there was a turn to interrupt. */
+  /** The author's «Stop the request»: stops everything the turn does, the model call included. Returns whether there was a turn to interrupt. */
   interrupt(): boolean {
     const turn = this.current;
     if (!turn) return false;
     turn.interrupt();
+    return true;
+  }
+
+  /** The tap on the microphone, or the author's voice over the answer: stops the SOUND of the turn only (the model call goes on). Returns whether there was a turn. */
+  stopAudio(): boolean {
+    const turn = this.current;
+    if (!turn) return false;
+    turn.stopAudio();
     return true;
   }
 
@@ -220,7 +238,10 @@ export class VoiceTurn {
   private readonly session: VoiceSession;
   private readonly options: BeginTurnOptions;
   private readonly clock: QueueClock;
-  private readonly controller = new AbortController();
+  /** What the model call runs with (`signal`). */
+  private readonly modelController = new AbortController();
+  /** What the speech queue and the TTS requests run with. */
+  private readonly audioController = new AbortController();
   private readonly queue: SpeechQueue | null;
   private readonly segmenter: SentenceSegmenter;
   private readonly narration: NarrationPolicy;
@@ -235,6 +256,7 @@ export class VoiceTurn {
   private sent = false;
   private over = false;
   private yielded = false;
+  private muted = false;
   private paused = false;
   private stateBeforePause: VoiceState = "speaking";
   private playing = false;
@@ -252,7 +274,7 @@ export class VoiceTurn {
     this.options = options;
     this.clock = clock;
     this.sentAt = clock.now();
-    this.signal = this.controller.signal;
+    this.signal = this.modelController.signal;
     this.done = new Promise<VoiceTurnOutcome>((resolve) => {
       this.resolveDone = resolve;
     });
@@ -261,10 +283,10 @@ export class VoiceTurn {
     const link = (parent: AbortSignal | undefined) => {
       if (!parent) return;
       if (parent.aborted) {
-        this.controller.abort(parent.reason);
+        this.abortAll(parent.reason);
         return;
       }
-      const onAbort = () => this.controller.abort(parent.reason);
+      const onAbort = () => this.abortAll(parent.reason);
       parent.addEventListener("abort", onAbort, { once: true });
       this.cleanups.push(() => parent.removeEventListener("abort", onAbort));
     };
@@ -279,15 +301,15 @@ export class VoiceTurn {
         prefetch: speech.prefetch,
         retries: speech.retries,
         clock,
-        signal: this.controller.signal,
+        signal: this.audioController.signal,
       });
       this.queue.on((event) => this.onQueueEvent(event));
     } else {
       this.queue = null;
       if (options.speak && speech.silent === "no-voice") this.notice("noVoice");
     }
-    if (this.controller.signal.aborted) queueMicrotask(() => this.onAborted());
-    else this.controller.signal.addEventListener("abort", () => this.onAborted(), { once: true });
+    if (this.modelController.signal.aborted) queueMicrotask(() => this.onAborted());
+    else this.modelController.signal.addEventListener("abort", () => this.onAborted(), { once: true });
   }
 
   /** The transcript was sent to the model: the dialogue is waiting, and the first waiting phrase is due in a moment. */
@@ -301,6 +323,11 @@ export class VoiceTurn {
   /** A piece of what is to be said (`onSpoken` of the Copilot's turn); `done` closes the model's segment of this round. */
   onSpoken(delta: string, done: boolean): void {
     if (this.over || this.yielded || !this.options.speak) return;
+    if (this.muted) {
+      // The sound was stopped: the model's words go on to the chat only. The state still follows the request.
+      if (delta && this.session.state === "waiting") this.session.setState("streaming");
+      return;
+    }
     if (delta) {
       if (!this.segmentOpen) {
         this.segmentOpen = true;
@@ -316,7 +343,7 @@ export class VoiceTurn {
 
   /** A tool of the turn starts: the narration says what it does when the model did not. */
   onToolCall(tool: string, narrated: boolean): void {
-    if (this.over || this.yielded) return;
+    if (this.over || this.yielded || this.muted) return;
     if (narrated) this.narration.roundSpoke();
     const line = this.narration.toolStart(tool);
     this.running.add(tool);
@@ -339,7 +366,7 @@ export class VoiceTurn {
     this.stopTimer();
     this.closeSegment();
     this.endTools();
-    if (this.queue && this.options.speak) {
+    if (this.queue && this.options.speak && !this.muted) {
       if (result.failed) this.enqueueLine({ key: "status.error" });
       else if (result.text) {
         const fallback = fallbackSpoken(result.text, { language: this.options.language });
@@ -353,15 +380,44 @@ export class VoiceTurn {
     return this.done;
   }
 
-  /** The tap: everything stops now, locally; the model call and the TTS requests are aborted; the partial written text is the panel's to keep. */
+  /**
+   * «Stop the request» (the author's deliberate act): everything stops now, locally; the model call and the TTS requests are aborted; the partial written text is the
+   * panel's to keep, marked interrupted.
+   */
   interrupt(): void {
     if (this.over) return;
     this.queue?.interrupt();
-    this.controller.abort(new DOMException("The author interrupted the answer.", "AbortError"));
+    this.abortAll(new DOMException("The author interrupted the answer.", "AbortError"));
+  }
+
+  /**
+   * The tap on the microphone, or the author's voice over the answer: the SOUND stops (what plays, the pending syntheses, the waiting phrases, the sentences not yet
+   * spoken) and the turn stays silent from here on. The model call is NOT aborted: it runs to its end and the written answer arrives in full (`finish` then ends the turn
+   * without waiting for any sound).
+   */
+  stopAudio(): void {
+    if (this.over || this.muted) return;
+    this.muted = true;
+    this.paused = false;
+    this.stopTimer();
+    this.queue?.interrupt();
+    this.audioController.abort(new DOMException("The author stopped the sound.", "AbortError"));
+    if (this.session.state === "speaking" || this.session.state === "paused") this.session.setState("streaming");
+    this.session.emit({ type: "audioStopped" });
+  }
+
+  /** The sound of this turn was stopped (the request goes on). */
+  get audioStopped(): boolean {
+    return this.muted;
+  }
+
+  private abortAll(reason: unknown): void {
+    this.audioController.abort(reason);
+    this.modelController.abort(reason);
   }
 
   togglePause(): void {
-    if (this.over || !this.queue) return;
+    if (this.over || !this.queue || this.muted) return;
     if (this.paused) {
       this.paused = false;
       this.queue.resume();
@@ -403,7 +459,7 @@ export class VoiceTurn {
     this.stopTimer();
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     this.options.speech.dispose();
-    const outcome: VoiceTurnOutcome = { status, heard: this.heard(), clips: this.heardClips.length };
+    const outcome: VoiceTurnOutcome = { status, heard: this.heard(), clips: this.heardClips.length, ...(this.muted ? { audioStopped: true } : {}) };
     this.session.turnEnded(this);
     if (status === "failed") this.session.setState("error");
     else if (settle) this.session.setState("ended");
@@ -497,7 +553,7 @@ export class VoiceTurn {
   private reschedule(): void {
     this.stopTimer();
     const queue = this.queue;
-    if (!queue || !this.sent || this.over || this.yielded || this.paused || !this.options.waitingPhrases || !this.options.speech.phrasePlayer) return;
+    if (!queue || !this.sent || this.over || this.yielded || this.paused || this.muted || !this.options.waitingPhrases || !this.options.speech.phrasePlayer) return;
     const now = this.clock.now();
     const decision = decidePhrase({
       now,

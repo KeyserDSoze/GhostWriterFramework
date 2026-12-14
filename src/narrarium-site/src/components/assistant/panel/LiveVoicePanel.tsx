@@ -3,6 +3,7 @@ import { Ghost, Headphones, Mic, MicOff, Pause, Play, Send, Square } from "lucid
 import { renderAssistantMarkdownHtml } from "@/assistant/chatArtifacts";
 import { VOICE_BUSY_STATES } from "@/assistant/voice/voiceSession";
 import { VoicePrivacyNote } from "@/components/voice/VoicePrivacyNote";
+import { QueuedVoiceMessages, StopRequestButton } from "./VoiceRequestParts";
 import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
 import "@/i18n/voice";
@@ -122,7 +123,7 @@ export function LiveVoicePanel({ c }: { c: PanelCtx }) {
             <span className="sr-only">{mainLabel}</span>
           </button>
 
-          {busy && (
+          {busy && !voice.audioStopped && (
             <button
               type="button"
               onClick={interruptVoice}
@@ -137,13 +138,17 @@ export function LiveVoicePanel({ c }: { c: PanelCtx }) {
 
         <p className="text-xs text-muted-foreground">{hint}</p>
 
+        {c.busy && c.activePromptRef.current && <StopRequestButton c={c} />}
+        <QueuedVoiceMessages c={c} align="center" />
+
         <section aria-label={t("voice.answerLabel")} data-testid="voice-answer" className="w-full max-w-2xl rounded-2xl border border-layer bg-background/80 px-4 py-3 text-left shadow-sm">
           {answer?.text.trim() ? (
             <>
               <div className="doc-prose max-w-none text-sm leading-7" dangerouslySetInnerHTML={{ __html: renderAssistantMarkdownHtml(answer.text) }} />
               {answer.interrupted && <p data-testid="interrupted-chip" aria-label={t("voice.interruptedLabel")} className="mt-1 inline-block rounded-full border border-layer px-2 py-0.5 text-xs text-muted-foreground">{t("voice.interruptedChip")}</p>}
+              {answer.audioStopped && !answer.interrupted && <p data-testid="audio-stopped-chip" aria-label={t("voice.audioStoppedLabel")} className="mt-1 inline-block rounded-full border border-layer px-2 py-0.5 text-xs text-muted-foreground">{t("voice.audioStoppedChip")}</p>}
             </>
-          ) : <p className="text-xs text-muted-foreground">{t("voice.answerEmpty")}</p>}
+          ) : answer?.interrupted ? <p data-testid="interrupted-chip" aria-label={t("voice.interruptedEmptyLabel")} className="inline-block rounded-full border border-layer px-2 py-0.5 text-xs text-muted-foreground">{t("voice.interruptedChip")}</p> : <p className="text-xs text-muted-foreground">{t("voice.answerEmpty")}</p>}
         </section>
       </div>
       </div>

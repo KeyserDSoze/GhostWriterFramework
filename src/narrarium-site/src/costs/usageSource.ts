@@ -22,6 +22,7 @@ const BY_CAPABILITY: Readonly<Record<string, UsageSource>> = {
   // Brainstorming, the Copilot's mode for the design of the book: its capability stays in the key of the ledger, for a view by capability.
   [BRAINSTORMING_CAPABILITY]: "copilot",
   voice: "copilot",
+  "voice-commands": "copilot",
   "editor-actions": "editor-actions",
   audit: "audit",
   "reader-evaluation": "reader-evaluation",

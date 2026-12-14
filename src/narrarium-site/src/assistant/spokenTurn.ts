@@ -31,11 +31,17 @@ export const VOICE_TAG_INSTRUCTION = "VOICE MODE: start with <spoken>…</spoken
 /** Told to the model when the author's last turn was a decision. */
 export const DECISION_MARKER = "The author's last turn was a decision: read this request as their choice among the options you listed (by number, ordinal or words); if unclear, ask again. Change nothing before you repeat what will change and the author says yes.";
 
-/** Told to the model when the author cut its last answer short (a tap, or speaking over it): what they heard, if anything, and that the rest is only on screen. */
-export function interruptedMarker(heard: string): string {
-  const said = heard.replace(/\s+/g, " ").trim();
-  const clipped = said.length > 160 ? `${said.slice(0, 160)}…` : said;
-  return `The author interrupted your previous answer${clipped ? ` after you said: "${clipped}"` : " before you spoke"}. The written answer stayed on screen. Do not repeat what they heard; answer their new request.`;
+/** How much of the end of the written answer the marker quotes. */
+export const INTERRUPTED_QUOTE_CHARS = 280;
+
+/**
+ * Told to the model when the author deliberately stopped its last answer («Stop the request»): where the written text was cut (the end of what had arrived, trimmed), or that
+ * it was cut before it said anything.
+ */
+export function interruptedMarker(written: string): string {
+  const said = written.replace(/\s+/g, " ").trim();
+  const clipped = said.length > INTERRUPTED_QUOTE_CHARS ? `…${said.slice(-INTERRUPTED_QUOTE_CHARS).trimStart()}` : said;
+  return `The author deliberately interrupted your previous answer; it was cut at: «${clipped || "before you said anything"}». Answer their new request; do not simply repeat what is already above.`;
 }
 
 /** The description of `spoken` in the function's schema. */
@@ -96,21 +102,27 @@ export function decisionMarkerFor(history: readonly AssistantMessage[], prompt =
   return "";
 }
 
-/** The line that tells the model the author interrupted its last answer, when they did. */
+/** The line that tells the model the author deliberately interrupted its last answer, when they did (the written text so far is what it was cut at). */
 export function interruptedMarkerFor(history: readonly AssistantMessage[]): string {
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const message = history[index];
-    if (message.role === "assistant") return message.interrupted ? interruptedMarker(message.spoken ?? "") : "";
+    if (message.role === "assistant") return message.interrupted ? interruptedMarker(message.text) : "";
   }
   return "";
 }
 
+/** What the system message of a request that is not a voice turn adds: only the marker of an interrupted answer (the typed «Stop the request» too). */
+export function interruptedBlockFor(history: readonly AssistantMessage[]): string {
+  const marker = interruptedMarkerFor(history);
+  return marker ? `\n\n${marker}` : "";
+}
+
 /**
  * What the system message adds in a voice turn. `tool`: the function carries the contract (see `VOICE_LOOP_INSTRUCTION`), so only the decision marker is added;
- * `tag`: the `<spoken>` block too (a model without tool calls); `none`: a request that writes a file, which has nothing to say aloud.
+ * `tag`: the `<spoken>` block too (a model without tool calls); `none`: a request that writes a file, which has nothing to say aloud (it still carries the marker of an interrupted answer).
  */
 export function voiceSystemBlock(history: readonly AssistantMessage[], route: "tool" | "tag" | "none", prompt = ""): string {
-  if (route === "none") return "";
+  if (route === "none") return interruptedBlockFor(history);
   const parts = [route === "tag" ? VOICE_TAG_INSTRUCTION : "", decisionMarkerFor(history, prompt), interruptedMarkerFor(history)].filter(Boolean);
   return parts.length ? `\n\n${parts.join("\n")}` : "";
 }

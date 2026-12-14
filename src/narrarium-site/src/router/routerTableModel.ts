@@ -37,7 +37,7 @@ export type GroupFilter = "all" | TextGroupId;
 export const TEXT_GROUPS: Readonly<Record<TextGroupId, readonly ChatCapability[]>> = {
   autopilot: AUTOPILOT_TASKS,
   team: EDITORIAL_TEAM_TASKS,
-  copilot: ["default", "copilot", "brainstorming", "voice", "editor-actions", "script", "merge", "repository-merge", "simple-tasks", "chat-resume"],
+  copilot: ["default", "copilot", "brainstorming", "voice", "voice-commands", "editor-actions", "script", "merge", "repository-merge", "simple-tasks", "chat-resume"],
   review: ["review", "wildcards", "reader-evaluation", "reader-evaluation-summary", "audit", "rewrite-from-reader-feedback"],
   research: ["deep-research", "researchers", "create-from-research"],
 };
@@ -223,6 +223,8 @@ export interface RouterRow {
   effective?: EffectiveTarget;
   /** The task whose route that is, for a task without a route of its own that follows one that has (Brainstorming the Copilot): the cells say so. */
   follows?: ChatCapability;
+  /** The task has no route and runs on rules alone: no model is asked for it until the author gives it one (Voice commands). */
+  rulesOnly?: boolean;
   /** Why this empty cell cannot be filled yet. */
   blocked?: FillBlock;
   /** The task has fallbacks and no primary in front of them: the router then uses the first fallback as the first candidate. */
@@ -235,6 +237,9 @@ export interface RouterRow {
   inheritedThinking?: ThinkingLevel;
 }
 
+/** The tasks that run on rules while they have no route of their own (they follow no task and fall to no default): a route turns a model on for them. */
+export const RULES_ONLY_TASKS: readonly RoutingTaskKind[] = ["voice-commands"];
+
 export function buildRow(settings: AppSettings, task: RoutingTaskKind, level: number): RouterRow {
   const integrations = settings.aiIntegrations ?? [];
   const route = settings.taskRouting?.[task];
@@ -246,8 +251,9 @@ export function buildRow(settings: AppSettings, task: RoutingTaskKind, level: nu
   let effectiveIntegration: AIIntegration | undefined;
   let follows: ChatCapability | undefined;
   let blocked: FillBlock | undefined;
+  const rulesOnly = !routed && RULES_ONLY_TASKS.includes(task);
   if (!target) {
-    if (!routed) {
+    if (!routed && !rulesOnly) {
       const candidate = resolveEffectiveTaskCandidates(settings, task)[level];
       if (candidate) {
         follows = followedRoute(settings, task);
@@ -269,6 +275,7 @@ export function buildRow(settings: AppSettings, task: RoutingTaskKind, level: nu
     routed,
     effective,
     ...(follows ? { follows } : {}),
+    ...(rulesOnly ? { rulesOnly } : {}),
     blocked,
     orphan: !route?.primary && (route?.fallbacks?.length ?? 0) > 0,
     toolWarning: Boolean(target) && ([...AUTOPILOT_TASKS, ...EDITORIAL_TEAM_TASKS] as readonly RoutingTaskKind[]).includes(task) && settings.aiToolsOnly !== false && usesNoToolCalls(integrations, target!),

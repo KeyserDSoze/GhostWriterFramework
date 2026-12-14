@@ -13,6 +13,7 @@ import type { SlashCommandName } from "@/components/assistant/context/ContextRin
 import type { SpeechController } from "@/assistant/speech";
 import type { VoiceApi } from "@/assistant/voice/useVoiceSession";
 import type { VoiceInputApi } from "./useVoiceInput";
+import type { VoiceQueueApi } from "./useVoiceQueue";
 import type { VoiceState } from "@/assistant/voice/voiceSession";
 import type { TooLargeNoticeData } from "@/components/assistant/context/ContextParts";
 import type { SendPromptOptions } from "./useTurnRunner";
@@ -117,7 +118,10 @@ export interface PanelCtx {
   handleVoiceTranscript: (transcript: string, generation: number, signal: AbortSignal) => Promise<void>;
   historyView: ReactElement;
   includeOptionalUpdates: (message: AssistantMessage) => void;
+  /** The «Stop speaking» button: the sound only (see `stopVoiceAudio`). */
   interruptVoice: () => void;
+  /** Stops the sound of the dialogue; the request in progress goes on. Returns whether there was a sound to stop. */
+  stopVoiceAudio: () => boolean;
   isAssistantActionEnabled: (action: NonNullable<AssistantAction | undefined>) => boolean;
   isMobile: boolean;
   keepMineOf: (messageIndex: number, path: string) => void;
@@ -272,6 +276,14 @@ export interface PanelCtx {
   voiceStatus: VoiceState;
   voice: VoiceApi;
   voiceInput: VoiceInputApi;
+  /** The author's spoken messages waiting for the request in progress (see `useVoiceQueue`). */
+  voiceQueue: VoiceQueueApi;
+  /** Requests the author stopped with «Stop the request» (by id), until their turn runner has marked the message interrupted. */
+  stoppedRequestsRef: MutableRefObject<Set<string>>;
+  /** «Stop the request»: aborts the model call in progress (the one act that does), keeps the text so far marked interrupted. */
+  stopRequest: () => void;
+  /** Sends a queued transcript now as the next turn of the dialogue (the queue calls it when the request before is complete). */
+  runVoiceTranscript: (transcript: string, operation: MediaOperation) => Promise<void>;
   waitingCueContextsRef: MutableRefObject<Set<AudioContext>>;
   waitingCueTimersRef: MutableRefObject<Set<number>>;
   waitingToneTimerRef: MutableRefObject<ReturnType<typeof setInterval> | null>;

@@ -12,6 +12,7 @@ import { isOutlineProposal, isWholeProposal } from "@/assistant/actionValidation
 import { renderAssistantMarkdownHtml } from "@/assistant/chatArtifacts";
 import { useAssistantStore } from "@/assistant/store";
 import { ApplyConflict, ApplyHold, BrainstormCapture, BrainstormEmpty, BrainstormProposal, PageChangesReview, SettingsActionCard } from "./lazyParts";
+import { QueuedVoiceMessages, StopRequestButton } from "./VoiceRequestParts";
 import type { PanelCtx } from "./ctx";
 import "@/i18n/assistant";
 import "@/i18n/voice";
@@ -38,11 +39,15 @@ export function MessageList({ c }: { c: PanelCtx }) {
                 <div className="doc-prose max-w-none text-xs leading-6" dangerouslySetInnerHTML={{ __html: renderAssistantMarkdownHtml(message.text) }} />
               </div>
             ) : (
-              <div className={brainstorming ? "rounded-2xl rounded-bl-sm border border-primary/50 bg-background px-4 py-3 shadow-sm" : "rounded-2xl rounded-bl-sm border bg-background px-4 py-3 shadow-sm"}>
-                <div className="doc-prose max-w-none text-sm leading-7" dangerouslySetInnerHTML={{ __html: renderAssistantMarkdownHtml(message.text) }} />
-              </div>
+              // The placeholder of a request stopped before any text arrived has no text: only its marker is shown.
+              message.text.trim() || !message.interrupted ? (
+                <div className={brainstorming ? "rounded-2xl rounded-bl-sm border border-primary/50 bg-background px-4 py-3 shadow-sm" : "rounded-2xl rounded-bl-sm border bg-background px-4 py-3 shadow-sm"}>
+                  <div className="doc-prose max-w-none text-sm leading-7" dangerouslySetInnerHTML={{ __html: renderAssistantMarkdownHtml(message.text) }} />
+                </div>
+              ) : null
             )}
-            {message.role === "assistant" && message.interrupted && <p data-testid="interrupted-chip" aria-label={t("voice.interruptedLabel")} className="mt-1 inline-block rounded-full border border-layer px-2 py-0.5 text-xs text-muted-foreground">{t("voice.interruptedChip")}</p>}
+            {message.role === "assistant" && message.interrupted && <p data-testid="interrupted-chip" aria-label={message.text.trim() ? t("voice.interruptedLabel") : t("voice.interruptedEmptyLabel")} className="mt-1 inline-block rounded-full border border-layer px-2 py-0.5 text-xs text-muted-foreground">{t("voice.interruptedChip")}</p>}
+            {message.role === "assistant" && message.audioStopped && !message.interrupted && <p data-testid="audio-stopped-chip" aria-label={t("voice.audioStoppedLabel")} className="mt-1 inline-block rounded-full border border-layer px-2 py-0.5 text-xs text-muted-foreground">{t("voice.audioStoppedChip")}</p>}
             {message.role === "assistant" && message.text.trim() && (
               <div className="mt-1 flex items-center gap-1 opacity-100 motion-safe:transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
                 <DropdownMenu>
@@ -179,7 +184,8 @@ export function MessageList({ c }: { c: PanelCtx }) {
         {(markersAfter.get(message.id) ?? []).map(renderMarker)}
         </Fragment>
       ))}
-      {busy && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{retryNotice ?? t("assistant.thinking")}</div>}
+      {busy && <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />{retryNotice ?? t("assistant.thinking")}{c.activePromptRef.current && <StopRequestButton c={c} />}</div>}
+      <QueuedVoiceMessages c={c} />
       {brainstorming && !busy && currentSession?.messages.length ? <Suspense fallback={null}><BrainstormCapture onPick={(prompt) => { setDraft(prompt); composerRef.current?.focus(); }} /></Suspense> : null}
       <div ref={messagesEndRef} />
     </div>

@@ -245,6 +245,7 @@ const it = {
       script: "Scripting",
       merge: "Merge",
       voice: "Voce",
+      "voice-commands": "Comandi vocali",
       "repository-merge": "Merge di recupero repository"
     },
     costSettings: { title: "Costi" },
@@ -336,6 +337,7 @@ const it = {
       script: "Scripting (Ghostwriter)",
       merge: "Merge di due versioni",
       voice: "Voce",
+      "voice-commands": "Comandi vocali (approva, naviga)",
       "repository-merge": "Merge di recupero repository",
       tts: "Sintesi vocale (TTS)",
       stt: "Trascrizione (STT)",

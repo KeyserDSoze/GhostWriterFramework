@@ -217,12 +217,15 @@ function message(value: unknown, index: number, quarantine: AssistantQuarantined
 }
 
 /** The optional fields of a voice turn: an old chat has none, and one that is not what it should be is left out rather than refused. */
-function voiceFields(raw: Record<string, unknown>): Pick<AssistantMessage, "spoken" | "via" | "interrupted" | "awaiting"> {
+function voiceFields(raw: Record<string, unknown>): Pick<AssistantMessage, "spoken" | "via" | "interrupted" | "interruptedBy" | "audioStopped" | "awaiting" | "narrated"> {
   return {
     ...(typeof raw.spoken === "string" && raw.spoken.length <= 2_000 ? { spoken: raw.spoken } : {}),
     ...(raw.via === "voice" ? { via: "voice" as const } : {}),
     ...(raw.interrupted === true ? { interrupted: true } : {}),
+    ...(raw.interruptedBy === "author" ? { interruptedBy: "author" as const } : {}),
+    ...(raw.audioStopped === true ? { audioStopped: true } : {}),
     ...(raw.awaiting === "choice" ? { awaiting: "choice" as const } : {}),
+    ...(raw.narrated === true ? { narrated: true } : {}),
   };
 }
 

@@ -1,16 +1,33 @@
 import { VOICE_BUSY_STATES } from "@/assistant/voice/voiceSession";
+import { useAssistantStore } from "@/assistant/store";
 import type { PanelCtx } from "./ctx";
 
 export function useVoiceMode(c: PanelCtx) {
   const { beginMediaOperation, cancelMediaOperations, cancelSessionOperations, listening, localAudioDoneRef, localAudioHandledRef, ownsMediaOperation, setLastVoiceTranscript, setOpen, setVoiceMode, settings, speechRecognitionRef, startSpeechToText, voice, voiceModeRef } = c;
 
 
-  /** A transcript was sent: the Copilot's turn runs with the voice session beside it, which says what the model says as the sentences complete. */
+  /**
+   * A transcript is ready (what the author said, written down): it goes to the queue, which sends it as soon as the request in progress is complete and the author has
+   * stopped talking (at once when none runs). The queue holds two messages; a third is not taken (the author is told to wait).
+   */
   async function handleVoiceTranscript(transcript: string, generation: number, signal: AbortSignal) {
     if (!ownsMediaOperation(generation, signal)) return;
     setLastVoiceTranscript(transcript);
+    c.voiceQueue.submit(transcript, { generation, signal });
+  }
+
+  /** The turn of a transcript: the Copilot's request runs with the voice session beside it, which says what the model says as the sentences complete. */
+  async function runVoiceTranscript(transcript: string, operation: { generation: number; signal: AbortSignal }) {
+    const { generation, signal } = operation;
+    if (!ownsMediaOperation(generation, signal)) return;
+    setLastVoiceTranscript(transcript);
+    // ── Voice commands (rules; a model only when the author routed «Voice commands»): «yes, apply», «no», «go to…» are carried out here, with no request to the Copilot.
+    if (await (await import("./voiceCommands")).runVoiceCommand(c, transcript, signal)) return;
+    // ── end of voice commands
     const turn = voice.beginTurn(settings, transcript, signal);
     turn.markSent();
+    // The author is already talking again (or has more waiting): they have stopped the sound; this answer is for the screen only.
+    if (c.listening || c.voiceQueue.count() > 0) turn.stopAudio();
     let failed = false;
     const reply = await c.sendPrompt(transcript, {
       spokenMode: true,
@@ -27,6 +44,8 @@ export function useVoiceMode(c: PanelCtx) {
       turn.interrupt();
       return;
     }
+    // The sound was stopped while the answer was being written: it arrived in full, and says so.
+    if (turn.audioStopped && reply?.id && !turn.signal.aborted) useAssistantStore.getState().updateSessionMessage(useAssistantStore.getState().currentSession?.id ?? "", reply.id, { audioStopped: true });
     if (localAudioHandledRef.current) {
       turn.handOver();
       await localAudioDoneRef.current?.catch(() => undefined);
@@ -36,7 +55,9 @@ export function useVoiceMode(c: PanelCtx) {
       if (voiceModeRef.current) voice.session.setInput("idle");
       return;
     }
-    await turn.finish({ ...(reply?.text ? { text: reply.text } : {}), failed });
+    const outcome = await turn.finish({ ...(reply?.text ? { text: reply.text } : {}), failed });
+    // A proposal whose spoken part played to the end was read to the author: only then can a spoken «yes» apply it.
+    if (!turn.audioStopped) (await import("./voiceCommands")).markNarrated(reply?.id, outcome);
   }
 
   function toggleVoiceMode() {
@@ -72,9 +93,10 @@ export function useVoiceMode(c: PanelCtx) {
       await startSpeechToText();
       return;
     }
-    // While the assistant works or speaks one tap stops it and starts listening (there is a Stop-only button for the author who wants silence).
+    // While the assistant works or speaks one tap stops the SOUND and starts listening: the request keeps running and its written answer arrives in full; what the author
+    // says now is queued and sent when it is complete (there is a small «Stop the request» button for the author who wants the request itself stopped).
     if (VOICE_BUSY_STATES.includes(state)) {
-      interruptVoice();
+      stopVoiceAudio();
       await startSpeechToText();
       return;
     }
@@ -85,9 +107,26 @@ export function useVoiceMode(c: PanelCtx) {
     await startSpeechToText();
   }
 
-  /** Stops the dialogue: the sound, the requests of the turn and the model call; the written text that arrived stays, marked interrupted. Without a turn (a read-aloud, a transcription) everything of the voice is cancelled. */
+  /**
+   * Stops the SOUND of the dialogue (what plays, the syntheses still pending, the waiting phrases, a reading of the document) and nothing else: the model call, its tools and
+   * any proposal it makes go on, and the written answer arrives in full. Returns whether there was something to stop.
+   */
+  function stopVoiceAudio(): boolean {
+    if (voice.session.stopAudio()) return true;
+    if (c.speechControllerRef.current) {
+      c.stopReading();
+      return true;
+    }
+    return false;
+  }
+
+  /** The «Stop speaking» button: the sound stops (see `stopVoiceAudio`); with nothing to stop but a transcription, that one is cancelled and nothing is sent. */
   function interruptVoice() {
-    if (!voice.session.interrupt()) cancelMediaOperations();
+    if (stopVoiceAudio()) return;
+    if (voice.session.state === "transcribing") {
+      c.voiceQueue.items.forEach((item) => c.voiceQueue.drop(item.id));
+      cancelMediaOperations();
+    }
   }
 
   /** Manual-mode "Done": stop capturing and submit whatever was heard. */
@@ -116,5 +155,5 @@ export function useVoiceMode(c: PanelCtx) {
     beginMediaOperation();
     setOpen(true);
   }
-  Object.assign(c, { handleVoiceTranscript, toggleVoiceMode, tapVoice, finishTurn, interruptVoice, closeAssistant, openAssistantChat, openAssistantVoice });
+  Object.assign(c, { handleVoiceTranscript, runVoiceTranscript, stopVoiceAudio, toggleVoiceMode, tapVoice, finishTurn, interruptVoice, closeAssistant, openAssistantChat, openAssistantVoice });
 }

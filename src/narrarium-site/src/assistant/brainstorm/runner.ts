@@ -17,7 +17,7 @@ import { ensureBuiltinCopilotToolsRegistered } from "@/assistant/tools/builtinTo
 import { copilotToolRegistry } from "@/assistant/tools/registry";
 import { TOOL_RESULTS_WARNING } from "@/assistant/toolResults";
 import { MAX_TOOL_ROUNDS, clipToolResults, parseToolTurn, runToolLoop, type ToolTurn } from "@/assistant/toolLoop";
-import { type SpokenTurnEvents, voiceSystemBlock, withVoice } from "@/assistant/spokenTurn";
+import { type SpokenTurnEvents, interruptedBlockFor, voiceSystemBlock, withVoice } from "@/assistant/spokenTurn";
 import { createFieldDeltaReader, resolveSpoken } from "@/assistant/voice/spokenStream";
 import { splitPrompt } from "@/assistant/promptMaterial";
 import { conversationText } from "@/assistant/contextBudget";
@@ -134,7 +134,7 @@ export async function runBrainstormPrompt(input: BrainstormPromptInput): Promise
   // which a provider that caches the start of a prompt serves from its cache (with the request first, as it was, they had in common only the instructions). The words are the same as before; only their order is not.
   const voice = input.voice === true;
   // The author's last turn was a decision they answer now (by voice): the same line the Copilot's system message carries.
-  const decisionMarker = voice ? voiceSystemBlock(input.history, "tool", instruction).trimEnd() : "";
+  const decisionMarker = (voice ? voiceSystemBlock(input.history, "tool", instruction) : interruptedBlockFor(input.history)).trimEnd();
   const messages = (results: readonly string[], last: boolean): LlmMessage[] => [
     { role: "system", content: `${brainstormSystemPrompt(language, compactToolLines(design), { voice })}${input.scope ? `\n\n${scopeBrief(input.scope, i18n.getFixedT("en"))}` : ""}\n\nAUTHOR'S BRAINSTORMER PROFILE (follow its voice, priorities, refusals and method):\n${brainstormerPrompt(context.brainstormer)}${decisionMarker}${last ? "\n\nThis is your last turn: answer the author now, with no calls." : ""}` },
     {

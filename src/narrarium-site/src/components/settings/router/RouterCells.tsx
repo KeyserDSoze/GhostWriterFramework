@@ -41,7 +41,7 @@ export function EndpointCell({ row, integrations, taskLabel, tabName, onChange }
   const target = row.target;
   const missing = target && !choices.some((choice) => choice.id === target.integrationId);
   const effective = row.effective ? effectiveText(row, row.effective.browser ? t("routing.browser") : row.effective.integrationName, t) : undefined;
-  const placeholder = effective ?? (row.level >= 1 ? t("routing.cell.noFallback") : row.routed ? t("routing.cell.noPrimary") : t("routing.cell.none"));
+  const placeholder = effective ?? (row.level >= 1 ? t("routing.cell.noFallback") : row.routed ? t("routing.cell.noPrimary") : row.rulesOnly ? t("routing.cell.rulesOnly") : t("routing.cell.none"));
   const blocked = Boolean(row.blocked) && !target;
   return (
     <div className={CELL}>
@@ -76,7 +76,7 @@ export function ModelCell({ row, integrations, taskLabel, tabName, onChange }: C
   const models = target ? modelChoicesFor(integrations, target.integrationId, row.task) : [];
   const missing = target && !models.includes(target.model);
   const effective = row.effective ? effectiveText(row, row.effective.model, t) : undefined;
-  const placeholder = effective ?? (row.level >= 1 ? t("routing.cell.noFallback") : t("routing.cell.none"));
+  const placeholder = effective ?? (row.level >= 1 ? t("routing.cell.noFallback") : row.rulesOnly ? t("routing.cell.rulesOnly") : t("routing.cell.none"));
   const noTools = t("routing.warn.noToolCalls");
   return (
     <div className={CELL}>

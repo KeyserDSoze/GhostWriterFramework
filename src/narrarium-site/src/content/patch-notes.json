@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.176.0",
+    "date": "2026-12-14",
+    "en": {
+      "title": "Voice: approve and navigate by voice without AI, and an interruption that never loses your request",
+      "summary": "«Yes, apply», «I approve», «no», «go to the Studio» now work by voice with no model at all, in Italian and English; a model for these commands is optional in the AI Router. Interrupting by voice or by tap stops only the sound: the request keeps going and the next one waits for it, and a small button stops the request on purpose.",
+      "changes": [
+        "By voice, a short «yes», «apply», «I approve», «I accept» (or «sì», «applica», «approvo», «accetto») applies the proposal the Copilot has just told you about; «no», «discard», «never mind» rejects it; «apply all» applies all the ones it has told you about. It never applies a proposal it has not read to you, a «yes, but change the title» is treated as a normal request, and the application goes through the same path as the card's button (conflicts and frozen chapters included). «Go to…», «open…» and «take me to…» move you to a page, a chapter number or the Studio, again with no AI.",
+        "The AI Router has a new row, Voice commands: by default no model is used (rules only); give it a route and a model will interpret the short commands the rules did not catch, never applying a proposal that was not read to you.",
+        "A tap on the microphone while the Copilot is thinking or speaking, or speaking over it in hands-free mode, now stops only the sound and starts listening: its written answer still arrives in full and your new message waits in a visible queue and is sent when the answer is complete (up to two waiting). A small Stop the request button, also for typed requests, stops the request on purpose: the text that had arrived stays marked as interrupted, and your next request tells the Copilot that you cut it there."
+      ]
+    },
+    "it": {
+      "title": "Voce: approvare e navigare a voce senza AI, e un'interruzione che non perde mai la tua richiesta",
+      "summary": "«Sì, applica», «approvo», «no», «vai allo Studio» ora funzionano a voce senza alcun modello, in italiano e inglese; un modello per questi comandi è facoltativo nel router AI. Interrompere a voce o con un tocco ferma solo il suono: la richiesta continua e la successiva l'aspetta, e un piccolo pulsante ferma la richiesta di proposito.",
+      "changes": [
+        "A voce, un breve «sì», «applica», «approvo», «accetto» (o «yes», «apply», «I approve») applica la proposta che il Copilot ti ha appena raccontato; «no», «scarta», «lascia stare» la rifiuta; «applica tutto» applica tutte quelle che ti ha raccontato. Non applica mai una proposta che non ti ha letto, un «sì, ma cambia il titolo» è trattato come una richiesta normale, e l'applicazione passa dallo stesso percorso del pulsante della scheda (conflitti e capitoli congelati compresi). «Vai a…», «apri…» e «portami a…» ti portano in una pagina, a un capitolo per numero o allo Studio, ancora senza AI.",
+        "Il router AI ha una nuova riga, Comandi vocali: di base non usa nessun modello (solo regole); dandole un percorso, un modello interpreta i comandi brevi che le regole non hanno colto, senza mai applicare una proposta che non ti è stata letta.",
+        "Un tocco sul microfono mentre il Copilot pensa o parla, o parlare sopra di lui a mani libere, ora ferma solo il suono e inizia ad ascoltare: la sua risposta scritta arriva comunque intera e il tuo nuovo messaggio aspetta in una coda visibile e parte quando la risposta è completa (fino a due in attesa). Un piccolo pulsante Ferma la richiesta, anche per le richieste scritte, ferma la richiesta di proposito: il testo già arrivato resta marcato come interrotto, e la tua richiesta successiva dice al Copilot che l'hai tagliata lì."
+      ]
+    }
+  },
+  {
     "version": "0.175.1",
     "date": "2026-12-14",
     "en": {

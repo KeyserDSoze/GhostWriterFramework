@@ -307,14 +307,121 @@ describe("VoiceSession: the dialogue of a turn", () => {
     expect((await turn.done).status).toBe("interrupted");
   });
 
-  it("a new turn interrupts the one still going", async () => {
+  // CHANGED BY THE AUTHOR (it used to abort the earlier turn's model call): a new turn only silences the one still going; the model call is stopped by the author's «Stop the request» alone.
+  it("a new turn silences the one still going, without aborting its model call", async () => {
     const r = rig();
     const first = turnOf(r);
     first.markSent();
     const second = turnOf(r);
-    expect(first.signal.aborted).toBe(true);
+    expect(first.audioStopped).toBe(true);
+    expect(first.signal.aborted).toBe(false);
     expect(second.signal.aborted).toBe(false);
     expect(r.session.turn).toBe(second);
+  });
+
+  describe("stopAudio: the sound stops, the request does not", () => {
+    it("while speaking: silences at once, aborts the pending syntheses, keeps the model signal alive, drops what was not spoken, and the turn ends when the model does, without waiting for any sound", async () => {
+      const r = rig({ latency: 100, duration: 5000 });
+      const turn = turnOf(r);
+      turn.markSent();
+      await vi.advanceTimersByTimeAsync(700);
+      turn.onSpoken("First sentence of the answer. Second sentence of the answer. Third sentence of the answer.", false);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(r.session.state).toBe("speaking");
+      const pending = r.engine.synthCalls.map((call) => call.signal);
+      const stopsBefore = r.engine.stops;
+      const phrasesBefore = r.phrases.length;
+      expect(r.session.stopAudio()).toBe(true);
+      expect(turn.audioStopped).toBe(true);
+      expect(pending.every((signal) => signal.aborted)).toBe(true);
+      expect(r.engine.stops).toBeGreaterThan(stopsBefore);
+      expect(turn.signal.aborted).toBe(false);
+      expect(turn.active).toBe(true);
+      expect(r.session.state).not.toBe("interrupted");
+      expect(r.events.some((event) => event.type === "audioStopped")).toBe(true);
+
+      // The model goes on: nothing it says is spoken, the request ends in its own time.
+      const played = r.engine.played.length;
+      turn.onSpoken("Late words that nobody hears.", true);
+      turn.onToolCall("search", false);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(r.engine.played).toHaveLength(played);
+      expect(r.phrases).toHaveLength(phrasesBefore);
+      const outcome = await turn.finish({ text: "The whole written answer." });
+      expect(outcome).toEqual({ status: "ended", heard: "First sentence of the answer.", clips: 1, audioStopped: true });
+      expect(turn.signal.aborted).toBe(false);
+      expect(r.states.slice(-2)).toEqual(["ended", "idle"]);
+      expect(r.session.state).toBe("idle");
+      expect(r.disposed()).toBe(1);
+    });
+
+    it("while waiting: the waiting phrase stops, no other is scheduled, and the turn signal is not aborted", async () => {
+      const r = rig();
+      const turn = turnOf(r);
+      turn.markSent();
+      await vi.advanceTimersByTimeAsync(800);
+      expect(r.phrases).toHaveLength(1);
+      turn.stopAudio();
+      expect(r.phrases[0].aborted).toBe(true);
+      expect(turn.signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(r.phrases).toHaveLength(1);
+      expect(turn.active).toBe(true);
+      expect((await turn.finish({ text: "Done." })).status).toBe("ended");
+    });
+
+    it("a request that fails after the sound was stopped ends failed, and says nothing", async () => {
+      const r = rig({ latency: 20, duration: 300 });
+      const turn = turnOf(r);
+      turn.markSent();
+      turn.stopAudio();
+      const outcome = await turn.finish({ failed: true });
+      expect(outcome).toMatchObject({ status: "failed", audioStopped: true });
+      expect(r.engine.played).toHaveLength(0);
+      expect(r.states).toContain("error");
+    });
+
+    it("«Stop the request» after the sound was stopped still aborts the model call", async () => {
+      const r = rig();
+      const turn = turnOf(r);
+      turn.markSent();
+      turn.stopAudio();
+      expect(turn.signal.aborted).toBe(false);
+      expect(r.session.interrupt()).toBe(true);
+      expect(turn.signal.aborted).toBe(true);
+      expect((await turn.done).status).toBe("interrupted");
+    });
+
+    it("while paused: the pause is dropped and the sound is gone; and without a turn there is nothing to stop", async () => {
+      const r = rig({ latency: 50, duration: 5000 });
+      expect(r.session.stopAudio()).toBe(false);
+      const turn = turnOf(r);
+      turn.markSent();
+      turn.onSpoken("A sentence that is long enough to play. ", true);
+      await vi.advanceTimersByTimeAsync(1000);
+      r.session.togglePause();
+      expect(turn.isPaused).toBe(true);
+      turn.stopAudio();
+      expect(turn.isPaused).toBe(false);
+      turn.togglePause();
+      expect(turn.isPaused).toBe(false);
+      expect(turn.signal.aborted).toBe(false);
+    });
+
+    it("the input never touches a request in progress: its state is the request's, and setInput(idle) does not abort it", async () => {
+      const r = rig();
+      const turn = turnOf(r);
+      turn.markSent();
+      expect(r.session.state).toBe("waiting");
+      r.session.setInput("listening");
+      r.session.setInput("transcribing");
+      r.session.setInput("idle");
+      expect(r.session.state).toBe("waiting");
+      expect(turn.signal.aborted).toBe(false);
+      await turn.finish({ text: "Done." });
+      r.session.setInput("listening");
+      expect(r.session.state).toBe("listening");
+    });
   });
 
   it("narrates a tool the model did not narrate, once, and not one it did", async () => {

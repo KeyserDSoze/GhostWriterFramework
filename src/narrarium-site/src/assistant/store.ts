@@ -240,10 +240,16 @@ export interface AssistantMessage {
   spoken?: string;
   /** The turn was made by voice. */
   via?: "voice";
-  /** The author interrupted this answer: `text` is what had arrived. */
+  /** The author interrupted this answer: `text` is what had arrived (empty when the stop came before any text: the message is then only the placeholder the marker attaches to). */
   interrupted?: boolean;
+  /** Who interrupted it: the author, with «Stop the request». The next request tells the model so (`interruptedMarkerFor`). */
+  interruptedBy?: "author";
+  /** The author stopped the voice (a tap, or speaking over it) while this answer was still being written: the written answer is complete. */
+  audioStopped?: boolean;
   /** The author has to choose among the options this answer listed: the next voice request is read as that choice. */
   awaiting?: "choice";
+  /** The voice read this answer's proposal to the author (its spoken part finished playing): only then can a spoken «yes» apply it. */
+  narrated?: boolean;
 }
 
 export interface AssistantMutationResult {

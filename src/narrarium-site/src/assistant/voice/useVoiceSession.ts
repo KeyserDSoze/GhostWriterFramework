@@ -30,6 +30,8 @@ export interface VoiceApi {
   state: VoiceState;
   /** How the last turn ended, until the author starts the next thing: what the panel says of an interruption (`status: "interrupted"`). */
   lastOutcome: VoiceTurnOutcome | null;
+  /** The author stopped the sound of the turn in progress (the request goes on). */
+  audioStopped: boolean;
   /** The sentence being spoken now (a caption under the orb). */
   speaking: string | null;
   /** Starts the turn of a transcript: its engines come from the settings, its language from the request. */
@@ -50,13 +52,19 @@ export function useVoiceSession(onNotice: (notice: VoiceNotice) => void): VoiceA
   );
   const [lastOutcome, setLastOutcome] = useState<VoiceTurnOutcome | null>(null);
   const [speaking, setSpeaking] = useState<string | null>(null);
+  const [audioStopped, setAudioStopped] = useState(false);
   useEffect(() => {
     const unsubscribe = session.subscribe((event) => {
       if (event.type === "notice") notice.current(event.notice);
       else if (event.type === "clipStart") setSpeaking(event.text);
+      else if (event.type === "audioStopped") {
+        setAudioStopped(true);
+        setSpeaking(null);
+      }
       else if (event.type === "turnEnd") {
         setLastOutcome(event.outcome);
         setSpeaking(null);
+        setAudioStopped(false);
       }
       else if (event.type === "state" && (event.state === "listening" || event.state === "transcribing" || event.state === "waiting")) setLastOutcome(null);
     });
@@ -69,6 +77,7 @@ export function useVoiceSession(onNotice: (notice: VoiceNotice) => void): VoiceA
     session,
     state,
     lastOutcome,
+    audioStopped,
     speaking: state === "speaking" || state === "paused" ? speaking : null,
     beginTurn(settings, transcript, linkSignal) {
       const language = promptIsItalian(transcript, settings) ? "it" : "en";

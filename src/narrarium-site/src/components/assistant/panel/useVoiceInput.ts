@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BrowserSpeechFallbackRequired } from "@/assistant/mediaFallback";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { transcribeAudio } from "@/assistant/speech";
+import { useAssistantStore } from "@/assistant/store";
 import { duckVoiceOutput } from "@/assistant/voice/engines";
 import { inputModeOf, type InputModeStatus } from "@/assistant/voice/inputMode";
 import { useMicPermission, type MicPermission } from "@/assistant/voice/useMicPermission";
@@ -64,7 +65,7 @@ export function useVoiceInput(c: PanelCtx) {
     }
   }
 
-  /** The take ended: its clip is turned into text by the router's `stt` route and goes where the author meant (the next turn of the dialogue, the composer). */
+  /** The take ended: its clip is turned into text by the router's `stt` route and goes where the author meant (the queue of the dialogue, the composer). */
   async function deliver(clip: RecordedClip) {
     const now = latest.current;
     const voiceOn = now.voiceModeRef.current;
@@ -74,38 +75,56 @@ export function useVoiceInput(c: PanelCtx) {
     if (!operation) return;
     if (!now.ownsMediaOperation(operation.generation, operation.signal)) return;
     if (!voiceOn) input.close();
-    if (voiceOn) now.voice.session.setInput("transcribing");
+    // The place in the queue is taken now, before the transcription: a short clip written down faster never overtakes the one before it. A full queue: the author was told to wait.
+    let slot: string | null = null;
+    if (voiceOn) {
+      slot = now.voiceQueue.reserve({ generation: operation.generation, signal: operation.signal });
+      if (!slot) return;
+      now.voice.session.setInput("transcribing");
+    }
     const candidateIndex = capture?.candidateIndex ?? 0;
+    const restState = () => {
+      if (voiceOn) now.voice.session.setInput("idle");
+    };
     try {
       const transcript = (await transcribeAudio(clip.blob, now.settings, operation.signal, candidateIndex, localWorkspaceScope(), { durationMs: clip.durationMs })).trim();
-      if (!now.ownsMediaOperation(operation.generation, operation.signal)) return;
+      if (!now.ownsMediaOperation(operation.generation, operation.signal)) {
+        if (slot) now.voiceQueue.drop(slot);
+        return;
+      }
       if (transcript) {
-        if (voiceOn) void now.handleVoiceTranscript(transcript, operation.generation, operation.signal);
-        else if (now.autoSend) void now.sendPrompt(transcript, { signal: operation.signal });
+        if (voiceOn && slot) {
+          if (!now.voiceQueue.fill(slot, transcript)) return;
+          now.setLastVoiceTranscript(transcript);
+          // A request is in progress: the transcript waits in the chat, and the dialogue is not «writing down» any more.
+          if (useAssistantStore.getState().busy) restState();
+        } else if (now.autoSend) void now.sendPrompt(transcript, { signal: operation.signal });
         else now.appendDraftText(transcript);
       } else if (voiceOn) {
+        if (slot) now.voiceQueue.drop(slot);
         now.setLastVoiceTranscript(now.t("assistant.noSpeechHeard"));
-        now.voice.session.setInput("idle");
+        restState();
       }
     } catch (err) {
+      if (slot) now.voiceQueue.drop(slot);
       if (!now.ownsMediaOperation(operation.generation, operation.signal)) return;
       if (err instanceof BrowserSpeechFallbackRequired && !(voiceOn && input.currentMode === "handsFree")) {
         await now.startSpeechToText(true, err.nextCandidateIndex);
         return;
       }
-      if (voiceOn) now.voice.session.setInput("idle");
+      restState();
       now.toast({ title: now.t("assistant.toastSttFailed"), description: String(err), variant: "destructive" });
     }
   }
 
-  /** Hands-free: the author spoke over the assistant. Everything it does stops, the written text so far stays; the recorder that began at the first sound goes on. */
+  /**
+   * Hands-free: the author spoke over the assistant. The SOUND stops (what plays, what is pending, the waiting phrases); the request goes on and its written answer arrives in
+   * full. The recorder that began at the first sound goes on to the end of the utterance, which is then queued and sent when the request is complete.
+   */
   function bargeIn() {
     const now = latest.current;
     duckVoiceOutput(false);
-    if (now.voice.session.interrupt()) return;
-    // No turn yet (the speech was being transcribed) or a read-aloud of the document: stop that one, not the recorder.
-    now.stopReading();
-    now.cancelMediaOperations({ keepInput: true });
+    now.stopVoiceAudio();
   }
 
   function onEvent(event: VoiceInputEvent) {

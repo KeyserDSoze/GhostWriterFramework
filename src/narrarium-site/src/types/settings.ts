@@ -22,6 +22,8 @@ export type AIProviderType = "azure_openai" | "openai" | "m365_copilot" | "githu
  * - default: universal fallback for any chat task
  * - copilot: the interactive assistant / live voice conversation
  * - voice: the spoken turns of the Copilot (it follows the Copilot's route while it has no route of its own: a fast model makes the dialogue fluid)
+ * - voice-commands: the spoken approvals and «go to…» commands the rules did not catch. It follows no task: WITHOUT a route of its own no model is called at all (rules only);
+ *   with one, a model reads the short utterances the rules left over
  * - brainstorming: Brainstorm, the Copilot's mode on the Planning pages (it follows the Copilot while it has no route of its own)
  * - simple-tasks: cheap micro-decisions (yes/no confirmation, tiny classifications)
  * - review: evaluations and editorial scoring
@@ -30,9 +32,9 @@ export type AIProviderType = "azure_openai" | "openai" | "m365_copilot" | "githu
  *   follows the task it used before (`CAPABILITY_FOLLOWS`)
  * - script, merge: the Ghostwriter in Scripting and the merge of two versions; while they have no route of their own they follow the Default route, which they used
  */
-export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainstorming" | "simple-tasks" | "review" | "wildcards" | "chat-resume" | "reader-evaluation" | "reader-evaluation-summary" | "rewrite-from-reader-feedback" | "deep-research" | "create-from-research" | "audit" | "autopilot" | "director" | "provocateurs" | "guardians" | "brainstormer" | "ghostwriter" | "researchers" | "auditors" | "script" | "merge" | "repository-merge" | "voice";
+export type ChatCapability = "default" | "editor-actions" | "copilot" | "brainstorming" | "simple-tasks" | "review" | "wildcards" | "chat-resume" | "reader-evaluation" | "reader-evaluation-summary" | "rewrite-from-reader-feedback" | "deep-research" | "create-from-research" | "audit" | "autopilot" | "director" | "provocateurs" | "guardians" | "brainstormer" | "ghostwriter" | "researchers" | "auditors" | "script" | "merge" | "repository-merge" | "voice" | "voice-commands";
 
-export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge", "voice"];
+export const CHAT_CAPABILITIES: ChatCapability[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge", "voice", "voice-commands"];
 
 /**
  * The router's task of Brainstorm: the engine's `BRAINSTORMING_CAPABILITY` (a test compares the two). Its name is stable, for whatever classifies a call by its
@@ -67,7 +69,7 @@ export const CAPABILITY_FOLLOWS: Readonly<Partial<Record<ChatCapability, ChatCap
 /** Task kinds the configurable router can target: the 4 chat capabilities plus media tasks. */
 export type RoutingTaskKind = ChatCapability | "tts" | "stt" | "image";
 
-export const ROUTING_TASKS: RoutingTaskKind[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge", "voice", "tts", "stt", "image"];
+export const ROUTING_TASKS: RoutingTaskKind[] = ["default", "editor-actions", "copilot", "brainstorming", "simple-tasks", "review", "wildcards", "chat-resume", "reader-evaluation", "reader-evaluation-summary", "rewrite-from-reader-feedback", "deep-research", "create-from-research", "audit", "autopilot", "director", "provocateurs", "guardians", "brainstormer", "ghostwriter", "researchers", "auditors", "script", "merge", "repository-merge", "voice", "voice-commands", "tts", "stt", "image"];
 
 /**
  * How much a chat model is asked to think before it answers (by default the provider's `reasoning_effort`; see `ReasoningParameter`).

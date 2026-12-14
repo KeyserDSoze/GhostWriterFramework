@@ -213,6 +213,17 @@ States (`VoiceState`): `idle`, `listening`, `transcribing`, `waiting`, `streamin
 
 ### 4.5 Abort semantics (barge-in, precisely)
 
+> **AMENDED (the author's later decision; supersedes the table below where they differ).** The table below was the first design («a tap or a barge-in aborts the model call»). The author changed it: *an interruption before the text has fully arrived must not abort the request.* The rule now is:
+>
+> 1. **Tap on the microphone during `waiting|streaming|speaking`, or hands-free barge-in by voice, stops the AUDIO ONLY** (playback, pending TTS syntheses, waiting phrases, the sentences not yet spoken: `VoiceTurn.stopAudio()`, its own `audioController`; the turn's `signal`, the one of the model call, is untouched). The model call, its tool rounds and any proposal it produces **run to completion**, and the written answer arrives in full. The message may show a subtle «voice stopped» chip (`audioStopped: true`); no interruption marker is added to the next prompt (the answer completed in writing).
+> 2. **The new utterance is recorded, transcribed at once and QUEUED** (`assistant/voice/voiceQueue.ts`, `useVoiceQueue`): it is shown in the chat as a dimmed queued message («will be sent when the previous answer is complete») with a small cancel control, announced in a polite live region. It is **sent automatically as soon as the request in progress has completed**, whatever its end (written answer, proposal card, refusal, error) and once the author has stopped talking (hands-free: if the request completes while the author is still talking, the message waits for the speech end). Rule: **order of the recordings is kept; at most 2 messages wait** (the one being transcribed counts; its place is taken when the recording ends, so a short clip never overtakes a long one); a third one is not taken (no STT is spent on it) and the author is asked to wait. Closing the voice or the panel drops what waits.
+> 3. **«Stop the request»** is the one act that **aborts the model call** (`VoiceTurn.interrupt()` for a voice turn, the prompt's controller for a typed one): a small secondary button (visible only while a request runs; ≥ 44 px target, EN+IT name), in the voice view and beside «Thinking…» in the chat. The partial written text stays in the chat with `interrupted: true, interruptedBy: "author"`; if it is pressed **before any text arrived** an assistant message with empty text is created and marked interrupted (so the marker has a message to attach to; the empty bubble is not drawn, only the chip). The queued message, if any, is then sent next.
+> 4. **The NEXT request after a deliberate stop carries a marker** in its system message, typed or spoken (`interruptedMarkerFor`): «The author deliberately interrupted your previous answer; it was cut at: «<end of the written text so far, ≤ 280 chars, or "before you said anything">». Answer their new request; do not simply repeat what is already above.»
+> 5. The session's `setInput(...)` never aborts or changes a request in progress (it used to interrupt the turn on `idle`); a new turn only silences an earlier one.
+>
+> Costs of an aborted call are kept as before. Rows of the table below that say «Aborted» for the model call now apply to **«Stop the request» only**.
+
+
 | Thing | On barge-in (tap or VAD while `waiting|streaming|speaking`) |
 |---|---|
 | Playback (`audio`, `speechSynthesis`, waiting phrase) | **Stopped immediately** (≤ 100 ms: `audio.pause()`, `speechSynthesis.cancel()`), URLs revoked |

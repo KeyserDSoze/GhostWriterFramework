@@ -264,8 +264,14 @@ export function useTurnRunner(c: PanelCtx) {
       return errorMessage;
     } finally {
       options?.signal?.removeEventListener("abort", abortFromCaller);
-      // An answer the author cut short keeps what had arrived, and says so (a quiet chip in the chat).
-      if (controller.signal.aborted && streamedMessageId && options?.interruptedPatch) useAssistantStore.getState().updateSessionMessage(session.id, streamedMessageId, { interrupted: true, ...options.interruptedPatch() });
+      // An answer the author cut short keeps what had arrived, and says so (a quiet chip in the chat; the next request tells the model where it was cut). With «Stop the request»
+      // pressed before any text arrived there is nothing to keep: an empty message of the assistant is made and marked, so that the marker has a message to be on.
+      const stoppedByAuthor = c.stoppedRequestsRef.current.delete(requestId);
+      if (controller.signal.aborted && (stoppedByAuthor || (streamedMessageId && options?.interruptedPatch))) {
+        const patch: Partial<AssistantMessage> = { interrupted: true, interruptedBy: "author", ...(options?.interruptedPatch?.() ?? {}) };
+        if (streamedMessageId) useAssistantStore.getState().updateSessionMessage(session.id, streamedMessageId, patch);
+        else useAssistantStore.getState().updateSession(session.id, (current) => ({ ...current, updatedAt: new Date().toISOString(), messages: [...current.messages, { id: crypto.randomUUID(), role: "assistant", text: "", branch, ...patch }] }));
+      }
       stopListeningToRetries();
       stopListeningToCuts();
       stopListeningToTurn();
@@ -279,6 +285,18 @@ export function useTurnRunner(c: PanelCtx) {
         setBusy(false);
       }
     }
+  }
+
+  /**
+   * «Stop the request»: the one act that aborts the model call (and its tools) in progress, a voice turn's or a typed one's. What had arrived stays in the chat, marked
+   * interrupted by the author; the message queued behind it (if any) is sent next, and the next request tells the model where this one was cut.
+   */
+  function stopRequest() {
+    const active = activePromptRef.current;
+    if (!active) return;
+    c.stoppedRequestsRef.current.add(active.requestId);
+    c.voice.session.interrupt();
+    active.controller.abort(new DOMException("The author stopped the request.", "AbortError"));
   }
 
   // A request a routing limit refused, sent again once the raised limit is in the settings (the render after the click has them).
@@ -334,5 +352,5 @@ export function useTurnRunner(c: PanelCtx) {
       },
     });
   }
-  Object.assign(c, { runSlashCommand, sendPrompt, routingLimitValue, raiseRoutingLimitAndSend, restoreRoutingLimit, includeOptionalUpdates });
+  Object.assign(c, { runSlashCommand, sendPrompt, stopRequest, routingLimitValue, raiseRoutingLimitAndSend, restoreRoutingLimit, includeOptionalUpdates });
 }

@@ -3,7 +3,7 @@ import fixtures from "./fixtures/copilotSpoken.json";
 import { copilotTurnTool, instructionFor, runCopilotLoop, turnReplySoFar } from "@/assistant/copilotLoop";
 import { runAssistantPrompt } from "@/assistant/service";
 import { languageInstruction, systemContextBundle, buildSystemMessage } from "@/assistant/writers/prompt";
-import { DECISION_MARKER, SPOKEN_MAX_CHARS, VOICE_LOOP_INSTRUCTION, VOICE_TAG_INSTRUCTION, createPlainSpokenStream, looksLikeDecision, spokenProblems, withVoice } from "@/assistant/spokenTurn";
+import { DECISION_MARKER, INTERRUPTED_QUOTE_CHARS, SPOKEN_MAX_CHARS, VOICE_LOOP_INSTRUCTION, VOICE_TAG_INSTRUCTION, createPlainSpokenStream, interruptedBlockFor, interruptedMarker, interruptedMarkerFor, looksLikeDecision, spokenProblems, withVoice } from "@/assistant/spokenTurn";
 import { createFieldDeltaReader, resolveSpoken } from "@/assistant/voice/spokenStream";
 import { likelyTextTokens } from "@/assistant/promptBudget";
 import { parseAssistantSession, serializeAssistantSession } from "@/assistant/sessionSchema";
@@ -295,6 +295,49 @@ describe("the fields of a voice turn on a saved chat", () => {
     expect(saved({ spoken: "Hi.", via: "voice", interrupted: true, awaiting: "choice" })).toMatchObject({ spoken: "Hi.", via: "voice", interrupted: true, awaiting: "choice" });
     expect(Object.keys(saved({})).sort()).toEqual(["id", "role", "text"]);
     expect(Object.keys(saved({ spoken: 3, via: "radio", interrupted: "yes", awaiting: "all" })).sort()).toEqual(["id", "role", "text"]);
+  });
+  it("keep who interrupted an answer and that its sound was stopped (additive: a chat without them opens as before; a wrong value is left out)", () => {
+    expect(saved({ interrupted: true, interruptedBy: "author", audioStopped: true })).toMatchObject({ interrupted: true, interruptedBy: "author", audioStopped: true });
+    expect(saved({ interrupted: true })).not.toHaveProperty("interruptedBy");
+    expect(Object.keys(saved({ interruptedBy: "model", audioStopped: "yes" })).sort()).toEqual(["id", "role", "text"]);
+    expect(saved({ interrupted: true, interruptedBy: "author", text: "" })).toMatchObject({ text: "", interrupted: true, interruptedBy: "author" });
+  });
+});
+
+// The author's deliberate stop («Stop the request»): the next request carries where the written answer was cut, a stop of the sound alone carries nothing.
+describe("the marker of an answer the author deliberately interrupted", () => {
+  const history = (assistant: Partial<AssistantMessage>): AssistantMessage[] => [{ id: "u1", role: "user", text: "Question" }, { id: "a1", role: "assistant", text: "", ...assistant }];
+
+  it("says where the written text was cut, or that it was cut before anything", () => {
+    expect(interruptedMarkerFor(history({ text: "The harbor is built on glass and", interrupted: true, interruptedBy: "author" }))).toBe("The author deliberately interrupted your previous answer; it was cut at: «The harbor is built on glass and». Answer their new request; do not simply repeat what is already above.");
+    expect(interruptedMarkerFor(history({ text: "", interrupted: true, interruptedBy: "author" }))).toContain("it was cut at: «before you said anything»");
+    expect(interruptedMarkerFor(history({ text: "   \n ", interrupted: true }))).toContain("«before you said anything»");
+  });
+
+  it("quotes the END of a long partial, trimmed to a sane length, on one line", () => {
+    const long = `${"x".repeat(500)}\n\nlast words before the cut`;
+    const marker = interruptedMarker(long);
+    expect(marker).toContain("«…");
+    expect(marker).toContain("last words before the cut»");
+    expect(marker).not.toContain("\n");
+    const quoted = marker.slice(marker.indexOf("«") + 1, marker.indexOf("»"));
+    expect(quoted.length).toBeLessThanOrEqual(INTERRUPTED_QUOTE_CHARS + 1);
+  });
+
+  it("is told only when the LAST answer was interrupted; a stop of the sound alone (audioStopped, complete text) adds nothing", () => {
+    expect(interruptedMarkerFor(history({ text: "Complete answer.", audioStopped: true }))).toBe("");
+    expect(interruptedMarkerFor([...history({ text: "Cut", interrupted: true, interruptedBy: "author" }), { id: "u2", role: "user", text: "Q2" }, { id: "a2", role: "assistant", text: "Fine." }])).toBe("");
+    expect(interruptedMarkerFor([])).toBe("");
+  });
+
+  it("goes to the model with a typed request and with a voice request that writes a file, not only with a spoken one", () => {
+    const cut = history({ text: "Cut here", interrupted: true, interruptedBy: "author" });
+    expect(interruptedBlockFor(cut)).toContain("«Cut here»");
+    expect(interruptedBlockFor(history({ text: "Fine." }))).toBe("");
+    const base = { prompt: "next", history: cut, context: { title: "t", summary: "s", availableFiles: [], files: [], route: null, branch: "main", book: null, structure: null }, settings: DEFAULT_SETTINGS, attachments: [] } as unknown as PromptInput;
+    expect(buildSystemMessage(base, "INSTRUCTION", "user").content).toContain("it was cut at: «Cut here»");
+    expect(buildSystemMessage({ ...base, voice: true } as PromptInput, "INSTRUCTION", "user", "none").content).toContain("it was cut at: «Cut here»");
+    expect(buildSystemMessage({ ...base, history: history({ text: "Fine." }) } as PromptInput, "INSTRUCTION", "user").content).not.toContain("deliberately interrupted");
   });
 });
 
