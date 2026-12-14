@@ -511,8 +511,10 @@ export interface BookEntry {
    * entry owns its own working copy (its `id`), as every entry did before projects.
    */
   projectId?: string;
-  /** The uid in the book's `book.md`: how an entry finds its folder again in `project.md` when its `root` is stale. */
+  /** The uid in the book's `book.md` (or the saga's `saga.md`): how an entry finds its folder again in `project.md` when its `root` is stale. */
   bookUid?: string;
+  /** The title of the project the entry belongs to, a cache of `project.md` (the library's card of a project); absent for a repository that is not a project. */
+  projectTitle?: string;
   addedAt: string; // ISO-8601
 }
 

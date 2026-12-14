@@ -1,4 +1,5 @@
 import type { LayoutEntryRef } from "@/repository/repositoryLayoutError";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { Octokit } from "@octokit/rest";
 import type { BookEntry } from "@/types/settings";
 import type { BookStructure } from "@/types/book";
@@ -535,15 +536,43 @@ export async function createLocalOnlyBookRepository(input: {
   /** Files the book starts with besides the scaffold: the outline of a size chosen at the creation. */
   files?: Array<{ path: string; content: string }>;
 }): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; cloned: boolean }> {
+  return createLocalOnlyRepository({
+    book: input.book,
+    accountIdentity: input.accountIdentity,
+    branch: input.branch,
+    files: () => [...buildInitialBookFiles({ title: input.title ?? input.book.name, author: input.author, language: input.language }), ...(input.files ?? [])],
+  });
+}
+
+/**
+ * A new project kept on this device: one working copy holding exactly the files given (`project.md`, `README.md`, the saga's folder, each book's folder),
+ * recorded under the id of the entry that owns it (`book`: the owner of the project, whose `projectId` is its own id). The other entries of the project
+ * share it through their `projectId`. The files are composed by `@/project/projectModel`; nothing here knows what a project is.
+ */
+export async function createLocalOnlyProjectRepository(input: {
+  book: BookEntry;
+  accountIdentity?: string;
+  branch?: string;
+  files: ReadonlyArray<{ path: string; content: string }>;
+}): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; cloned: boolean }> {
+  return createLocalOnlyRepository({ book: input.book, accountIdentity: input.accountIdentity, branch: input.branch, files: () => input.files });
+}
+
+async function createLocalOnlyRepository(input: {
+  book: BookEntry;
+  accountIdentity?: string;
+  branch?: string;
+  files: () => ReadonlyArray<{ path: string; content: string }>;
+}): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; cloned: boolean }> {
   const accountIdentity = input.accountIdentity ?? localWorkspaceScope();
   if (!input.book.localRepositoryId) throw new Error("A stable local repository identity is required.");
   const branch = input.branch ?? `local:${input.book.localRepositoryId}`;
-  const scope = operationScope({ bookId: input.book.id, owner: "", repo: "", branch, accountIdentity });
+  const scope = operationScope({ bookId: workingCopyOwnerId(input.book), owner: "", repo: "", branch, accountIdentity });
   const existing = await getLocalRepository("", "", branch, scope);
-  if (existing) return { meta: existing, structure: await buildLocalBookStructure(existing), cloned: false };
+  if (existing) return { meta: existing, structure: await buildLocalBookStructure(existing, input.book), cloned: false };
   const now = new Date().toISOString();
   const meta = await putLocalRepository({
-    bookId: input.book.id,
+    bookId: workingCopyOwnerId(input.book),
     repositoryKind: "book",
     remoteKind: "none",
     localRepositoryId: input.book.localRepositoryId,
@@ -557,10 +586,9 @@ export async function createLocalOnlyBookRepository(input: {
     cloneStatus: "complete",
     expectedFileCount: 0,
   }, scope);
-  const files = [...buildInitialBookFiles({ title: input.title ?? input.book.name, author: input.author, language: input.language }), ...(input.files ?? [])];
-  for (const file of files) await putCleanLocalFile({ repoId: meta.id, path: file.path, kind: "text", text: file.content, size: utf8Bytes(file.content) }, scope);
+  for (const file of input.files()) await putCleanLocalFile({ repoId: meta.id, path: file.path, kind: "text", text: file.content, size: utf8Bytes(file.content) }, scope);
   await addLocalRepoLog(meta.id, scope, "clone", "Created local-only book repository");
-  return { meta, structure: await buildLocalBookStructure(meta), cloned: true };
+  return { meta, structure: await buildLocalBookStructure(meta, input.book), cloned: true };
 }
 
 export interface AttachLocalBookResult {

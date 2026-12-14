@@ -1,12 +1,16 @@
 import type { BookStore } from "narrarium-engine";
 import { createBrowserBookStore } from "@/autopilot/browserStore";
 import { resolveAuthoritativeBranch } from "@/github/branchRules";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { getLocalRepository, listLocalRepositoriesByBook } from "@/repository/localRepository";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { useAuthStore } from "@/store/authStore";
 import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { bookStorageMode, type BookEntry } from "@/types/settings";
+
+/** The fields of a library entry the saga and project operations set (`undefined` removes a field). */
+export type LibraryEntryPatch = { [K in "sagaId" | "name" | "root" | "bookUid" | "projectTitle" | "projectId"]?: BookEntry[K] | undefined };
 
 /**
  * What the saga's operations need of the app: the library (`settings.books`) and a way to save it, the working copy of a project on this device (the
@@ -16,7 +20,7 @@ export interface SagaPorts {
   /** The library as it is now. */
   books(): readonly BookEntry[];
   /** Sets fields of entries of the library and saves it (`undefined` removes a field). When the save fails the fields are put back and the error is thrown. */
-  updateBooks(changes: ReadonlyArray<{ id: string; set: { sagaId?: string | undefined; name?: string } }>): Promise<void>;
+  updateBooks(changes: ReadonlyArray<{ id: string; set: LibraryEntryPatch }>): Promise<void>;
   /** Adds an entry to the library and saves it; a save that fails is thrown, and the entry stays for the next save (as for a new book). */
   addBook(entry: BookEntry): Promise<void>;
   /** The store of the working copy of a project on this device; `null` when this device has none. */
@@ -54,9 +58,9 @@ export async function workingCopyBranch(entry: BookEntry, preferred?: string): P
     }).branch);
   if (resolved) {
     const meta = await getLocalRepository(entry.owner, entry.repo, resolved, scope);
-    if (meta && meta.bookId === entry.id && meta.cloneComplete === true) return resolved;
+    if (meta && meta.bookId === workingCopyOwnerId(entry) && meta.cloneComplete === true) return resolved;
   }
-  const copies = await listLocalRepositoriesByBook(entry.id, scope.accountIdentity);
+  const copies = await listLocalRepositoriesByBook(workingCopyOwnerId(entry), scope.accountIdentity);
   return copies.find((meta) => meta.cloneComplete === true && same(meta.owner, entry.owner) && same(meta.repo, entry.repo))?.branch ?? null;
 }
 

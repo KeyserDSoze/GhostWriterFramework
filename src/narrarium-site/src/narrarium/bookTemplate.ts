@@ -1,8 +1,7 @@
-import { buildInitialBookFiles, type InitialBookInput } from "@/narrarium/bookScaffold";
 import type { BookRepositoryFile } from "@/github/bookRepository";
 
 /**
- * The template of a complete book repository: the files the real scaffolder (`create-narrarium-book`) writes, as a bundle made at build time by
+ * The template of a complete project repository (schema 2): the files the real scaffolder (`create-narrarium-book`) writes, as a bundle made at build time by
  * `scripts/generate-book-template.mjs` (`npm run template:generate -w narrarium-site`). It is a chunk of its own (about 400 KB, 88 KB gzipped) that
  * only the creation of a repository on GitHub loads: never import the JSON statically.
  */
@@ -22,14 +21,18 @@ export function packageNameForTitle(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "narrarium-book";
 }
 
+/** Where the template keeps the book it was made with: a project's books are this folder's files at their own folders (`@/project/projectFiles`). */
+export const TEMPLATE_BOOK_ROOT = "books/book_001";
+
 /**
  * Files the site writes itself, whatever the scaffolder writes at the same path: they carry the title, the author and the language of the book (`book.md`),
  * are the site's own (`README.md`, the evaluation guidelines, the script ledger) or are the site's catalogue in the language of the book (the default
  * ghostwriter and the simulated readers, which the reader panel and the autopilot read: the scaffolder's five English readers are not the ones the app
- * uses). Every other file the site writes only fills a path the template does not have.
+ * uses). Paths are relative to a book. Every other file the site writes only fills a path the template does not have.
  */
 const SITE_OWNED = [/^book\.md$/, /^README\.md$/, /^evaluation-guidelines\.md$/, /^state\/script-ledger\.md$/, /^ghostwriters\//, /^personas\//];
 
+/** Whether a path of a book (relative to its folder) is one the site writes itself. */
 export function isSiteOwnedPath(path: string): boolean {
   return SITE_OWNED.some((pattern) => pattern.test(path));
 }
@@ -44,26 +47,12 @@ export function templateFiles(template: BookTemplate, title: string): Array<{ pa
   }));
 }
 
-export interface CompleteBookInput extends InitialBookInput {
-  /** The outline of the size the book starts from, written over anything else at the same path. */
-  files?: Array<{ path: string; content: string }>;
-}
-
 /**
- * Every file of a new book repository: the template (the reader, the Pages workflow, the instructions of the writing agents, the scripts and the
- * canon files the scaffolder writes), the files the site owns (see `SITE_OWNED`) and the outline of the chosen size. Sorted by path.
+ * The files the template adds, at the repository root, to a project that lives on this device and is published: the tooling of the whole repository (the
+ * reader, the Pages workflow, the instructions of the writing agents, the scripts). Nothing the project already has is replaced, and the template's own book
+ * (`books/book_001/…`) is never added: the books of a project are the ones it has.
  */
-export function composeCompleteBookFiles(template: BookTemplate, input: CompleteBookInput): BookRepositoryFile[] {
-  const title = input.title.trim() || "Untitled Book";
-  const files = new Map<string, string>();
-  for (const file of templateFiles(template, title)) if (!isSiteOwnedPath(file.path)) files.set(file.path, file.content);
-  for (const file of buildInitialBookFiles({ ...input, title })) if (isSiteOwnedPath(file.path) || !files.has(file.path)) files.set(file.path, file.content);
-  for (const file of input.files ?? []) files.set(file.path, file.content);
-  return [...files].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)).map(([path, content]) => ({ path, content }));
-}
-
-/** The files the template adds to the ones a book already has on this device: nothing that the book already has is replaced. */
 export function templateFilesMissingFrom(template: BookTemplate, existingPaths: Iterable<string>, title: string): BookRepositoryFile[] {
   const present = new Set(existingPaths);
-  return templateFiles(template, title).filter((file) => !present.has(file.path) && !isSiteOwnedPath(file.path));
+  return templateFiles(template, title).filter((file) => !present.has(file.path) && file.path !== "README.md" && !file.path.startsWith("books/"));
 }

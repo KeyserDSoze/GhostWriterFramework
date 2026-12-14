@@ -35,6 +35,10 @@ export interface InitialBookInput {
   title: string;
   author?: string;
   language?: string;
+  /** The identity of the book (`bk-…`): the one `project.md` lists it under. A book in a project always has one. */
+  uid?: string;
+  /** The saga the book is a volume of (`saga:sg-…`): the back-link of the membership, written with the book. */
+  sagaRef?: string;
 }
 
 export function buildInitialBookFiles(input: InitialBookInput): InitialBookFile[] {
@@ -50,7 +54,7 @@ export function buildInitialBookFiles(input: InitialBookInput): InitialBookFile[
     },
     {
       path: "book.md",
-      content: renderMarkdown(clean({ type: "book", id: "book", title, author, language, canon: "draft", ghostwriter: initialGhostwriter.slug }), "# Book\n\nDescribe the book here.\n"),
+      content: renderMarkdown(clean({ type: "book", id: "book", title, author, language, canon: "draft", ghostwriter: initialGhostwriter.slug, uid: input.uid, saga: input.sagaRef }), "# Book\n\nDescribe the book here.\n"),
     },
     {
       path: "context.md",
