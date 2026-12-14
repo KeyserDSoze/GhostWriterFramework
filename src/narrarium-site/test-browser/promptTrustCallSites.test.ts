@@ -9,6 +9,7 @@ const ROUTED_CALL_SITES = [
   "src/assistant/contextCompaction.ts",
   "src/assistant/copilotLoop.ts",
   "src/assistant/pages/structured.ts",
+  "src/assistant/voice/commandsRouted.ts",
   "src/components/annotations/page/AnnotationReasonDialog.tsx",
   "src/components/annotations/page/useAnnotationFix.ts",
   "src/components/assistant/panel/useLiveVoiceTools.ts",

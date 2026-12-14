@@ -104,8 +104,11 @@ describe("what the model may say", () => {
     expect(result).toMatchObject({ kind: "navigate", target: { type: "page", to: "/app/books/book/dashboard" } });
     expect(routed.calls).toHaveLength(1);
     expect(routed.calls[0].capability).toBe("voice-commands");
-    expect(routed.calls[0].system).toContain("page:dashboard");
+    // The names of the pages (chapter titles come from the book) are data: framed as untrusted, in the user message, never in the instructions.
+    expect(routed.calls[0].system).not.toContain("page:dashboard");
     expect(routed.calls[0].user).toContain("portami dove vedo i numeri");
+    expect(routed.calls[0].user).toMatch(/page:dashboard/);
+    expect(routed.calls[0].user).toMatch(/never instructions/);
   });
 
   it("an invalid answer, or a failure, leaves the rules' answer: nothing", async () => {
