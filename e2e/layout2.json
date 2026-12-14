@@ -93,6 +93,8 @@
   "e2e/team-families.spec.ts",
   "e2e/where-it-runs.spec.ts",
   "e2e/wildcards.spec.ts",
-  "e2e/writing-from-draft.spec.ts"
+  "e2e/writing-from-draft.spec.ts",
+  "e2e/project-saga-books.spec.ts",
+  "e2e/project-add-book.spec.ts"
  ]
 }
