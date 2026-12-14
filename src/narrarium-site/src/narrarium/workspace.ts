@@ -1,4 +1,5 @@
 import { stringify } from "yaml";
+import { inBook, inBookItems, inRoot } from "@/repository/bookLocator";
 import { createFileIfAbsent, createOrUpdateTextFile, loadFileContent, mutateTextFilesAtomically } from "@/github/githubClient";
 import { chapterSlug, paragraphSlug } from "@/narrarium/canon";
 import { commitCanonicalScriptMutation, type CanonicalScriptMutationResult } from "@/narrarium/scriptLedger";
@@ -36,12 +37,12 @@ export function buildChapterDraftArtifactDocuments(input: { number: number; titl
   return { slug, path, documents };
 }
 
-async function writeWorkspaceFile(token: string, owner: string, repo: string, branch: string, path: string, content: string, message: string, replace = false) {
+async function writeWorkspaceFile(token: string, owner: string, repo: string, branch: string, path: string, content: string, message: string, replace = false, root = "") {
   if (replace) {
-    await createOrUpdateTextFile(token, owner, repo, branch, path, content, message);
+    await createOrUpdateTextFile(token, owner, repo, branch, inRoot(root, path), content, message);
     return true;
   }
-  return createFileIfAbsent(token, owner, repo, branch, path, content, message);
+  return createFileIfAbsent(token, owner, repo, branch, inRoot(root, path), content, message);
 }
 
 export async function createChapterDraftArtifacts(
@@ -49,14 +50,14 @@ export async function createChapterDraftArtifacts(
   owner: string,
   repo: string,
   branch: string,
-  input: { number: number; title: string; chapterSlug?: string; body?: string; replace?: boolean },
+  input: { number: number; title: string; chapterSlug?: string; body?: string; replace?: boolean; root?: string },
 ) {
   const slug = input.chapterSlug ?? chapterSlug(input.number, input.title);
   const chapterId = `chapter:${slug}`;
   const [path, ...bucketPaths] = chapterDraftArtifactPaths(slug);
   if (!input.replace) {
     const generated = buildChapterDraftArtifactDocuments({ number: input.number, title: input.title, chapterSlug: input.chapterSlug, body: input.body });
-    await mutateTextFilesAtomically(token, owner, repo, branch, generated.documents.map((document) => ({ path: document.path, content: document.content, expectedCurrentHash: null })), `Add chapter draft ${slug}`);
+    await mutateTextFilesAtomically(token, owner, repo, branch, inBookItems({ root: input.root }, generated.documents.map((document) => ({ path: document.path, content: document.content, expectedCurrentHash: null }))), `Add chapter draft ${slug}`);
     return { path: generated.path, changedPaths: generated.documents.map((document) => document.path) };
   }
   const changedPaths: string[] = [];
@@ -79,6 +80,7 @@ export async function createChapterDraftArtifacts(
     ),
     `Add chapter draft ${slug}`,
     input.replace,
+    input.root ?? "",
   );
   if (primaryChanged) changedPaths.push(path);
 
@@ -95,7 +97,7 @@ export async function createChapterDraftArtifacts(
       owner,
       repo,
       branch,
-      bucketPath,
+      inRoot(input.root ?? "", bucketPath),
       renderMarkdown(
         {
           type: "note",
@@ -118,14 +120,14 @@ export async function createChapterResumeArtifact(
   owner: string,
   repo: string,
   branch: string,
-  input: { chapterSlug: string },
+  input: { chapterSlug: string; root?: string },
 ) {
   await createFileIfAbsent(
     token,
     owner,
     repo,
     branch,
-    `resumes/chapters/${input.chapterSlug}.md`,
+    inRoot(input.root ?? "", `resumes/chapters/${input.chapterSlug}.md`),
     renderMarkdown(
       {
         type: "resume",
@@ -143,14 +145,14 @@ export async function createChapterEvaluationArtifact(
   owner: string,
   repo: string,
   branch: string,
-  input: { chapterSlug: string },
+  input: { chapterSlug: string; root?: string },
 ) {
   await createFileIfAbsent(
     token,
     owner,
     repo,
     branch,
-    `evaluations/chapters/${input.chapterSlug}.md`,
+    inRoot(input.root ?? "", `evaluations/chapters/${input.chapterSlug}.md`),
     renderMarkdown(
       {
         type: "evaluation",
@@ -168,7 +170,7 @@ export async function createParagraphDraftArtifact(
   owner: string,
   repo: string,
   branch: string,
-  input: { chapterSlug: string; number: number; title: string; paragraphSlug?: string; body?: string; replace?: boolean },
+  input: { chapterSlug: string; number: number; title: string; paragraphSlug?: string; body?: string; replace?: boolean; root?: string },
 ) {
   const artifact = buildParagraphDraftArtifact(input);
   await writeWorkspaceFile(
@@ -180,6 +182,7 @@ export async function createParagraphDraftArtifact(
     artifact.content,
     `Add paragraph draft ${artifact.slug}`,
     input.replace,
+    input.root ?? "",
   );
   return artifact.path;
 }
@@ -199,7 +202,7 @@ function frontmatterUid(raw: string): string | undefined {
 
 /** The uids of a scene and of its chapter (D16), read from their files; a file that cannot be read gives none. */
 async function sceneIdentity(token: string, book: BookEntry, branch: string, chapterSlugValue: string, sceneSlug: string): Promise<{ sceneUid?: string; chapterUid?: string }> {
-  const read = (path: string) => loadFileContent(token, book.owner, book.repo, path, branch).then(frontmatterUid, () => undefined);
+  const read = (path: string) => loadFileContent(token, book.owner, book.repo, inBook(book, path), branch).then(frontmatterUid, () => undefined);
   const [sceneUid, chapterUid] = await Promise.all([read(`chapters/${chapterSlugValue}/${sceneSlug}.md`), read(`chapters/${chapterSlugValue}/chapter.md`)]);
   return { ...(sceneUid ? { sceneUid } : {}), ...(chapterUid ? { chapterUid } : {}) };
 }
@@ -257,7 +260,7 @@ export async function createParagraphEvaluationArtifact(
   owner: string,
   repo: string,
   branch: string,
-  input: { chapterSlug: string; paragraphPath: string },
+  input: { chapterSlug: string; paragraphPath: string; root?: string },
 ) {
   const slug = paragraphSlugFromPath(input.paragraphPath);
   await createFileIfAbsent(
@@ -265,7 +268,7 @@ export async function createParagraphEvaluationArtifact(
     owner,
     repo,
     branch,
-    `evaluations/paragraphs/${input.chapterSlug}/${slug}.md`,
+    inRoot(input.root ?? "", `evaluations/paragraphs/${input.chapterSlug}/${slug}.md`),
     renderMarkdown(
       {
         type: "evaluation",

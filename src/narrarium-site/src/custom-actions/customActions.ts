@@ -1,4 +1,5 @@
 import { parseDocument } from "yaml";
+import { inBook } from "@/repository/bookLocator";
 import { completeTextRouted } from "@/assistant/router";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
 import { loadWriterContext, parseAppRoute, type AppRouteContext } from "@/assistant/context";
@@ -337,7 +338,7 @@ async function loadTargetDocument(target: CustomActionTargetContext, editorBody?
   let raw = "";
   if (target.book && target.token && target.branch && target.filePath) {
     try {
-      raw = await loadFileContent(target.token, target.book.owner, target.book.repo, target.filePath, target.branch, signal);
+      raw = await loadFileContent(target.token, target.book.owner, target.book.repo, inBook(target.book, target.filePath), target.branch, signal);
     } catch (error) {
       if (signal?.aborted) throw signal.reason;
       if (error instanceof DOMException && error.name === "AbortError") throw error;
@@ -371,6 +372,7 @@ async function loadGhostwriter(target: CustomActionTargetContext, frontmatter: R
       token: target.token,
       owner: target.book.owner,
       repo: target.book.repo,
+      root: target.book.root,
       branch: target.branch,
       settings,
       structure: target.structure,

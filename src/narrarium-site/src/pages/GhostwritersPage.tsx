@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Loader2, PenLine, Plus, Save, Star, Trash2, Users } from "lucide-react";
@@ -64,7 +65,7 @@ export function GhostwritersPage() {
     document: book && token && selectedEntry ? `${book.id}|${book.owner}/${book.repo}|${selectedEntry.slug}` : null,
     source: `${branch}|${selectedEntry?.path ?? ""}|${generation}`,
     load: async () => {
-      const { content } = await readFileWithSha(token, book!.owner, book!.repo, branch, selectedEntry!.path);
+      const { content } = await readFileWithSha(token, book!.owner, book!.repo, branch, inBook(book!, selectedEntry!.path));
       return { value: parseGhostwriter(selectedEntry!.slug, content), version: content };
     },
     edited: dirty,

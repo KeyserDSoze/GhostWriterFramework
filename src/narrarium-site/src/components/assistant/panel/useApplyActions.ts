@@ -1,4 +1,5 @@
 import { type MutationDelivery, RepositoryConflictError, commitAndPushTextFileMutation, resolveRepositoryHeadForMutation, sha256Text } from "@/repository/safeRepositoryMutation";
+import { inBook } from "@/repository/bookLocator";
 import { applyFailureText } from "@/assistant/applyDelivery";
 import { buildCanonEntityDocument } from "@/narrarium/canon";
 import { chooseBranch } from "@/branches/memoryEdits";
@@ -84,7 +85,7 @@ export function useApplyActions(c: PanelCtx) {
         const paragraph = chapter.paragraphs.find((entry) => entry.path === action.path);
         if (!paragraph) throw new Error("Paragraph not found for deletion.");
         const [loaded, expectedRemoteHeadSha] = await Promise.all([
-          paragraph.revision ? Promise.resolve({ sha: paragraph.revision }) : readFileWithSha(token, book.owner, book.repo, branch, action.path, signal),
+          paragraph.revision ? Promise.resolve({ sha: paragraph.revision }) : readFileWithSha(token, book.owner, book.repo, branch, inBook(book, action.path), signal),
           resolveRepositoryHeadForMutation({ token, book, branch, signal }),
         ]);
         const remaining = chapter.paragraphs.filter((paragraph) => paragraph.path !== action.path);
@@ -92,12 +93,12 @@ export function useApplyActions(c: PanelCtx) {
         changedPaths = outcome.canonical?.changedPaths ?? [action.path];
         if (outcome.canonical?.warningCount) toast({ title: t("assistant.toastDeleted", { title: action.title }), description: outcome.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
       } else {
-        const existing = await optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, action.path, signal));
+        const existing = await optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, inBook(book, action.path), signal));
         if (existing && /^scripts\/.*\.md$/.test(action.path)) {
           const result = await commitCanonicalScriptMutation({ token, book, branch, message: `Delete ${action.target}: ${action.title}`, mutations: [{ path: action.path, content: null, expectedCurrentHash: await sha256Text(existing.content) }], signal });
           changedPaths = result.changedPaths;
           if (result.warningCount) toast({ title: t("assistant.toastDeleted", { title: action.title }), description: result.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
-        } else if (existing) await deleteFile(token, book.owner, book.repo, branch, action.path, existing.sha, `Delete ${action.target}: ${action.title}`, signal);
+        } else if (existing) await deleteFile(token, book.owner, book.repo, branch, inBook(book, action.path), existing.sha, `Delete ${action.target}: ${action.title}`, signal);
         else {
           changedPaths = [];
           deleteWasNoOp = true;
@@ -259,7 +260,7 @@ export function useApplyActions(c: PanelCtx) {
         : isBibleProposal(action) ? await bibleWorkingCopy(book, branch) : null;
       const currentFiles = workingCopy
         ? await workingCopy.read(applied.map((update) => update.path))
-        : await Promise.all(applied.map((update) => optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, update.path, signal))));
+        : await Promise.all(applied.map((update) => optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, inBook(book, update.path), signal))));
       if (!ownsConfirmedMutation(operation)) return;
       const mutations = await Promise.all(applied.map(async (update, index) => {
         const current = currentFiles[index];

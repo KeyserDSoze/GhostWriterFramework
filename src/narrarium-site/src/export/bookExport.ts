@@ -1,4 +1,5 @@
 import { parseDocument, stringify } from "yaml";
+import { inBook } from "@/repository/bookLocator";
 import type { BookStructure, Chapter } from "@/types/book";
 import type { BookEntry, BookExportScope, BookExportSettings } from "@/types/settings";
 import { loadFileContent, optionalBinaryFileContent } from "@/github/githubClient";
@@ -86,12 +87,12 @@ async function loadAsset(input: {
   markdownPath: string;
 }): Promise<ExportAsset | undefined> {
   const { token, book, branch, markdownPath } = input;
-  const raw = await loadFileContent(token, book.owner, book.repo, markdownPath, branch).catch(() => null);
+  const raw = await loadFileContent(token, book.owner, book.repo, inBook(book, markdownPath), branch).catch(() => null);
   if (!raw) return undefined;
   const document = parseFrontmatter(raw);
   const imagePath = asString(document.frontmatter.path);
   if (!imagePath) return undefined;
-  const bytes = await optionalBinaryFileContent(token, book.owner, book.repo, imagePath, branch);
+  const bytes = await optionalBinaryFileContent(token, book.owner, book.repo, inBook(book, imagePath), branch);
   if (!bytes) return undefined;
   const extension = imagePath.split(".").pop()?.toLowerCase() || "png";
   return {
@@ -225,15 +226,15 @@ export async function loadBookExportSnapshot(input: {
   const selectedChapters = scopeChapters(structure.chapters, scope, exportSettings.sampleChapters);
   if (selectedChapters.length === 0) throw new Error("No chapters available to export.");
 
-  const bookRaw = await loadFileContent(token, book.owner, book.repo, "book.md", branch).catch(() => "");
+  const bookRaw = await loadFileContent(token, book.owner, book.repo, inBook(book, "book.md"), branch).catch(() => "");
   const bookDoc = parseFrontmatter(bookRaw);
 
   const chapters = await Promise.all(
     selectedChapters.map(async (chapter) => {
-      const chapterDoc = parseFrontmatter(await loadFileContent(token, book.owner, book.repo, `${chapter.path}/chapter.md`, branch));
+      const chapterDoc = parseFrontmatter(await loadFileContent(token, book.owner, book.repo, inBook(book, `${chapter.path}/chapter.md`), branch));
       const paragraphs = await Promise.all(
         chapter.paragraphs.map(async (paragraph) => {
-          const doc = parseFrontmatter(await loadFileContent(token, book.owner, book.repo, paragraph.path, branch));
+          const doc = parseFrontmatter(await loadFileContent(token, book.owner, book.repo, inBook(book, paragraph.path), branch));
           return {
             number: paragraph.number,
             title: asString(doc.frontmatter.title, paragraph.title),

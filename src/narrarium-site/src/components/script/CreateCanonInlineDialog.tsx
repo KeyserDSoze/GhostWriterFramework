@@ -45,7 +45,7 @@ export function CreateCanonInlineDialog({
           : kind === "secret" && stakes.trim()
             ? { stakes: stakes.trim() }
             : undefined;
-      const created = await createCanonEntity(token, book.owner, book.repo, branch, { kind, label: name.trim(), extraFrontmatter: extra });
+      const created = await createCanonEntity(token, book.owner, book.repo, branch, { root: book.root, kind, label: name.trim(), extraFrontmatter: extra });
       onCreated(created.id, name.trim());
       toast({ title: t("script.canonCreated", { name: name.trim() }) });
       setOpen(false);

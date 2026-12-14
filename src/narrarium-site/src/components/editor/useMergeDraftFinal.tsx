@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { inBook, inBookItems } from "@/repository/bookLocator";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, FileEdit, Loader2, Sparkles, Wand2 } from "lucide-react";
 import { isMap, parseDocument } from "yaml";
@@ -78,7 +79,7 @@ export function useMergeDraftFinal(ctx: MergeContext) {
 
   async function readTarget(src: PipelineSource, path: string): Promise<{ content: string; hash: string } | null> {
     try {
-      const { content } = await readFileWithSha(src.token, src.owner, src.repo, src.branch, path);
+      const { content } = await readFileWithSha(src.token, src.owner, src.repo, src.branch, inBook(src, path));
       return { content, hash: await sha256Text(content) };
     } catch (error) {
       if (isGitHubFileNotFoundError(error)) return null;
@@ -149,7 +150,7 @@ export function useMergeDraftFinal(ctx: MergeContext) {
       const expected = targetsRef.current[side].hash;
       const current = await readTarget(src, path);
       if ((current?.hash ?? null) !== expected) throw new Error(t("merge.changedSince", { path }));
-      await mutateTextFilesAtomically(src.token, src.owner, src.repo, src.branch, [{ path, content: contentFor(side, path, current), expectedCurrentHash: expected }], `Merge draft and final into ${side} ${path}`);
+      await mutateTextFilesAtomically(src.token, src.owner, src.repo, src.branch, inBookItems(src, [{ path, content: contentFor(side, path, current), expectedCurrentHash: expected }]), `Merge draft and final into ${side} ${path}`);
       toast({ title: side === "draft" ? t("merge.appliedToDraft") : t("merge.appliedToFinal") });
       ctx.onApplied?.(side, merged);
       setOpen(false);

@@ -1,4 +1,5 @@
 import type { AppSettings } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { selectGhostwriter } from "narrarium-engine";
 import type { BookStructure, Chapter, Paragraph } from "@/types/book";
 import type { LlmMessage } from "@/assistant/llm";
@@ -19,6 +20,8 @@ interface PipelineSource {
   token: string;
   owner: string;
   repo: string;
+  /** The folder of the book in its repository (`BookEntry.root`): absent for a book at the root. */
+  root?: string;
   branch: string;
   settings: AppSettings;
   accountScope: string | null;
@@ -32,7 +35,7 @@ interface PipelineSource {
 async function tryLoad(src: PipelineSource, path?: string): Promise<string> {
   if (!path) return "";
   try {
-    return stripFrontmatter(await loadFileContent(src.token, src.owner, src.repo, path, src.branch));
+    return stripFrontmatter(await loadFileContent(src.token, src.owner, src.repo, inBook(src, path), src.branch));
   } catch {
     return "";
   }
@@ -43,7 +46,7 @@ async function evaluationGuidelines(src: PipelineSource): Promise<string> {
     return defaultEvaluationGuidelinesMarkdown(src.structure.language ?? src.settings.ui.language);
   }
   try {
-    return await loadFileContent(src.token, src.owner, src.repo, EVALUATION_GUIDELINES_PATH, src.branch);
+    return await loadFileContent(src.token, src.owner, src.repo, inBook(src, EVALUATION_GUIDELINES_PATH), src.branch);
   } catch {
     return defaultEvaluationGuidelinesMarkdown(src.structure.language ?? src.settings.ui.language);
   }
@@ -54,7 +57,7 @@ export async function loadGhostwriterProfile(src: PipelineSource, slug?: string)
   const entry = src.structure.ghostwriters.find((g) => g.slug === slug);
   if (!entry) return null;
   try {
-    const raw = await loadFileContent(src.token, src.owner, src.repo, entry.path, src.branch, src.signal);
+    const raw = await loadFileContent(src.token, src.owner, src.repo, inBook(src, entry.path), src.branch, src.signal);
     src.signal?.throwIfAborted();
     return parseGhostwriter(slug, raw);
   } catch (error) {
@@ -91,7 +94,7 @@ async function buildContext(src: PipelineSource, ghostwriterSlug?: string, level
   const [bookResume, chapterResume, instructionSet] = await Promise.all([
     tryLoad(src, "resumes/total.md"),
     src.chapter ? tryLoad(src, `resumes/chapters/${src.chapter.slug}.md`) : Promise.resolve(""),
-    loadUnitInstructions((path) => loadFileContent(src.token, src.owner, src.repo, path, src.branch, src.signal)),
+    loadUnitInstructions((path) => loadFileContent(src.token, src.owner, src.repo, inBook(src, path), src.branch, src.signal)),
   ]);
   const ghost = await loadGhostwriterProfile(src, resolveGhostwriterSlug(src, ghostwriterSlug));
   const style = composeGhostwriterStyleContext(ghost);

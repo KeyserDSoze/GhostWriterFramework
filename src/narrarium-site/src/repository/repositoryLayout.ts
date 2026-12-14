@@ -41,19 +41,15 @@ export function layoutOfFiles(paths: Iterable<string>, readText: (path: string) 
 export function assertEntryLayout(layout: RepositoryLayout, entry: LayoutEntryRef): string {
   const resolution = resolveEntryLayout(layout, entry);
   if (resolution.ok) return resolution.root;
-  throw new RepositoryLayoutError(resolution.code, REFUSAL_MESSAGES[resolution.code], resolution.healed ? { healed: resolution.healed } : {});
+  const refused = resolution as Extract<EntryLayoutResolution, { ok: false }>;
+  throw new RepositoryLayoutError(refused.code, REFUSAL_MESSAGES[refused.code], refused.healed ? { healed: refused.healed } : {});
 }
 
 /**
- * The root of a book among the files of its repository, or an error that refuses to open it. A repository without `project.md` is schema 1 and costs one set
- * lookup; one with it is read by the engine's `detectLayout`. `files` may hold any file of the repository (binary ones included): only `project.md` and `book.md` are read.
+ * The root of a book among the files of its repository, or an error that refuses to open it. `files` may hold any file of the repository (binary ones
+ * included): only `project.md` and `book.md` are read. A repository without `project.md` is answered by `resolveRootOfFilesLazy` without loading this module.
  */
 export function resolveRootOfFiles(files: ReadonlyArray<{ path: string; kind?: string; text?: string }>, entry: LayoutEntryRef = {}): string {
-  const projectFile = files.find((file) => file.path === "project.md");
-  if (!projectFile) {
-    if ((entry.root ?? "") !== "") throw new RepositoryLayoutError("LAYOUT_ROOT_MISSING", REFUSAL_MESSAGES.LAYOUT_ROOT_MISSING);
-    return "";
-  }
   const textOf = (path: string): string | null => files.find((file) => file.path === path)?.text ?? null;
   return assertEntryLayout(layoutOfFiles(files.map((file) => file.path), textOf), entry);
 }

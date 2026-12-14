@@ -1,4 +1,5 @@
 import { AUTOPILOT_STATE_FILE, FROZEN_EDITS_MODES, chapterFilePath, keepChapterFreeze, parseChapterFreeze, parseMarkdown, type FrozenEditsMode } from "narrarium-engine";
+import { inBook } from "@/repository/bookLocator";
 import i18n from "@/i18n";
 import "@/i18n/frozenCopilot";
 import { readFileWithSha, isGitHubFileNotFoundError } from "@/github/githubClient";
@@ -21,7 +22,7 @@ import type { PageEnv, PageId } from "@/assistant/pages/types";
 export type CurrentFiles = Map<string, { content: string; sha: string } | null>;
 
 export async function readPageFiles(env: Pick<PageEnv, "token" | "book" | "branch">, paths: readonly string[]): Promise<CurrentFiles> {
-  return new Map(await Promise.all([...new Set(paths)].map(async (path) => [path, await readFileWithSha(env.token, env.book.owner, env.book.repo, env.branch, path).catch((error) => {
+  return new Map(await Promise.all([...new Set(paths)].map(async (path) => [path, await readFileWithSha(env.token, env.book.owner, env.book.repo, env.branch, inBook(env.book, path)).catch((error) => {
     if (isGitHubFileNotFoundError(error)) return null;
     throw error;
   })] as const)));

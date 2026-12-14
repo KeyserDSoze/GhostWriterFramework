@@ -1,4 +1,5 @@
 import { type AssistantMessage } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type BookEntry } from "@/types/settings";
 import { buildChapterResumeChunks, loadCompleteChapterSource, mergeResumeFrontmatter } from "@/assistant/chapterSource";
 import { captureImmediateMutation, commitImmediateMutation } from "@/assistant/immediateMutation";
@@ -20,7 +21,7 @@ export async function writeResume(input: PromptInput & { book: BookEntry; branch
   if (!chapter) return makeAssistantMessage("assistant", t("noChapterTo.resume"));
   const targetPath = `resumes/chapters/${chapter.slug}.md`;
   const snapshot = await captureImmediateMutation({ token: input.token, book: input.book, branch: input.branch, path: targetPath });
-  const parts = await loadCompleteChapterSource(chapter, (path) => loadFileContent(input.token, input.book.owner, input.book.repo, path, input.branch));
+  const parts = await loadCompleteChapterSource(chapter, (path) => loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, path), input.branch));
   input.signal?.throwIfAborted();
   const chunks = buildChapterResumeChunks(parts);
   const renderParts = (items: typeof parts) => items.map((part) => `SOURCE: ${part.path}\nTITLE: ${part.title}\n${part.content}`).join("\n\n---\n\n");

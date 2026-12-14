@@ -1,4 +1,5 @@
 import { completeToolRouted } from "@/assistant/router";
+import { inBook } from "@/repository/bookLocator";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
 import type { LlmRunMetadata } from "@/assistant/llm";
 import { deleteFile, readFileWithSha } from "@/github/githubClient";
@@ -431,7 +432,7 @@ export async function buildAuditContext(input: AuditServiceBase & { contextSetti
     if (!path || seen.has(path)) return;
     seen.add(path);
     try {
-      const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path);
+      const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path));
       documents.push({ path, role, group, content: file.content, hash: await sha256(file.content) });
     } catch (error) {
       if (required) throw error;
@@ -870,7 +871,7 @@ async function callAuditor(input: {
  * book has none. What cannot be read is said (it goes into the missing context of the report), never taken for an empty Constitution in silence.
  */
 async function loadConstitution(input: AuditServiceBase, language: string): Promise<{ text: string; problems: string[] }> {
-  const read = async (path: string) => (await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path, input.signal)))?.content ?? null;
+  const read = async (path: string) => (await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path), input.signal)))?.content ?? null;
   try {
     const [vision, themes, world, decisions, outlineBook] = await Promise.all([BIBLE_VISION_FILE, BIBLE_THEMES_FILE, BIBLE_WORLD_FILE, BIBLE_DECISIONS_FILE, OUTLINE_BOOK_FILE].map(read));
     const composed = composeAuthorVision({ vision, themes, world, decisions, outlineBook });
@@ -895,7 +896,7 @@ export async function loadAuditTargetText(input: AuditServiceBase): Promise<Audi
   const parts: AuditTextPart[] = [];
   for (const { chapter, paragraph } of scenes) {
     assertNotAborted(input.signal);
-    const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, paragraph.path, input.signal);
+    const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, paragraph.path), input.signal);
     parts.push(auditTextPart({ path: paragraph.path, chapterId: chapter.slug, paragraphId: extractParagraphSlug(paragraph.path), title: paragraph.title, content: file.content }));
   }
   return buildAuditTargetText({ bookId: target.bookId, scope: target.scope, chapterId: target.chapterId, title: target.title, parts });
@@ -1139,7 +1140,7 @@ function reportSettings(report: AuditReport): AuditSettings {
 
 export async function loadAuditReport(input: AuditServiceBase): Promise<AuditReport | null> {
   const target = resolveAuditTarget(input.structure, input.target);
-  const file = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, target.reportPath));
+  const file = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, target.reportPath)));
   if (!file) return null;
   const report = parseAuditReport(target.reportPath, file.content);
   if (!report) throw new Error(`Invalid audit report: ${target.reportPath}`);
@@ -1151,9 +1152,9 @@ export async function loadAuditReport(input: AuditServiceBase): Promise<AuditRep
 
 export async function deleteAudit(input: AuditServiceBase): Promise<void> {
   const target = resolveAuditTarget(input.structure, input.target);
-  const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, target.reportPath));
+  const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, target.reportPath)));
   if (!existing) return;
-  await deleteFile(input.token, input.book.owner, input.book.repo, input.branch, target.reportPath, existing.sha, `Delete ${target.scope} audit: ${target.title}`);
+  await deleteFile(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, target.reportPath), existing.sha, `Delete ${target.scope} audit: ${target.title}`);
 }
 
 /** The report of the target as a writer reads it: the file as it is now, and the findings that cannot be changed safely (a part of them cannot be read). */

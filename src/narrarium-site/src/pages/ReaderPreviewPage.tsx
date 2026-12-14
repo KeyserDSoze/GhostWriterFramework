@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertCircle, BookOpen, Bookmark, BookmarkPlus, ChevronLeft, ChevronRight, Eye, EyeOff, Image as ImageIcon, Maximize2, Minimize2, Settings, Trash2 } from "lucide-react";
@@ -646,7 +647,7 @@ export async function loadReaderBook(input: {
   entities: ReaderEntity[];
   objectUrls: string[];
 }): Promise<ReaderBook> {
-  const rawBook = await loadFileContent(input.token, input.book.owner, input.book.repo, "book.md", input.branch);
+  const rawBook = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, "book.md"), input.branch);
   const bookDoc = splitMarkdown(rawBook);
   const cover = input.structure.bookCoverPath
     ? await loadImageUrl(input, input.structure.bookCoverPath, input.structure.title)
@@ -654,10 +655,10 @@ export async function loadReaderBook(input: {
   const chapters = await Promise.all(input.structure.chapters.map(async (chapter) => {
     const chapterEntities = collectReaderEntities(input.structure, chapter);
     const chapterPath = `${chapter.path}/chapter.md`;
-    const rawChapter = await loadFileContent(input.token, input.book.owner, input.book.repo, chapterPath, input.branch);
+    const rawChapter = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, chapterPath), input.branch);
     const chapterDoc = splitMarkdown(rawChapter);
     const paragraphs = await Promise.all(chapter.paragraphs.map(async (paragraph) => {
-      const rawParagraph = await loadFileContent(input.token, input.book.owner, input.book.repo, paragraph.path, input.branch);
+      const rawParagraph = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, paragraph.path), input.branch);
       const paragraphDoc = splitMarkdown(rawParagraph);
       const rendered = await renderReaderMarkdown({
         rawBody: paragraphDoc.body,
@@ -713,7 +714,7 @@ async function renderReaderMarkdown(input: {
 }
 
 async function loadEntityDetails(input: { entity: ReaderEntity; book: BookEntry; token: string; branch: string; objectUrls: string[] }): Promise<EntityDetails> {
-  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, input.entity.path, input.branch);
+  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, input.entity.path), input.branch);
   const parts = splitMarkdown(raw);
   const imageUrl = input.entity.imagePath ? (await loadImageUrl(input, input.entity.imagePath, input.entity.name))?.url : undefined;
   return {

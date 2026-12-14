@@ -1,4 +1,5 @@
 import { type AssistantMessage } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type BookEntry } from "@/types/settings";
 import { type ReaderEvaluationRecord, type ReaderEvaluationTarget, generateReaderEvaluationSummary, hashReaderSource, loadReaderPersonas, parseReaderEvaluation, runReaderEvaluations, saveReaderPersona } from "@/narrarium/readerEvaluations";
 import { currentRequest } from "@/assistant/promptTrust";
@@ -60,10 +61,10 @@ export async function evaluationTargetFromContext(input: PromptInput & { book: B
   if (!chapter) return null;
   const paragraph = resolveParagraphFromPrompt(input);
   if (paragraph) {
-    const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, paragraph.paragraph.path);
+    const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, paragraph.paragraph.path));
     return { type: "paragraph", bookId: input.book.id, chapterId: chapter.slug, paragraphId: paragraph.paragraph.path.split("/").pop()?.replace(/\.md$/i, ""), title: paragraph.paragraph.title, text: parseMarkdown(file.content).body.trim(), sourcePath: paragraph.paragraph.path, sourceVersion: file.sha, sourceRevisions: { [paragraph.paragraph.path]: file.sha } };
   }
-  const files = await Promise.all(chapter.paragraphs.map((entry) => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, entry.path)));
+  const files = await Promise.all(chapter.paragraphs.map((entry) => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, entry.path))));
   return { type: "chapter", bookId: input.book.id, chapterId: chapter.slug, title: chapter.title, text: files.map((file, index) => `## ${chapter.paragraphs[index].title}\n\n${parseMarkdown(file.content).body.trim()}`).join("\n\n"), sourcePath: `${chapter.path}/chapter.md`, sourceVersion: files.map((file) => file.sha).join(":"), sourceRevisions: Object.fromEntries(chapter.paragraphs.map((paragraph, index) => [paragraph.path, files[index].sha])) };
 }
 
@@ -81,7 +82,7 @@ export async function evaluateWithReadersFromPrompt(input: PromptInput & { book:
   const selected = named.length ? named.filter((reader) => reader.enabled) : readers.filter((reader) => reader.enabled);
   if (!selected.length) return makeAssistantMessage("assistant", t("readers.noneEnabled"));
   // Its records are written by the readers' own module in one commit: what the files of this chapter held before is noted here, for the Undo.
-  await Promise.all(structure.readerEvaluationFiles.filter((file) => file.path.includes(`/${target.chapterId}/`)).map(async (file) => notePriorState(file.path, file.content ?? await optionalRepositoryRead(() => loadFileContent(input.token, input.book.owner, input.book.repo, file.path, input.branch)))));
+  await Promise.all(structure.readerEvaluationFiles.filter((file) => file.path.includes(`/${target.chapterId}/`)).map(async (file) => notePriorState(file.path, file.content ?? await optionalRepositoryRead(() => loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, file.path), input.branch)))));
   const result = await runReaderEvaluations({ token: input.token, book: input.book, branch: input.branch, structure, settings: input.settings, accountScope: input.accountScope, target, readers: selected, depth: /\b(deep|approfondit)\b/.test(lower) ? "deep" : "brief", includeContext: true, concurrency: 2, signal: input.signal, remoteHeadSha, onProgress: (progress) => input.onText?.(`**${progress.readerName}**: ${progress.status} (${progress.completed}/${progress.total})`) });
   for (const path of result.changedPaths) notePriorState(path, null);
   return mutationMessage(`${t("readers.completed", { count: result.completed.length, failed: result.failed.length ? t("readers.failed", { count: result.failed.length }) : "" })}\n\n${result.completed.map((record) => `- **${record.readerName}**: ${record.score ?? "-"}/10 — \`${record.path}\``).join("\n")}`, result.changedPaths);
@@ -105,7 +106,7 @@ export async function summarizeReaderEvaluationsFromPrompt(input: PromptInput & 
   const hash = await hashReaderSource(target.text);
   const prefixes = readerEvaluationPrefixes(target);
   const records = await Promise.all(structure.readerEvaluationFiles.filter((file) => prefixes.some((prefix) => file.path.startsWith(prefix))).map(async (file) => {
-    const raw = file.content ?? await optionalRepositoryRead(() => loadFileContent(input.token, input.book.owner, input.book.repo, file.path, input.branch)) ?? "";
+    const raw = file.content ?? await optionalRepositoryRead(() => loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, file.path), input.branch)) ?? "";
     return raw ? parseReaderEvaluation(file.path, raw, hash) : null;
   }));
   const seen = new Set<string>();

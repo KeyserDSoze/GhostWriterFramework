@@ -1,4 +1,5 @@
 import { parseDocument, stringify } from "yaml";
+import { inBook } from "@/repository/bookLocator";
 import { READER_EVALUATION_TOOL as EVALUATION_TOOL, READER_SUMMARY_TOOL as SUMMARY_TOOL, renderReaderEvaluationBody as renderEvaluationBody, renderReaderSummaryBody as renderSummaryBody, type ReaderEvaluationOutput } from "narrarium-engine";
 import { completeToolRouted } from "@/assistant/router";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
@@ -91,8 +92,8 @@ export async function deleteReaderEvaluation(input: { token: string; book: BookE
 
 export async function deleteReaderPersonaOverride(input: { token: string; book: BookEntry; branch: string; profile: ReaderPersonaProfile }): Promise<void> {
   const path = input.profile.path ?? `personas/${input.profile.slug}.md`;
-  const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path));
-  if (existing) await deleteFile(input.token, input.book.owner, input.book.repo, input.branch, path, existing.sha, `Remove simulated reader ${input.profile.name}`);
+  const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path)));
+  if (existing) await deleteFile(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path), existing.sha, `Remove simulated reader ${input.profile.name}`);
 }
 
 export async function hashReaderSource(text: string): Promise<string> {
@@ -185,9 +186,9 @@ async function optionalContext(input: { token: string; book: BookEntry; branch: 
   if (!input.includeContext) return "";
   const chapter = input.structure.chapters.find((entry) => entry.slug === input.target.chapterId);
   const paragraph = input.target.paragraphId ? chapter?.paragraphs.find((entry) => entry.number === input.target.paragraphId || entry.path.endsWith(`/${input.target.paragraphId}.md`)) : undefined;
-  const ghostwriter = await loadGhostwriterProfile({ ...input, owner: input.book.owner, repo: input.book.repo, chapter, paragraph }, resolveGhostwriterSlug({ structure: input.structure, chapter, paragraph }));
+  const ghostwriter = await loadGhostwriterProfile({ ...input, owner: input.book.owner, repo: input.book.repo, root: input.book.root, chapter, paragraph }, resolveGhostwriterSlug({ structure: input.structure, chapter, paragraph }));
   const style = ghostwriter ? ghostwriterPrompt(ghostwriter) : "";
-  const resume = await optionalRepositoryRead(() => loadFileContent(input.token, input.book.owner, input.book.repo, `resumes/chapters/${input.target.chapterId}.md`, input.branch)) ?? "";
+  const resume = await optionalRepositoryRead(() => loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, `resumes/chapters/${input.target.chapterId}.md`), input.branch)) ?? "";
   const canon = [
     ...input.structure.characters.map((entry) => entry.name ?? entry.path),
     ...input.structure.locations.map((entry) => entry.name ?? entry.path),
@@ -209,7 +210,7 @@ async function assertReaderEvaluationTargetCurrent(input: {
   if (currentHeadSha !== input.remoteHeadSha) throw new RepositoryConflictError("The source branch changed while generating the reader evaluation.");
   const revisions = input.target.sourceRevisions ?? { [input.target.sourcePath]: input.target.sourceVersion };
   await Promise.all(Object.entries(revisions).map(async ([path, expectedVersion]) => {
-    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path, input.signal);
+    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path), input.signal);
     if (!current || current.sha !== expectedVersion) throw new RepositoryConflictError(`Reader evaluation source changed since it was loaded: ${path}`, path);
   }));
 }

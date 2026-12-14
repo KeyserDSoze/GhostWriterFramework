@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useTranslation } from "react-i18next";
 import { Check, Cpu, FlaskConical, GitCompareArrows, Loader2, X } from "lucide-react";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
@@ -54,7 +55,7 @@ export function RegenerateEntityDialog(props: {
     for (const slug of toLoad) {
       const file = props.researchFiles.find((f) => f.slug === slug);
       if (!file) continue;
-      loadFileContent(props.token, props.book.owner, props.book.repo, file.path, props.branch)
+      loadFileContent(props.token, props.book.owner, props.book.repo, inBook(props.book, file.path), props.branch)
         .then((content) => setResearchContents((prev) => ({ ...prev, [slug]: content })))
         .catch(() => {});
     }

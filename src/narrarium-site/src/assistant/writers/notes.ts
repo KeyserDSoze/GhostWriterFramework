@@ -1,4 +1,5 @@
 import { type AssistantMessage } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type BookEntry } from "@/types/settings";
 import { canSearchAvailableFile } from "@/assistant/secretPolicy";
 import { captureImmediateMutation, commitImmediateMutation } from "@/assistant/immediateMutation";
@@ -43,7 +44,7 @@ export async function searchCurrentBook(input: PromptInput & { book: BookEntry; 
   const loaded: Array<{ ok: true; path: string; role: string; content: string } | { ok: false; path: string }> = [];
   for (let offset = 0; offset < candidates.length; offset += 8) {
     const batch = await Promise.all(candidates.slice(offset, offset + 8).map(async (file) => {
-      const content = await optionalRepositoryRead(() => loadFileContent(token, book.owner, book.repo, file.path, input.branch));
+      const content = await optionalRepositoryRead(() => loadFileContent(token, book.owner, book.repo, inBook(book, file.path), input.branch));
       return content === null ? { ok: false as const, path: file.path } : { ok: true as const, path: file.path, role: file.role, content };
     }));
     loaded.push(...batch);
@@ -56,25 +57,25 @@ export async function searchCurrentBook(input: PromptInput & { book: BookEntry; 
   return makeAssistantMessage("assistant", `${t("search.results", { total: search.total })}\n${lines.join("\n")}${search.total > search.results.length ? `\n${t("search.omitted", { count: search.total - search.results.length })}` : ""}${failed ? `\n${t("search.failedLine", { count: failed })}` : ""}`);
 }
 
-export async function appendAssistantNote(input: { token: string; owner: string; repo: string; branch: string; path: string; title?: string; noteBody: string; idempotencyKey?: string; signal?: AbortSignal }): Promise<"appended" | "already-appended"> {
+export async function appendAssistantNote(input: { token: string; owner: string; repo: string; root?: string; branch: string; path: string; title?: string; noteBody: string; idempotencyKey?: string; signal?: AbortSignal }): Promise<"appended" | "already-appended"> {
   const marker = input.idempotencyKey ? `<!-- narrarium-chat-note:${input.idempotencyKey} -->` : "";
   const timestamp = new Date().toISOString();
   const section = `## ${timestamp}\n\n${marker ? `${marker}\n\n` : ""}${input.noteBody.trim()}\n`;
   return retryChatNoteConflict(async () => {
     input.signal?.throwIfAborted();
-    const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.owner, input.repo, input.branch, input.path, input.signal));
+    const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.owner, input.repo, input.branch, inBook(input, input.path), input.signal));
     input.signal?.throwIfAborted();
     if (existing && marker && existing.content.includes(marker)) return "already-appended";
     if (existing) {
       const parsed = parseMarkdown(existing.content);
       const nextBody = `${parsed.body.trim()}\n\n${section}`.trim() + "\n";
-      await updateFile(input.token, input.owner, input.repo, input.branch, input.path, existing.sha, renderMarkdown(parsed.frontmatter, nextBody), `Update notes ${input.path}`, input.signal);
+      await updateFile(input.token, input.owner, input.repo, input.branch, inBook(input, input.path), existing.sha, renderMarkdown(parsed.frontmatter, nextBody), `Update notes ${input.path}`, input.signal);
     } else {
       const title = input.title ?? defaultNoteTitle(input.path);
       const frontmatter = input.path === "notes.md"
         ? { type: "note", id: "note:book:notes", title, scope: "book", bucket: "notes", entries: [] }
         : chapterDraftNoteFrontmatter(input.path, title);
-      await createFile(input.token, input.owner, input.repo, input.branch, input.path, renderMarkdown(frontmatter, section), `Add notes ${input.path}`, input.signal);
+      await createFile(input.token, input.owner, input.repo, input.branch, inBook(input, input.path), renderMarkdown(frontmatter, section), `Add notes ${input.path}`, input.signal);
     }
     return "appended";
   });

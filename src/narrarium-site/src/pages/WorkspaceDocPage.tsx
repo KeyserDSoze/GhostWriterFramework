@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowLeftRight, Loader2, Lock, Plus, Wand2, X } from "lucide-react";
@@ -366,7 +367,7 @@ export function WorkspaceDocPage() {
     ghostwriter: effectiveGhostwriter,
     ghostwriterLabel: effectiveGhostwriterLabel,
     ghostwriterInherited: !explicitGhostwriter,
-    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
+    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
   });
   useRegisterProseEditor(bodyRef, {
     improve: (s) => proseAssist.improve(s),
@@ -388,7 +389,7 @@ export function WorkspaceDocPage() {
   // Merge draft + final (paragraph draft workspace only).
   const finalBodyRef = useRef("");
   const merge = useMergeDraftFinal({
-    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
+    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
     getDraftBody: () => body,
     getFinalBody: () => finalBodyRef.current,
     getDraftFrontmatter: () => buildFrontmatter(entries, "").replace(/\n*$/, "\n"),
@@ -409,7 +410,7 @@ export function WorkspaceDocPage() {
     if (!book || !token || !paragraph) return;
     let finalBody = "";
     try {
-      finalBody = stripFrontmatter(await loadFileContent(token, book.owner, book.repo, paragraph.path, branch));
+      finalBody = stripFrontmatter(await loadFileContent(token, book.owner, book.repo, inBook(book, paragraph.path), branch));
     } catch {
       finalBody = "";
     }
@@ -441,7 +442,7 @@ export function WorkspaceDocPage() {
     loadedTargetRef.current = targetKey;
     setLoading(true);
     const controller = new AbortController();
-    readFileWithSha(token, book.owner, book.repo, branch, path, controller.signal)
+    readFileWithSha(token, book.owner, book.repo, branch, inBook(book, path), controller.signal)
       .then(async ({ content, sha: fileSha }) => {
         const parsed = parseFrontmatter(content);
         setEntries(parsed.entries);
@@ -478,7 +479,7 @@ export function WorkspaceDocPage() {
       const slug = paragraphSlug(entry.path);
       const evalPath = `evaluations/paragraphs/${chapter.slug}/${slug}.md`;
       try {
-        const raw = await loadFileContent(token, book.owner, book.repo, evalPath, branch);
+        const raw = await loadFileContent(token, book.owner, book.repo, inBook(book, evalPath), branch);
         const parsed = parseFrontmatter(raw);
         return {
           paragraphNumber: entry.number,
@@ -561,7 +562,7 @@ export function WorkspaceDocPage() {
     if (!book || !path) return;
     setLoading(true);
     try {
-      const { content, sha: fileSha } = await readFileWithSha(token, book.owner, book.repo, branch, path);
+      const { content, sha: fileSha } = await readFileWithSha(token, book.owner, book.repo, branch, inBook(book, path));
       const parsed = parseFrontmatter(content);
       loadedTargetRef.current = `${branch}:${path}`;
       setEntries(parsed.entries);
@@ -601,6 +602,7 @@ export function WorkspaceDocPage() {
         token,
         owner: book.owner,
         repo: book.repo,
+        root: book.root,
         branch,
         chapterSlug: chapter.slug,
         chapterPath: chapter.path,
@@ -636,13 +638,13 @@ export function WorkspaceDocPage() {
           message: `Update ${title}`,
           mutations: [{ path, content: nextContent, expectedCurrentHash: sourceHash }],
         });
-        newSha = result.changed ? (await readFileWithSha(token, book!.owner, book!.repo, branch, path)).sha : sha;
+        newSha = result.changed ? (await readFileWithSha(token, book!.owner, book!.repo, branch, inBook(book!, path))).sha : sha;
         if (result.warningCount) toast({ title: t("common.saved"), description: result.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
         setScriptPrefix(splitScriptFile(nextContent).prefix);
       } else {
         newSha = exists
-          ? await updateFile(token, book!.owner, book!.repo, branch, path, sha, nextContent, `Update ${title}`)
-          : await createFile(token, book!.owner, book!.repo, branch, path, nextContent, `Create ${title}`);
+          ? await updateFile(token, book!.owner, book!.repo, branch, inBook(book!, path), sha, nextContent, `Update ${title}`)
+          : await createFile(token, book!.owner, book!.repo, branch, inBook(book!, path), nextContent, `Create ${title}`);
       }
       setSha(newSha);
       setSourceHash(await sha256Text(nextContent));
@@ -677,8 +679,8 @@ export function WorkspaceDocPage() {
     if (!book || !token || !structure || !chapter || !paragraph) return;
     setScriptGenLoading(true);
     try {
-      const src: PipelineSource = { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() };
-      const load = (p?: string) => p ? loadFileContent(token, book.owner, book.repo, p, branch).then(stripFrontmatter).catch(() => "") : Promise.resolve("");
+      const src: PipelineSource = { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() };
+      const load = (p?: string) => p ? loadFileContent(token, book.owner, book.repo, inBook(book, p), branch).then(stripFrontmatter).catch(() => "") : Promise.resolve("");
       const prose = (await load(paragraph.draftPath)) || (await load(paragraph.path));
       if (!prose.trim()) { toast({ title: t("script.noProse") }); return; }
       const scriptText = await proseToScript(src, prose, currentGhostwriter);
@@ -698,8 +700,8 @@ export function WorkspaceDocPage() {
     const bookRef = book;
     const chapterRef = chapter;
     const currentPath = path;
-    const src: PipelineSource = { token, owner: bookRef.owner, repo: bookRef.repo, branch, settings, structure, chapter: chapterRef, accountScope: localWorkspaceScope() };
-    const loadProse = async (p?: string) => (p ? loadFileContent(token, bookRef.owner, bookRef.repo, p, branch).then(stripFrontmatter).catch(() => "") : "");
+    const src: PipelineSource = { token, owner: bookRef.owner, repo: bookRef.repo, root: bookRef.root, branch, settings, structure, chapter: chapterRef, accountScope: localWorkspaceScope() };
+    const loadProse = async (p?: string) => (p ? loadFileContent(token, bookRef.owner, bookRef.repo, inBook(bookRef, p), branch).then(stripFrontmatter).catch(() => "") : "");
 
     useGenerateDiffStore.getState().start(async () => {
       let newBody = "";
@@ -735,7 +737,7 @@ export function WorkspaceDocPage() {
               ]
             : entries;
           const nextContent = buildFrontmatter(nextEntries, newBody);
-          const newSha = await updateFile(token, bookRef.owner, bookRef.repo, branch, currentPath, sha, nextContent, `Regenerate ${currentPath}`);
+          const newSha = await updateFile(token, bookRef.owner, bookRef.repo, branch, inBook(bookRef, currentPath), sha, nextContent, `Regenerate ${currentPath}`);
           setSha(newSha);
           setEntries(nextEntries);
           setSavedEntries(nextEntries);

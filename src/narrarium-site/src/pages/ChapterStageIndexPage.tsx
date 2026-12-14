@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, FileEdit, FileText, Network, Wand2 } from "lucide-react";
@@ -128,7 +129,7 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
     return <Alert variant="destructive"><AlertDescription>{t("workspace.notFound")} <Link to={`/app/books/${bookId}`} className="underline">{t("workspace.backToBook")}</Link></AlertDescription></Alert>;
   }
 
-  const src = (paragraph?: typeof chapter.paragraphs[number]): PipelineSource => ({ token, owner: book.owner, repo: book.repo, branch, settings, structure: structure!, chapter, paragraph, accountScope: localWorkspaceScope() });
+  const src = (paragraph?: typeof chapter.paragraphs[number]): PipelineSource => ({ token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure: structure!, chapter, paragraph, accountScope: localWorkspaceScope() });
 
   function paraSlugOf(path: string) { return (path.split("/").pop() ?? "").replace(/\.md$/i, ""); }
 
@@ -139,7 +140,7 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
     const targetPath = `scripts/${chapterRef.slug}/${paraSlug}.md`;
     let targetRaw = "";
     try {
-      targetRaw = (await readFileWithSha(token, bookRef.owner, bookRef.repo, branch, targetPath)).content;
+      targetRaw = (await readFileWithSha(token, bookRef.owner, bookRef.repo, branch, inBook(bookRef, targetPath))).content;
       const hash = await sha256Text(targetRaw);
       genTargetHashRef.current = hash;
     } catch (error) {
@@ -158,7 +159,7 @@ export function ChapterStageIndexPage({ stage }: { stage: Stage }) {
     try {
       const p = chapter!.paragraphs.find((x) => x.number === paraNumber || paraSlugOf(x.path) === paraSlug);
       if (!p) throw new Error("paragraph not found");
-      const load = (path?: string) => path ? loadFileContent(token, book!.owner, book!.repo, path, branch).then(stripFrontmatter).catch(() => "") : Promise.resolve("");
+      const load = (path?: string) => path ? loadFileContent(token, book!.owner, book!.repo, inBook(book!, path), branch).then(stripFrontmatter).catch(() => "") : Promise.resolve("");
       const prose = (await load(p.draftPath)) || (await load(p.path));
       setGenText(await proseToScript(src(p), prose, genGw));
     } catch (err) {

@@ -96,3 +96,9 @@ export function scopeToBookRoot<T extends { path?: string }>(entries: readonly T
     .filter((entry) => (entry.path ?? "").startsWith(prefix) && (entry.path ?? "").length > prefix.length)
     .map((entry) => ({ ...entry, path: (entry.path ?? "").slice(prefix.length) }));
 }
+
+/** The mutations of a book (`{ path, … }`) with repository paths, for the functions that write many files at once. */
+export function inBookItems<T extends { path: string }>(book: BookRootCarrier | null | undefined, items: readonly T[]): T[] {
+  const root = bookRoot(book);
+  return root ? items.map((item) => ({ ...item, path: inRoot(root, item.path) })) : [...items];
+}

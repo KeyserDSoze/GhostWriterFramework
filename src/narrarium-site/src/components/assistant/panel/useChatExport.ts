@@ -78,6 +78,7 @@ export function useChatExport(c: PanelCtx) {
           token,
           owner: book.owner,
           repo: book.repo,
+          root: book.root,
           branch: destination.branch,
           path: destination.noteTargetPath,
           noteBody,

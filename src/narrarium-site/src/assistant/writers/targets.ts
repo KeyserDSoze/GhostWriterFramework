@@ -1,4 +1,5 @@
 import { type AssistantMessage } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type CanonContextCandidate, selectMentionedCanonFiles } from "@/assistant/canonContext";
 import { type LoadedWriterContext } from "@/assistant/context";
 import { generatedNameLabel } from "@/lib/fallbackTitle";
@@ -114,7 +115,7 @@ export async function resolveTargetBody(input: PromptInput, token: string): Prom
   if (!book || !branch || !token) return null;
   const paragraph = resolveParagraphFromPrompt(input);
   if (paragraph) {
-    const raw = await loadFileContent(token, book.owner, book.repo, paragraph.paragraph.path, branch);
+    const raw = await loadFileContent(token, book.owner, book.repo, inBook(book, paragraph.paragraph.path), branch);
     const { body } = parseMarkdown(raw);
     if (body.trim()) return { kind: "paragraph", title: paragraph.paragraph.title, body: await appendRelatedCanon(input, token, `${input.prompt}\n${body.trim()}`, body.trim()) };
   }
@@ -122,8 +123,8 @@ export async function resolveTargetBody(input: PromptInput, token: string): Prom
   if (wantsChapter || (!paragraph && input.context.chapter)) {
     const chapter = resolveChapterFromPrompt(input);
     if (chapter) {
-      const intro = await loadFileContent(token, book.owner, book.repo, `${chapter.path}/chapter.md`, branch);
-      const paragraphs = await Promise.all(chapter.paragraphs.map((entry) => loadFileContent(token, book.owner, book.repo, entry.path, branch)));
+      const intro = await loadFileContent(token, book.owner, book.repo, inBook(book, `${chapter.path}/chapter.md`), branch);
+      const paragraphs = await Promise.all(chapter.paragraphs.map((entry) => loadFileContent(token, book.owner, book.repo, inBook(book, entry.path), branch)));
       const body = [intro, ...paragraphs].map((raw) => parseMarkdown(raw).body.trim()).filter(Boolean).join("\n\n");
       if (body.trim()) return { kind: "chapter", title: chapter.title, body: await appendRelatedCanon(input, token, `${input.prompt}\n${body.trim()}`, body.trim()) };
     }
@@ -143,7 +144,7 @@ export async function appendRelatedCanon(input: PromptInput, token: string, sour
   const selected = selectMentionedCanonFiles(candidates, sourceText);
   if (!selected.length) return body;
   const loaded = await Promise.all(selected.map(async (entry) => {
-    const raw = await optionalRepositoryRead(() => loadFileContent(token, book.owner, book.repo, entry.path, branch)) ?? "";
+    const raw = await optionalRepositoryRead(() => loadFileContent(token, book.owner, book.repo, inBook(book, entry.path), branch)) ?? "";
     if (!raw.trim()) return "";
     return `RELATED CANON (${entry.section}): ${entry.path}\n${raw.trim()}`;
   }));

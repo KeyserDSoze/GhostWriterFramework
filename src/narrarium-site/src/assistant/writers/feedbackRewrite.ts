@@ -1,4 +1,5 @@
 import { type AssistantMessage } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type BookEntry } from "@/types/settings";
 import { type LoadedWriterContext } from "@/assistant/context";
 import { type ReaderEvaluationRecord, type ReaderEvaluationTarget, hashReaderSource, parseReaderEvaluation } from "@/narrarium/readerEvaluations";
@@ -44,7 +45,7 @@ export async function feedbackRewriteNavigation(input: PromptInput & { book: Boo
     const records = await Promise.all(input.context.structure!.readerEvaluationFiles
       .filter((file) => prefixes.some((prefix) => file.path.startsWith(prefix)))
       .map(async (file) => {
-        const raw = file.content ?? await optionalRepositoryRead(() => loadFileContent(input.token!, input.book.owner, input.book.repo, file.path, input.branch!)) ?? "";
+        const raw = file.content ?? await optionalRepositoryRead(() => loadFileContent(input.token!, input.book.owner, input.book.repo, inBook(input.book, file.path), input.branch!)) ?? "";
         return raw ? parseReaderEvaluation(file.path, raw, sourceHash) : null;
       }));
     const matching = records.filter((record): record is ReaderEvaluationRecord => {
@@ -72,10 +73,10 @@ async function feedbackTargetForResolvedContext(
   paragraph: NonNullable<LoadedWriterContext["paragraph"]> | null | undefined,
 ): Promise<ReaderEvaluationTarget> {
   if (paragraph) {
-    const file = await readFileWithSha(input.token!, input.book.owner, input.book.repo, input.branch!, paragraph.path);
+    const file = await readFileWithSha(input.token!, input.book.owner, input.book.repo, input.branch!, inBook(input.book, paragraph.path));
     return { type: "paragraph", bookId: input.book.id, chapterId: chapter.slug, paragraphId: slugFromPath(paragraph.path), title: paragraph.title, text: parseMarkdown(file.content).body.trim(), sourcePath: paragraph.path, sourceVersion: file.sha, sourceRevisions: { [paragraph.path]: file.sha } };
   }
-  const files = await Promise.all(chapter.paragraphs.map((entry) => readFileWithSha(input.token!, input.book.owner, input.book.repo, input.branch!, entry.path)));
+  const files = await Promise.all(chapter.paragraphs.map((entry) => readFileWithSha(input.token!, input.book.owner, input.book.repo, input.branch!, inBook(input.book, entry.path))));
   return { type: "chapter", bookId: input.book.id, chapterId: chapter.slug, title: chapter.title, text: files.map((file, index) => `## ${chapter.paragraphs[index].title}\n\n${parseMarkdown(file.content).body.trim()}`).join("\n\n"), sourcePath: `${chapter.path}/chapter.md`, sourceVersion: files.map((file) => file.sha).join(":"), sourceRevisions: Object.fromEntries(chapter.paragraphs.map((paragraph, index) => [paragraph.path, files[index].sha])) };
 }
 

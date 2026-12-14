@@ -1,4 +1,5 @@
 import { BookConflictError, isResearchArchivePath, listResearchArchive, type ResearchArchive, type ResearchArchiveEntry } from "narrarium-engine";
+import { inBook } from "@/repository/bookLocator";
 import { captureImmediateMutation, commitImmediateMutation } from "@/assistant/immediateMutation";
 import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
 import { isGitHubFileNotFoundError, readFileWithSha } from "@/github/githubClient";
@@ -22,7 +23,7 @@ export function browserResearchArchive(input: { book: BookEntry; branch: string;
     },
     async read(path) {
       try {
-        const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path);
+        const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path));
         return { content: file.content, hash: file.sha };
       } catch (error) {
         if (isGitHubFileNotFoundError(error) || /not in the working copy|absent/i.test(error instanceof Error ? error.message : "")) return null;

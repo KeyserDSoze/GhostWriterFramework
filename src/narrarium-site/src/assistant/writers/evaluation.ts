@@ -1,4 +1,5 @@
 import { type AppSettings, type BookEntry } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { type AssistantMessage } from "@/assistant/store";
 import { EVALUATION_GUIDELINES_PATH, defaultEvaluationCriteria, defaultEvaluationGuidelinesMarkdown } from "@/narrarium/defaultGuidelines";
 import { type ImmediateMutationSnapshot, captureImmediateMutation, commitImmediateMutations, mergeManagedFrontmatter } from "@/assistant/immediateMutation";
@@ -118,7 +119,7 @@ async function resolveEvaluationTarget(input: PromptInput & { book: BookEntry; b
   const explicitChapterOnly = chapterTargetResolution(input).explicit && !explicitParagraph;
   const paragraphTarget = paragraphResolution.value;
   if (paragraphTarget && (explicitParagraph || (input.context.paragraph && !explicitChapterOnly))) {
-    const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, paragraphTarget.paragraph.path, input.branch);
+    const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, paragraphTarget.paragraph.path), input.branch);
     const parsed = parseMarkdown(raw);
     const paragraphSlug = paragraphTarget.paragraph.path.split("/").pop()?.replace(/\.md$/i, "") ?? paragraphTarget.paragraph.number;
     return {
@@ -133,9 +134,9 @@ async function resolveEvaluationTarget(input: PromptInput & { book: BookEntry; b
 
   const chapter = resolveChapterFromPrompt(input);
   if (!chapter) return null;
-  const introRaw = await loadFileContent(input.token, input.book.owner, input.book.repo, `${chapter.path}/chapter.md`, input.branch);
+  const introRaw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, `${chapter.path}/chapter.md`), input.branch);
   const introParsed = parseMarkdown(introRaw);
-  const paragraphRaws = await Promise.all(chapter.paragraphs.map((entry) => loadFileContent(input.token, input.book.owner, input.book.repo, entry.path, input.branch)));
+  const paragraphRaws = await Promise.all(chapter.paragraphs.map((entry) => loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, entry.path), input.branch)));
   const body = [
     introParsed.body.trim(),
     ...paragraphRaws.map((raw, index) => {
@@ -251,7 +252,7 @@ export async function writeAllParagraphEvaluations(input: PromptInput & { book: 
   for (let index = 0; index < chapter.paragraphs.length; index++) {
     const paragraph = chapter.paragraphs[index];
     input.onText?.(t("evaluation.progress", { index: index + 1, total: chapter.paragraphs.length, title: paragraph.title }));
-    const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, paragraph.path, input.branch);
+    const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, paragraph.path), input.branch);
     const parsed = parseMarkdown(raw);
     const slug = paragraph.path.split("/").pop()?.replace(/\.md$/i, "") ?? paragraph.number;
     const target: ResolvedEvaluationTarget = {
@@ -270,7 +271,7 @@ export async function writeAllParagraphEvaluations(input: PromptInput & { book: 
   }
 
   input.onText?.(t("evaluation.progressChapter", { total: chapter.paragraphs.length }));
-  const chapterRaw = await loadFileContent(input.token, input.book.owner, input.book.repo, `${chapter.path}/chapter.md`, input.branch);
+  const chapterRaw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, `${chapter.path}/chapter.md`), input.branch);
   const chapterParsed = parseMarkdown(chapterRaw);
   const chapterTarget: ResolvedEvaluationTarget = {
     kind: "chapter",

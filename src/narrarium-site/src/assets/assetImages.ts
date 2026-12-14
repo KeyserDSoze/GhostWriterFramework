@@ -1,4 +1,5 @@
 import OpenAI, { AzureOpenAI } from "openai";
+import { inBook } from "@/repository/bookLocator";
 import { parseDocument, stringify } from "yaml";
 import type { AIIntegration, AppSettings } from "@/types/settings";
 import { createOrUpdateTextAndBinaryFilesAtomically, createOrUpdateTextFile, loadBinaryFileContent, readFileWithSha } from "@/github/githubClient";
@@ -112,17 +113,19 @@ export async function saveAssetMarkdown(input: {
   token: string;
   owner: string;
   repo: string;
+  root?: string;
   branch: string;
   path: string;
   content: string;
 }): Promise<void> {
-  await createOrUpdateTextFile(input.token, input.owner, input.repo, input.branch, input.path, input.content, `Update asset prompt ${input.path}`);
+  await createOrUpdateTextFile(input.token, input.owner, input.repo, input.branch, inBook(input, input.path), input.content, `Update asset prompt ${input.path}`);
 }
 
 export async function saveAssetBundle(input: {
   token: string;
   owner: string;
   repo: string;
+  root?: string;
   branch: string;
   markdownPath: string;
   markdown: string;
@@ -134,8 +137,8 @@ export async function saveAssetBundle(input: {
     owner: input.owner,
     repo: input.repo,
     branch: input.branch,
-    text: { path: input.markdownPath, content: input.markdown },
-    binary: { path: input.imagePath, bytes: input.bytes },
+    text: { path: inBook(input, input.markdownPath), content: input.markdown },
+    binary: { path: inBook(input, input.imagePath), bytes: input.bytes },
     message: `Update asset ${input.imagePath}`,
   });
 }
@@ -144,15 +147,16 @@ export async function loadExistingAssetImage(input: {
   token: string;
   owner: string;
   repo: string;
+  root?: string;
   branch: string;
   target: AssetTarget;
 }): Promise<ExistingAssetImage | null> {
-  const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.owner, input.repo, input.branch, input.target.markdownPath));
+  const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.owner, input.repo, input.branch, inBook(input, input.target.markdownPath)));
   if (!existing) return null;
   const parsed = parseAssetMarkdown(existing.content);
   const imagePath = parsed.path || input.target.imagePath;
   const extension = imagePath.split(".").pop()?.toLowerCase() || "png";
-  const bytes = await optionalRepositoryRead(() => loadBinaryFileContent(input.token, input.owner, input.repo, imagePath, input.branch));
+  const bytes = await optionalRepositoryRead(() => loadBinaryFileContent(input.token, input.owner, input.repo, inBook(input, imagePath), input.branch));
   return {
     prompt: parsed.body,
     altText: parsed.altText,

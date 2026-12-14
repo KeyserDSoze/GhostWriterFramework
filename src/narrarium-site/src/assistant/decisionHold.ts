@@ -1,4 +1,5 @@
 import { BIBLE_DECISIONS_FILE, decisionConflictText, decisionConflicts, emptyBibleDecisions, lockedDecisions, requireBibleDecisions, type BibleDecisions, type ChangedFile, type DecisionConflict } from "narrarium-engine";
+import { inBook } from "@/repository/bookLocator";
 import { readFileWithSha } from "@/github/githubClient";
 import { optionalRepositoryRead } from "@/repository/repositoryError";
 import type { BookEntry } from "@/types/settings";
@@ -16,7 +17,7 @@ import type { BookEntry } from "@/types/settings";
 export async function loadBookDecisions(input: { token: string; book: BookEntry; branch: string; signal?: AbortSignal; read?: (path: string) => Promise<string | null> }): Promise<BibleDecisions> {
   const content = input.read
     ? await input.read(BIBLE_DECISIONS_FILE)
-    : (await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, BIBLE_DECISIONS_FILE, input.signal)))?.content ?? null;
+    : (await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, BIBLE_DECISIONS_FILE), input.signal)))?.content ?? null;
   return content === null ? emptyBibleDecisions() : requireBibleDecisions(content);
 }
 

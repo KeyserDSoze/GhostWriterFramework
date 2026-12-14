@@ -4,6 +4,7 @@ import {
   type BookSnapshot, type BookStore, type ChapterInfo, type IdeasJournalEntry, type ParagraphInfo, type WildcardDecision, type WildcardIdea,
 } from "narrarium-engine";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import { inBook } from "@/repository/bookLocator";
 import { captureImmediateMutation, commitImmediateMutation } from "@/assistant/immediateMutation";
 import { readFileWithSha, updateFile } from "@/github/githubClient";
 import { completeTextRouted } from "@/assistant/router";
@@ -110,14 +111,14 @@ export async function outlineEntryWithIdeas(input: { store: BookStore; chapter: 
 
 /** The body of a scene's file as it is now, with the version of the file it was read from: what a rewrite is made on and checked against before it is written. */
 export async function readSceneBody(input: { token: string; book: BookEntry; branch: string; path: string }): Promise<{ body: string; sha: string }> {
-  const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, input.path);
+  const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, input.path));
   return { body: parseMarkdown(file.content).body.trim(), sha: file.sha };
 }
 
 /** Write a scene's new body over the version it was rewritten from (its frontmatter as it is); a scene changed since is not overwritten. */
 export async function writeSceneBody(input: { token: string; book: BookEntry; branch: string; path: string; sha: string; body: string; message: string }): Promise<void> {
-  const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, input.path);
+  const file = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, input.path));
   if (file.sha !== input.sha) throw new Error("The scene changed after this rewrite was made: ask the room again, or rewrite it from the scene as it is now.");
   const parsed = parseMarkdown(file.content);
-  await updateFile(input.token, input.book.owner, input.book.repo, input.branch, input.path, file.sha, renderMarkdown(parsed.frontmatter, input.body), input.message);
+  await updateFile(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, input.path), file.sha, renderMarkdown(parsed.frontmatter, input.body), input.message);
 }

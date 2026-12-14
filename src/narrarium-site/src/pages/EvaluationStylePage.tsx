@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ClipboardCheck, Info, Loader2, Plus, Save, Sparkles, Star, Trash2 } from "lucide-react";
@@ -166,7 +167,7 @@ export function EvaluationStylePage() {
     document: documentKey,
     source: `${branch}|${language}|${generation}|${documentPath}`,
     load: async () => {
-      const found = await readFileWithSha(token, book!.owner, book!.repo, branch, documentPath).catch((cause: unknown) => {
+      const found = await readFileWithSha(token, book!.owner, book!.repo, branch, inBook(book!, documentPath)).catch((cause: unknown) => {
         if (isGitHubFileNotFoundError(cause)) return null;
         throw cause;
       });
@@ -404,7 +405,7 @@ export function EvaluationStylePage() {
                       placeholder={t(criterion.critical ? "evaluationStyle.placeholder" : "evaluationStyle.criterionDescription")}
                       onSaveSummary={async (summary) => {
                         if (!book || !token) return;
-                        await appendAssistantNote({ token, owner: book.owner, repo: book.repo, branch, path: "notes.md", noteBody: `## Evaluation criterion: ${criterion.key}\n\n${summary}` });
+                        await appendAssistantNote({ token, owner: book.owner, repo: book.repo, root: book.root, branch, path: "notes.md", noteBody: `## Evaluation criterion: ${criterion.key}\n\n${summary}` });
                         toast({ title: t("evaluationStyle.summarySaved") });
                       }}
                     />

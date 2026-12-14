@@ -1,4 +1,5 @@
 import { type AppliedFileUpdateResult, applyCanonicalRevisionResults, currentRevisionToken, fileRevisionMatches, fileUpdateCounts, markFileUpdatesApplied, markFileUpdatesFailed, pendingFileUpdates } from "@/assistant/multiFileOperation";
+import { inBook } from "@/repository/bookLocator";
 import { type AssistantMessage, useAssistantStore } from "@/assistant/store";
 import { type MutationDelivery, RepositoryConflictError, commitAndPushTextFileMutation, resolveRepositoryHeadForMutation, sha256Text } from "@/repository/safeRepositoryMutation";
 import { ToastAction } from "@/components/ui/toast";
@@ -70,7 +71,7 @@ export function useApplyFlow(c: PanelCtx) {
       const revisions: Record<string, string | null> = {};
       try {
         await Promise.all(paths.map(async (path) => {
-          const current = await readFileWithSha(token, book.owner, book.repo, branch, path).catch((error) => {
+          const current = await readFileWithSha(token, book.owner, book.repo, branch, inBook(book, path)).catch((error) => {
             if (isGitHubFileNotFoundError(error)) return null;
             throw error;
           });
@@ -195,7 +196,7 @@ export function useApplyFlow(c: PanelCtx) {
         : isBibleProposal(action) ? await bibleWorkingCopy(book, branch) : null;
       const currentFiles = workingCopy
         ? await workingCopy.read(updates.map((update) => update.path))
-        : await Promise.all(updates.map((update) => optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, update.path, signal))));
+        : await Promise.all(updates.map((update) => optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, inBook(book, update.path), signal))));
       if (!ownsConfirmedMutation(operation)) return;
       let results: Record<string, AppliedFileUpdateResult> = {};
       const mutations = await Promise.all(updates.map(async (update, index) => {

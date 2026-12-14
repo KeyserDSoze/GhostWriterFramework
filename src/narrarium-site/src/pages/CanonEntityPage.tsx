@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Lock, Plus, RefreshCcw, Save, X } from "lucide-react";
@@ -110,7 +111,7 @@ export function CanonEntityPage() {
     textareaRef: bodyRef,
     getBody: () => body,
     setBody,
-    buildSource: () => (book && structure && token ? { token, owner: book.owner, repo: book.repo, branch, settings, structure, accountScope: localWorkspaceScope() } : null),
+    buildSource: () => (book && structure && token ? { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, accountScope: localWorkspaceScope() } : null),
   });
   useRegisterProseEditor(bodyRef, {
     improve: (s) => proseAssist.improve(s),
@@ -159,7 +160,7 @@ export function CanonEntityPage() {
     if (dirtyRef.current && loadedTargetRef.current?.startsWith(`${branch}:${path}:`)) return;
     loadedTargetRef.current = targetKey;
     setLoading(true);
-    readFileWithSha(token, book.owner, book.repo, branch, path)
+    readFileWithSha(token, book.owner, book.repo, branch, inBook(book, path))
       .then(({ content, sha: fileSha }) => {
         const parsed = parseFrontmatter(content);
         setEntries(parsed.entries);
@@ -235,7 +236,7 @@ export function CanonEntityPage() {
         book!.owner,
         book!.repo,
         branch,
-        path,
+        inBook(book!, path),
         sha,
         nextContent,
         `Update ${section?.slice(0, -1) ?? "canon"}: ${slug}`,

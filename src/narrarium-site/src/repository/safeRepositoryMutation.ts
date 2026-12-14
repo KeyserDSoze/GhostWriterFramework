@@ -1,4 +1,5 @@
 import type { BookEntry } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { isUsableGitHubToken } from "@/github/remoteAvailability";
 import {
   getLocalCommit,
@@ -122,7 +123,7 @@ async function mutateRemoteTextFiles(input: {
 
   for (const mutation of input.mutations) {
     if (mutation.expectedCurrentHash === undefined) continue;
-    const current = await optionalRepositoryRead(() => loadRemoteFileContentAtRef(input.token, input.book.owner, input.book.repo, mutation.path, input.expectedRemoteHeadSha, input.signal));
+    const current = await optionalRepositoryRead(() => loadRemoteFileContentAtRef(input.token, input.book.owner, input.book.repo, inBook(input.book, mutation.path), input.expectedRemoteHeadSha, input.signal));
     input.signal?.throwIfAborted();
     const actual = current ? await sha256Text(current.content) : null;
     if (actual !== mutation.expectedCurrentHash) throw new RepositoryConflictError(`File changed since it was read: ${mutation.path}`, mutation.path);

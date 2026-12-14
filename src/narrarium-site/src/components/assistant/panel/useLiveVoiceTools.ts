@@ -1,4 +1,5 @@
 import { type AssistantAction, type AssistantMessage, useAssistantStore } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { plainConfirmation, resolveStrofeWindow } from "@/assistant/liveStrofe";
 import { type LiveVoiceRewriteContext, captureLiveVoiceRewriteSnapshot, generateLiveVoiceRewrite, liveVoiceRewriteMatches, persistLiveVoiceRewrite, resolveLiveVoiceRewrite } from "@/assistant/liveVoiceRewrite";
 import { type MutationDelivery, RepositoryConflictError, commitAndPushTextFileMutation, resolveRepositoryHeadForMutation, sha256Text } from "@/repository/safeRepositoryMutation";
@@ -33,7 +34,7 @@ export function useLiveVoiceTools(c: PanelCtx) {
   ): Promise<ReadAloudAction | null> {
     const operation = requestedOperation ?? (voiceModeRef.current ? currentMediaOperation() : beginMediaOperation());
     if (!ownsMediaOperation(operation.generation, operation.signal)) return null;
-    const raws = await Promise.all(action.paths.map((path) => loadFileContent(token, book.owner, book.repo, path, readBranch)));
+    const raws = await Promise.all(action.paths.map((path) => loadFileContent(token, book.owner, book.repo, inBook(book, path), readBranch)));
     if (!ownsMediaOperation(operation.generation, operation.signal)) return null;
     const documents = await Promise.all(raws.map(async (raw, index) => {
       const text = action.includeFrontmatter ? raw.trim() : c.stripFrontmatterForSpeech(raw);
@@ -242,7 +243,7 @@ export function useLiveVoiceTools(c: PanelCtx) {
         pending,
         signal: operation?.signal ?? currentMediaOperation().signal,
         getActiveContext: () => activeLiveVoiceRewriteContext({ from: pending.from, to: pending.to }),
-        readSource: async (signal) => (await readFileWithSha(token, book.owner, book.repo, pending.branch, pending.path, signal)).content,
+        readSource: async (signal) => (await readFileWithSha(token, book.owner, book.repo, pending.branch, inBook(book, pending.path), signal)).content,
         hashText: sha256Text,
         preparePersistence: (signal) => resolveRepositoryHeadForMutation({ token, book, branch: pending.branch, signal }),
         persist: async (expectedRemoteHeadSha, content, expectedSourceHash, signal) => {

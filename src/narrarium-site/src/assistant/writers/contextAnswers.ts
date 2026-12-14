@@ -1,4 +1,5 @@
 import { type AssistantAction, type AssistantMessage } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type BookEntry } from "@/types/settings";
 import { currentRequest } from "@/assistant/promptTrust";
 import { readFileWithSha, updateFile } from "@/github/githubClient";
@@ -17,7 +18,7 @@ export async function applyParagraphRewrite(input: {
   signal?: AbortSignal;
 }): Promise<void> {
   const { action, book, branch, token, signal } = input;
-  const file = await readFileWithSha(token, book.owner, book.repo, branch, action.paragraphPath, signal);
+  const file = await readFileWithSha(token, book.owner, book.repo, branch, inBook(book, action.paragraphPath), signal);
   signal?.throwIfAborted();
   if (!action.sourceRevisions || action.sourceRevisions[action.paragraphPath] !== file.sha) {
     throw new Error("The paragraph changed after this rewrite was generated. Review it and generate a new rewrite before applying.");
@@ -29,7 +30,7 @@ export async function applyParagraphRewrite(input: {
     book.owner,
     book.repo,
     branch,
-    action.paragraphPath,
+    inBook(book, action.paragraphPath),
     file.sha,
     nextRaw,
     `Rewrite paragraph ${action.chapterSlug}: ${action.paragraphPath.split("/").pop()}`,

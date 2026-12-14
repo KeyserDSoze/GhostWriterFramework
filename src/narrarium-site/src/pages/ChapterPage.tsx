@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { newUid } from "narrarium-engine";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -127,7 +128,7 @@ export function ChapterPage() {
     const key = `${branch}:${chapterMdPath}`;
     if (titleLoadedRef.current === key) return;
     titleLoadedRef.current = key;
-    readFileWithSha(token, book.owner, book.repo, branch, chapterMdPath)
+    readFileWithSha(token, book.owner, book.repo, branch, inBook(book, chapterMdPath))
       .then(({ content, sha }) => {
         const { frontmatter, body } = splitChapterDoc(content);
         const title = typeof frontmatter.title === "string" ? frontmatter.title : chapter.title;
@@ -170,10 +171,10 @@ export function ChapterPage() {
       const nextFm: Record<string, unknown> = { ...chapterFm, title: trimmed };
       const content = `${stringifyFrontmatter(nextFm)}\n\n${chapterBody.trim()}\n`;
       if (chapterSha) {
-        const newSha = await updateFile(token, book.owner, book.repo, branch, chapterMdPath, chapterSha, content, `Rename chapter ${chapter!.slug}`);
+        const newSha = await updateFile(token, book.owner, book.repo, branch, inBook(book, chapterMdPath), chapterSha, content, `Rename chapter ${chapter!.slug}`);
         setChapterSha(newSha);
       } else {
-        const newSha = await createFile(token, book.owner, book.repo, branch, chapterMdPath, content, `Create chapter.md for ${chapter!.slug}`);
+        const newSha = await createFile(token, book.owner, book.repo, branch, inBook(book, chapterMdPath), content, `Create chapter.md for ${chapter!.slug}`);
         setChapterSha(newSha);
       }
       setChapterFm(nextFm);
@@ -276,7 +277,7 @@ export function ChapterPage() {
     if (!book) return;
     try {
       const [loaded, expectedRemoteHeadSha] = await Promise.all([
-        paragraph.revision ? Promise.resolve({ sha: paragraph.revision }) : readFileWithSha(token, book.owner, book.repo, branch, paragraph.path),
+        paragraph.revision ? Promise.resolve({ sha: paragraph.revision }) : readFileWithSha(token, book.owner, book.repo, branch, inBook(book, paragraph.path)),
         resolveRepositoryHeadForMutation({ token, book, branch }),
       ]);
       setToDelete({ paragraph, expectedCurrentHash: loaded.sha, expectedRemoteHeadSha });
@@ -348,7 +349,7 @@ export function ChapterPage() {
         book.owner,
         book.repo,
         branch,
-        path,
+        inBook(book, path),
         content,
         `Add paragraph ${nextNum}: ${newTitle.trim()}`,
       );
@@ -392,7 +393,7 @@ export function ChapterPage() {
     if (!book || !chapter) return;
     try {
       if (kind === "draft") {
-        await createParagraphDraftArtifact(token, book.owner, book.repo, branch, {
+        await createParagraphDraftArtifact(token, book.owner, book.repo, branch, { root: book.root,
           chapterSlug: chapter.slug,
           number: Number(paragraph.number),
           title: paragraph.title,
@@ -408,7 +409,7 @@ export function ChapterPage() {
         });
         toast({ title: result.changed ? t("chapter.scriptCreatedFor", { title: paragraph.title }) : t("chapter.scriptAlreadyExists", { title: paragraph.title }), description: result.warningCount ? result.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") : undefined });
       } else {
-        await createParagraphEvaluationArtifact(token, book.owner, book.repo, branch, {
+        await createParagraphEvaluationArtifact(token, book.owner, book.repo, branch, { root: book.root,
           chapterSlug: chapter.slug,
           paragraphPath: paragraph.path,
         });

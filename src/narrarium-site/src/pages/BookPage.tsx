@@ -1,4 +1,5 @@
 import { useParams, Link, useLocation } from "react-router-dom";
+import { inBook } from "@/repository/bookLocator";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { parseDocument, stringify } from "yaml";
@@ -154,7 +155,7 @@ export function BookPage() {
     setBookDocLoading(true);
     const controller = new AbortController();
     let settled = false;
-    readFileWithSha(token, book.owner, book.repo, branch, "book.md", controller.signal)
+    readFileWithSha(token, book.owner, book.repo, branch, inBook(book, "book.md"), controller.signal)
       .then(({ content, sha }) => {
         const { frontmatter, body } = splitMarkdownDoc(content);
         setBookFrontmatter(frontmatter);
@@ -202,8 +203,8 @@ export function BookPage() {
       };
       const content = buildMarkdownDoc(nextFrontmatter, bookBody);
       const nextSha = bookSha
-        ? await updateFile(token, book.owner, book.repo, branch, "book.md", bookSha, content, "Update book metadata")
-        : await createFile(token, book.owner, book.repo, branch, "book.md", content, "Create book metadata");
+        ? await updateFile(token, book.owner, book.repo, branch, inBook(book, "book.md"), bookSha, content, "Update book metadata")
+        : await createFile(token, book.owner, book.repo, branch, inBook(book, "book.md"), content, "Create book metadata");
       setBookSha(nextSha);
       setBookFrontmatter(nextFrontmatter);
       setSavedBookFrontmatter(nextFrontmatter);
@@ -249,7 +250,7 @@ export function BookPage() {
     summary?: string;
   }) {
     if (!book) throw new Error(t("bookPage.notFound"));
-    await createChapterFile(token, book.owner, book.repo, branch, input);
+    await createChapterFile(token, book.owner, book.repo, branch, { ...input, root: book.root });
     toast({ title: t("bookPage.chapterCreated", { number: formatOrdinal(input.number) }) });
     reload();
   }
@@ -261,7 +262,7 @@ export function BookPage() {
       extraFrontmatter?: Record<string, unknown>;
     }) => {
       if (!book) throw new Error(t("bookPage.notFound"));
-      await createCanonEntity(token, book.owner, book.repo, branch, {
+      await createCanonEntity(token, book.owner, book.repo, branch, { root: book.root,
         kind,
         label: input.label,
         summary: input.summary,

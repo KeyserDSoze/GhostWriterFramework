@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef, useMemo } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LazyPartBoundary } from "@/components/layout/LazyPartBoundary";
@@ -235,7 +236,7 @@ export function ParagraphPage() {
     textareaRef: bodyRef,
     getBody: () => body,
     setBody,
-    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
+    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
     ghostwriter: effectiveGhostwriter,
     ghostwriterLabel: effectiveGhostwriterLabel,
     ghostwriterInherited: !currentGhostwriter,
@@ -244,7 +245,7 @@ export function ParagraphPage() {
   // A scene without a draft gets one where the drafts are kept: drafts/<chapter>/<NNN-slug>.md.
   const draftPath = paragraph?.draftPath ?? (chapter && paragraph ? `drafts/${chapter.slug}/${(paragraph.path.split("/").pop() ?? "").replace(/\.md$/i, "")}.md` : "");
   const merge = useMergeDraftFinal({
-    buildSource: () => (book && structure && chapter ? { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
+    buildSource: () => (book && structure && chapter ? { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
     getDraftBody: () => draftBodyRef.current,
     getFinalBody: () => body,
     getFinalFrontmatter: () => buildFrontmatter(entries, "").replace(/\n*$/, "\n"),
@@ -266,7 +267,7 @@ export function ParagraphPage() {
     let draftBody = "";
     if (draftPath) {
       try {
-        draftBody = stripFrontmatter(await loadFileContent(token, book.owner, book.repo, draftPath, branch));
+        draftBody = stripFrontmatter(await loadFileContent(token, book.owner, book.repo, inBook(book, draftPath), branch));
       } catch {
         draftBody = "";
       }
@@ -304,7 +305,7 @@ export function ParagraphPage() {
 
     const controller = new AbortController();
     let settled = false;
-    readFileWithSha(token, book.owner, book.repo, branch, paragraph.path, controller.signal)
+    readFileWithSha(token, book.owner, book.repo, branch, inBook(book, paragraph.path), controller.signal)
       .then(({ content: text, sha: fileSha }) => {
         if (controller.signal.aborted) return;
         settled = true;
@@ -394,7 +395,7 @@ export function ParagraphPage() {
     if (!paragraph || !book) return;
     setLoading(true);
     try {
-      const { content: text, sha: fileSha } = await readFileWithSha(token, book.owner, book.repo, branch, paragraph.path);
+      const { content: text, sha: fileSha } = await readFileWithSha(token, book.owner, book.repo, branch, inBook(book, paragraph.path));
       const { entries: e, body: b } = parseFrontmatter(text);
       const targetKey = `${branch}:${paragraph.path}`;
       loadedTargetRef.current = targetKey;
@@ -432,6 +433,7 @@ export function ParagraphPage() {
         token,
         owner: book.owner,
         repo: book.repo,
+        root: book.root,
         branch,
         chapterSlug: chapter.slug,
         chapterPath: chapter.path,
@@ -495,7 +497,7 @@ export function ParagraphPage() {
         );
         const updatedParagraph = renamed.paragraph;
         if (renamed.canonical?.warningCount) toast({ title: t("common.saved"), description: renamed.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
-        newSha = (await readFileWithSha(token, book.owner, book.repo, branch, updatedParagraph.path)).sha;
+        newSha = (await readFileWithSha(token, book.owner, book.repo, branch, inBook(book, updatedParagraph.path))).sha;
         loadedTargetRef.current = `${branch}:${updatedParagraph.path}`;
 
         // Update chapter paragraphs in store
@@ -510,7 +512,7 @@ export function ParagraphPage() {
           book.owner,
           book.repo,
           branch,
-          paragraph.path,
+          inBook(book, paragraph.path),
           sha,
           rawContent,
           `Update paragraph ${slotNum}: ${currentTitle}`,
@@ -614,7 +616,7 @@ export function ParagraphPage() {
     if (!target) return;
     setSynonymLoading(true);
     try {
-      const src: PipelineSource = { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() };
+      const src: PipelineSource = { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() };
       const options = await synonymsFor(src, body, target, { count: 3, exclude, ghostwriterSlug: currentGhostwriter });
       setSynonymOptions(options);
       setSynonymSeen((prev) => [...prev, ...options]);

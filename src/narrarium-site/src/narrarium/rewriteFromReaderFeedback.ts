@@ -1,4 +1,5 @@
 import { parseDocument } from "yaml";
+import { inBook } from "@/repository/bookLocator";
 import { loadProseCandidate, newUid, writeProseCandidate, type ProseCandidate, type ProseCandidateSource } from "narrarium-engine";
 import { completeToolRouted } from "@/assistant/router";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
@@ -293,7 +294,7 @@ function aggregateRuns(manifest: RewriteOperationManifest): void {
 }
 
 async function readOptional(context: RewriteRepositoryContext, path: string): Promise<string | null> {
-  return optionalRepositoryRead(() => loadFileContent(context.token, context.book.owner, context.book.repo, path, context.branch));
+  return optionalRepositoryRead(() => loadFileContent(context.token, context.book.owner, context.book.repo, inBook(context.book, path), context.branch));
 }
 
 async function requireLocalWorkingCopy(context: RewriteRepositoryContext): Promise<RewriteWorkspaceContext> {

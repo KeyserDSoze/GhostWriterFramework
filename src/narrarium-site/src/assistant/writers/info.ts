@@ -1,4 +1,5 @@
 import { type AssistantMessage } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type BookEntry } from "@/types/settings";
 import { canDiscloseSecretBody, secretAccessFromManifest } from "@/assistant/secretPolicy";
 import { loadFileContent, readFileWithSha, slugToTitle } from "@/github/githubClient";
@@ -46,7 +47,7 @@ export async function getParagraphInfo(input: PromptInput & { book: BookEntry; b
   const target = resolveParagraphFromPrompt(input);
   const t = writerText(input);
   if (!target) return makeAssistantMessage("assistant", t("info.noParagraph"));
-  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, target.paragraph.path, input.branch);
+  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, target.paragraph.path), input.branch);
   const { body } = parseMarkdown(raw);
   if (!body.trim()) return makeAssistantMessage("assistant", t("info.paragraphEmpty", { title: target.paragraph.title }));
   return makeAssistantMessage("assistant", `**${target.paragraph.title}**\n\n${body.trim()}`);
@@ -74,7 +75,7 @@ export async function getCanonEntityInfo(section: CanonSectionKey, input: Prompt
   if (section === "secrets" && !canDiscloseSecretBody(secretAccessFromManifest(input.context, file.path))) {
     return makeAssistantMessage("assistant", t("info.secretNotRevealed"));
   }
-  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, file.path, input.branch);
+  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, file.path), input.branch);
   const { frontmatter, body } = parseMarkdown(raw);
   const name = file.name ?? slugToTitle(slugFromPath(file.path));
   const facts = Object.entries(frontmatter)
@@ -92,7 +93,7 @@ export async function getBodyInfo(input: PromptInput & { book: BookEntry; branch
   const current = currentFilePath(input);
   const t = writerText(input);
   if (!current) return makeAssistantMessage("assistant", t("info.noFile"));
-  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, current.path, input.branch);
+  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, current.path), input.branch);
   const { body } = parseMarkdown(raw);
   if (!body.trim()) return makeAssistantMessage("assistant", t("info.noBody", { title: current.title }));
   return makeAssistantMessage("assistant", `**${current.title}**\n\n${body.trim()}`);
@@ -104,7 +105,7 @@ export async function getFrontmatterInfo(input: PromptInput & { book: BookEntry;
   const current = currentFilePath(input);
   const t = writerText(input);
   if (!current) return makeAssistantMessage("assistant", t("info.noFile"));
-  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, current.path, input.branch);
+  const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, current.path), input.branch);
   const { frontmatter } = parseMarkdown(raw);
   const entries = Object.entries(frontmatter);
   if (!entries.length) return makeAssistantMessage("assistant", t("info.noFrontmatter", { title: current.title }));
@@ -172,7 +173,7 @@ export async function requestDeleteReaderEvaluation(input: PromptInput & { book:
   const reader = readers.sort((a, b) => b.name.length - a.name.length).find((entry) => lower.includes(entry.name.toLowerCase()) || lower.includes(entry.slug.replace(/-/g, " ")));
   if (!reader) return makeAssistantMessage("assistant", t("info.noReaderToDelete"));
   const path = readerEvaluationPath(target, reader);
-  const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path));
+  const existing = await optionalRepositoryRead(() => readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path)));
   if (!existing) return makeAssistantMessage("assistant", t("info.noEvaluation", { reader: reader.name }));
   const provenance = await actionProvenance(input, "delete-reader-evaluation", [path]);
   return { id: crypto.randomUUID(), role: "assistant", text: t("info.deleteEvaluation", { reader: reader.name, target: target.title }), action: { ...provenance, kind: "confirm-delete", bookId: input.book.id, target: "reader-evaluation", path, title: `${reader.name} — ${target.title}` } };

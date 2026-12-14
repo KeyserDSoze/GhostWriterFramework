@@ -1,4 +1,5 @@
 import { stringify } from "yaml";
+import { inRoot } from "@/repository/bookLocator";
 import { slugifyAny } from "narrarium/slug";
 import { createFile } from "@/github/githubClient";
 
@@ -28,7 +29,7 @@ export async function createNote(
   owner: string,
   repo: string,
   branch: string,
-  input: CreateNoteInput,
+  input: CreateNoteInput & { root?: string },
 ): Promise<CreatedNote> {
   const title = input.title.trim() || "Untitled note";
   const base = slugifyNote(title);
@@ -42,7 +43,7 @@ export async function createNote(
     createdAt: now,
     updatedAt: now,
   };
-  await createFile(token, owner, repo, branch, path, renderMarkdown(frontmatter, input.body), `Add note: ${title}`);
+  await createFile(token, owner, repo, branch, inRoot(input.root ?? "", path), renderMarkdown(frontmatter, input.body), `Add note: ${title}`);
   return { path, slug, title };
 }
 

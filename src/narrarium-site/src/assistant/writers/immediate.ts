@@ -1,4 +1,5 @@
 import { type AppSettings, type BookEntry } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { type AssistantActionProvenance, type AssistantFileUpdate, type AssistantMessage } from "@/assistant/store";
 import { type MutationIntent, classifyMutationIntent } from "@/assistant/mutationIntent";
 import { RepositoryConflictError } from "@/repository/safeRepositoryMutation";
@@ -89,7 +90,7 @@ export async function actionProvenance(
 ): Promise<AssistantActionProvenance> {
   const sourceRevisions: Record<string, string | null> = {};
   for (const path of [...new Set(paths)].sort()) {
-    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path).catch((error) => {
+    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path)).catch((error) => {
       if (isGitHubFileNotFoundError(error)) return null;
       throw error;
     });

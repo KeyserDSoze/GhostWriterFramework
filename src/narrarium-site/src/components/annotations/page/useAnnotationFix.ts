@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useTranslation } from "react-i18next";
 import "@/i18n/annotationsPage";
 import { captureImmediateMutation, commitImmediateMutation } from "@/assistant/immediateMutation";
@@ -139,7 +140,7 @@ export function useAnnotationFix(bookId: string | undefined) {
       const snapshot = await captureImmediateMutation({ token: data.token, book: data.book, branch: data.branch, path: done.path });
       if (snapshot.content !== done.after) { setState((current) => ({ ...current, phase: "applied", problem: "stale" })); return false; }
       // Back to the text the book had before, which a commit of "no change" would refuse: the plain local write takes it.
-      await updateFile(data.token, data.book.owner, data.book.repo, data.branch, done.path, snapshot.hash ?? "", done.before, `Undo the fix of an annotation in ${done.path}`);
+      await updateFile(data.token, data.book.owner, data.book.repo, data.branch, inBook(data.book, done.path), snapshot.hash ?? "", done.before, `Undo the fix of an annotation in ${done.path}`);
       await data.saveAnnotation({ ...done.annotation, updatedAt: new Date().toISOString() });
       loaded.current = loaded.current ? { ...loaded.current, raw: done.before } : null;
       applied.current = null;

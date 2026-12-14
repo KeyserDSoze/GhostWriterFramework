@@ -1,4 +1,5 @@
 import { type AssistantActionProvenance, type AssistantMessage } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type BookEntry } from "@/types/settings";
 import { type EntityKind, buildCanonEntityDocument, buildChapterDocuments, buildParagraphDocument, canonEntityPath } from "@/narrarium/canon";
 import { attachmentImportRoute, validateImportAttachments } from "@/assistant/attachmentImport";
@@ -215,10 +216,10 @@ export async function proposeEntityFromResearch(input: PromptInput & { book: Boo
     if (resolved.status === "ambiguous") return makeAssistantMessage("assistant", italian ? `La ricerca richiesta è ambigua: ${resolved.matches.map((file) => file.slug).join(", ")}.` : `The research target is ambiguous: ${resolved.matches.map((file) => file.slug).join(", ")}.`);
     return makeAssistantMessage("assistant", italian ? `Non riesco a risolvere una singola ricerca. Disponibili: ${structure.researchFiles.slice(0, 8).map((file) => file.slug).join(", ")}.` : `I could not resolve one research document. Available: ${structure.researchFiles.slice(0, 8).map((file) => file.slug).join(", ")}.`);
   }
-  const source = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, resolved.file.path);
+  const source = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, resolved.file.path));
   const proposal = await generateEntityFromResearchProposal({ settings: input.settings, book: input.book, branch: input.branch, token: input.token, researchMarkdown: source.content, entityKind, language: structure.language ?? input.settings.ui.language, accountScope: input.accountScope, signal: input.signal });
   const destinationPath = canonEntityPath(entityKind, proposal.label);
-  const destination = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, destinationPath).catch((error) => {
+  const destination = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, destinationPath)).catch((error) => {
     if (isGitHubFileNotFoundError(error)) return null;
     throw error;
   });

@@ -1,4 +1,5 @@
 import { stringify } from "yaml";
+import { inBookItems, inRoot } from "@/repository/bookLocator";
 import { createFile, loadFileContent, mutateTextFilesAtomically } from "@/github/githubClient";
 import { validateCanonExtraFrontmatter } from "@/narrarium/canonFrontmatter";
 import {
@@ -117,10 +118,10 @@ export async function createCanonEntity(
   owner: string,
   repo: string,
   branch: string,
-  input: CreateEntityInput,
+  input: CreateEntityInput & { root?: string },
 ): Promise<CreatedFile> {
   const document = buildCanonEntityDocument(input);
-  await createFile(token, owner, repo, branch, document.path, document.content, `Add ${input.kind} ${input.label}`);
+  await createFile(token, owner, repo, branch, inRoot(input.root ?? "", document.path), document.content, `Add ${input.kind} ${input.label}`);
   return { path: document.path, id: document.id, slug: document.slug };
 }
 
@@ -188,8 +189,8 @@ export function buildChapterDocuments(input: CreateChapterInput): CreatedChapter
 }
 
 /** The uid of the Synopsis entry of a chapter number, when it has one: the chapter written from it takes it (one identity in Design and Writing, D16). */
-async function synopsisEntryUid(token: string, owner: string, repo: string, branch: string, number: number): Promise<string | undefined> {
-  const raw = await loadFileContent(token, owner, repo, outlineChapterPath(number), branch).catch(() => "");
+async function synopsisEntryUid(token: string, owner: string, repo: string, branch: string, number: number, root = ""): Promise<string | undefined> {
+  const raw = await loadFileContent(token, owner, repo, inRoot(root, outlineChapterPath(number)), branch).catch(() => "");
   const uid = raw ? parseMarkdown(raw).frontmatter.uid : undefined;
   return typeof uid === "string" && isUid(uid.trim(), "chapter") ? uid.trim() : undefined;
 }
@@ -199,11 +200,11 @@ export async function createChapter(
   owner: string,
   repo: string,
   branch: string,
-  input: CreateChapterInput,
+  input: CreateChapterInput & { root?: string },
 ): Promise<CreatedChapter> {
-  const uid = input.uid ?? (await synopsisEntryUid(token, owner, repo, branch, input.number));
+  const uid = input.uid ?? (await synopsisEntryUid(token, owner, repo, branch, input.number, input.root ?? ""));
   const generated = buildChapterDocuments({ ...input, ...(uid ? { uid } : {}) });
-  await mutateTextFilesAtomically(token, owner, repo, branch, generated.documents.map((document) => ({ path: document.path, content: document.content, expectedCurrentHash: null })), `Add chapter ${formatOrdinal(input.number)}: ${input.title}`);
+  await mutateTextFilesAtomically(token, owner, repo, branch, inBookItems({ root: input.root }, generated.documents.map((document) => ({ path: document.path, content: document.content, expectedCurrentHash: null }))), `Add chapter ${formatOrdinal(input.number)}: ${input.title}`);
   return { slug: generated.slug, id: generated.id, chapterFilePath: generated.chapterFilePath, changedPaths: generated.changedPaths };
 }
 
@@ -237,9 +238,9 @@ export async function createParagraphDocument(
   owner: string,
   repo: string,
   branch: string,
-  input: CreateParagraphInput,
+  input: CreateParagraphInput & { root?: string },
 ): Promise<CreatedParagraph> {
   const document = buildParagraphDocument(input);
-  await createFile(token, owner, repo, branch, document.paragraphFilePath, document.content, `Add paragraph ${document.slug}`);
+  await createFile(token, owner, repo, branch, inRoot(input.root ?? "", document.paragraphFilePath), document.content, `Add paragraph ${document.slug}`);
   return { slug: document.slug, id: document.id, paragraphFilePath: document.paragraphFilePath };
 }

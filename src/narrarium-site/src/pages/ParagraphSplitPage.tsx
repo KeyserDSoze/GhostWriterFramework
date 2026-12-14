@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeftRight, Loader2, Save, Columns2, Wand2 } from "lucide-react";
@@ -84,7 +85,7 @@ export function ParagraphSplitPage() {
 
   const buildSource = (): PipelineSource | null => {
     if (!book || !structure || !chapter) return null;
-    return { token, owner: book.owner, repo: book.repo, branch, settings, structure, chapter, paragraph, accountScope: localWorkspaceScope() };
+    return { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph, accountScope: localWorkspaceScope() };
   };
 
   const draftAssist = useProseAssist({ textareaRef: draftRef, getBody: () => draft.body, setBody: (v) => setDraft((s) => ({ ...s, body: v })), buildSource });
@@ -126,7 +127,7 @@ export function ParagraphSplitPage() {
     const controller = new AbortController();
     let pending = 2;
 
-    readFileWithSha(token, book.owner, book.repo, branch, finalPath, controller.signal)
+    readFileWithSha(token, book.owner, book.repo, branch, inBook(book, finalPath), controller.signal)
       .then(({ content, sha }) => {
         const { frontmatter, body } = splitDoc(content);
         setFinal({ loading: false, exists: true, frontmatter, body, savedBody: body, sha, saving: false });
@@ -134,7 +135,7 @@ export function ParagraphSplitPage() {
       .catch((error) => { if (!controller.signal.aborted) { setFinal({ ...EMPTY_PANE, loading: false }); loadFailed(error); } })
       .finally(() => { pending -= 1; });
 
-    readFileWithSha(token, book.owner, book.repo, branch, draftPath, controller.signal)
+    readFileWithSha(token, book.owner, book.repo, branch, inBook(book, draftPath), controller.signal)
       .then(({ content, sha }) => {
         const { frontmatter, body } = splitDoc(content);
         setDraft({ loading: false, exists: true, frontmatter, body, savedBody: body, sha, saving: false });
@@ -181,8 +182,8 @@ export function ParagraphSplitPage() {
     try {
       const content = joinDoc(frontmatter, draft.body);
       const newSha = draft.exists
-        ? await updateFile(token, book.owner, book.repo, branch, draftPath, draft.sha, content, `Update draft ${paragraphSlug(finalPath)}`)
-        : await createFile(token, book.owner, book.repo, branch, draftPath, content, `Create draft ${paragraphSlug(finalPath)}`);
+        ? await updateFile(token, book.owner, book.repo, branch, inBook(book, draftPath), draft.sha, content, `Update draft ${paragraphSlug(finalPath)}`)
+        : await createFile(token, book.owner, book.repo, branch, inBook(book, draftPath), content, `Create draft ${paragraphSlug(finalPath)}`);
       setDraft((s) => ({ ...s, frontmatter, savedBody: s.body, exists: true, sha: newSha, saving: false }));
       if (showToast) toast({ title: t("common.saved") });
       if (!draft.exists) void reload();
@@ -201,8 +202,8 @@ export function ParagraphSplitPage() {
     try {
       const content = joinDoc(frontmatter, final.body);
       const newSha = final.exists
-        ? await updateFile(token, book.owner, book.repo, branch, finalPath, final.sha, content, `Update paragraph ${paragraphSlug(finalPath)}`)
-        : await createFile(token, book.owner, book.repo, branch, finalPath, content, `Create paragraph ${paragraphSlug(finalPath)}`);
+        ? await updateFile(token, book.owner, book.repo, branch, inBook(book, finalPath), final.sha, content, `Update paragraph ${paragraphSlug(finalPath)}`)
+        : await createFile(token, book.owner, book.repo, branch, inBook(book, finalPath), content, `Create paragraph ${paragraphSlug(finalPath)}`);
       setFinal((s) => ({ ...s, frontmatter, savedBody: s.body, exists: true, sha: newSha, saving: false }));
       if (showToast) toast({ title: t("common.saved") });
       if (!final.exists) void reload();

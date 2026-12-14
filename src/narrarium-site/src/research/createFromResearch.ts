@@ -188,7 +188,7 @@ export function parseEntityFromResearchResponse(entityKind: EntityKind, raw: str
 
 export async function createEntityFromResearch(input: CreateFromResearchInput): Promise<CreateFromResearchResult> {
   const proposal = await generateEntityFromResearchProposal(input);
-  const created = await createCanonEntity(input.token, input.book.owner, input.book.repo, input.branch, {
+  const created = await createCanonEntity(input.token, input.book.owner, input.book.repo, input.branch, { root: input.book.root,
     kind: input.entityKind,
     label: proposal.label,
     body: proposal.body,

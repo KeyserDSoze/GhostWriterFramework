@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertCircle, CheckCircle2, ChevronDown, Loader2, Play, RefreshCcw, RotateCcw, Sparkles, Square, Trash2, Users } from "lucide-react";
@@ -111,17 +112,17 @@ export function ReaderEvaluationsPage() {
       if (selection) {
         text = selection;
         sourcePath = paragraph?.path ?? sourcePath;
-        const file = await readFileWithSha(token, book.owner, book.repo, branch, sourcePath);
+        const file = await readFileWithSha(token, book.owner, book.repo, branch, inBook(book, sourcePath));
         version = file.sha;
         sourceRevisions = { [sourcePath]: file.sha };
       } else if (paragraph) {
-        const file = await readFileWithSha(token, book.owner, book.repo, branch, paragraph.path);
+        const file = await readFileWithSha(token, book.owner, book.repo, branch, inBook(book, paragraph.path));
         text = stripFrontmatter(file.content);
         sourcePath = paragraph.path;
         version = file.sha;
         sourceRevisions = { [paragraph.path]: file.sha };
       } else {
-        const files = await Promise.all(chapter.paragraphs.map((entry) => readFileWithSha(token, book.owner, book.repo, branch, entry.path)));
+        const files = await Promise.all(chapter.paragraphs.map((entry) => readFileWithSha(token, book.owner, book.repo, branch, inBook(book, entry.path))));
         text = files.map((file, index) => `## ${chapter.paragraphs[index].title}\n\n${stripFrontmatter(file.content)}`).join("\n\n");
         version = files.map((file) => file.sha).join(":");
         sourceRevisions = Object.fromEntries(chapter.paragraphs.map((entry, index) => [entry.path, files[index].sha]));
@@ -135,7 +136,7 @@ export function ReaderEvaluationsPage() {
       setSelected(new Set(loadedPersonas.filter((profile) => profile.enabled).map((profile) => profile.id)));
       const prefixes = targetPrefixes(nextTarget);
       const records = await Promise.all(structure.readerEvaluationFiles.filter((file) => prefixes.some((prefix) => file.path.startsWith(prefix))).map(async (file) => {
-        const raw = file.content ?? await loadFileContent(token, book.owner, book.repo, file.path, branch).catch(() => "");
+        const raw = file.content ?? await loadFileContent(token, book.owner, book.repo, inBook(book, file.path), branch).catch(() => "");
         return raw ? parseReaderEvaluation(file.path, raw, currentHash) : null;
       }));
       if (active) {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertCircle, ImageIcon } from "lucide-react";
@@ -86,7 +87,7 @@ export function AssetGalleryPage() {
     const urls: string[] = [];
     let active = true;
     void Promise.all(cards.filter((card) => card.imagePath).map(async (card) => {
-      const bytes = await optionalBinaryFileContent(token, book.owner, book.repo, card.imagePath!, branch);
+      const bytes = await optionalBinaryFileContent(token, book.owner, book.repo, inBook(book, card.imagePath!), branch);
       if (!bytes || !active) return null;
       const url = URL.createObjectURL(new Blob([bytesToArrayBuffer(bytes)], { type: imageMimeType(card.imagePath!) }));
       urls.push(url);

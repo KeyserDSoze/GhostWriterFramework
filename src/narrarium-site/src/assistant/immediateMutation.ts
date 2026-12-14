@@ -1,4 +1,5 @@
 import { isGitHubFileNotFoundError, readFileWithSha } from "@/github/githubClient";
+import { inBook } from "@/repository/bookLocator";
 import type { BookEntry } from "@/types/settings";
 import {
   commitAndPushTextFileMutation,
@@ -29,7 +30,7 @@ export async function captureImmediateMutation(input: {
 }): Promise<ImmediateMutationSnapshot> {
   input.signal?.throwIfAborted();
   const remoteHeadSha = input.remoteHeadSha ?? await resolveRepositoryHeadForMutation(input);
-  const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, input.path, input.signal).catch((error) => {
+  const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, input.path), input.signal).catch((error) => {
     if (isGitHubFileNotFoundError(error)) return null;
     throw error;
   });
@@ -86,7 +87,7 @@ export async function recordImmediateWrites<T>(run: () => Promise<T>): Promise<{
  */
 export async function immediateUndoUpdates(input: { token: string; book: BookEntry; branch: string; priors: ReadonlyMap<string, string | null>; signal?: AbortSignal }): Promise<AssistantFileUpdate[]> {
   const updates = await Promise.all([...input.priors].map(async ([path, previous]): Promise<AssistantFileUpdate | null> => {
-    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, path, input.signal).catch((error) => {
+    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, path), input.signal).catch((error) => {
       if (isGitHubFileNotFoundError(error)) return null;
       throw error;
     });
@@ -150,7 +151,7 @@ export async function commitImmediateMutations(input: {
     ? await scriptLedgerRefreshMutation({ token: input.token, book: input.book, branch: input.branch, signal: input.signal, changes: writes })
     : null;
   if (ledger && recorders.length) {
-    const prior = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, ledger.path, input.signal).catch((error) => {
+    const prior = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, ledger.path), input.signal).catch((error) => {
       if (isGitHubFileNotFoundError(error)) return null;
       throw error;
     });

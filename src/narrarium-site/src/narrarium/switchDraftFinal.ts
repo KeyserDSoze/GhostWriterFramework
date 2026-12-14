@@ -3,12 +3,15 @@ import {
   mutateTextFilesAtomically,
 } from "@/github/githubClient";
 import { isMap, parseDocument } from "yaml";
+import { inBook, inBookItems } from "@/repository/bookLocator";
 import { sha256Text } from "@/repository/safeRepositoryMutation";
 
 export interface DraftFinalContext {
   token: string;
   owner: string;
   repo: string;
+  /** The folder of the book in its repository (`BookEntry.root`): absent for a book at the root. */
+  root?: string;
   branch: string;
   chapterSlug: string;
   chapterPath: string;
@@ -60,7 +63,7 @@ function splitDoc(raw: string): { fm: Record<string, unknown>; yaml: string | nu
 
 async function readDoc(ctx: DraftFinalContext, path: string): Promise<DocParts> {
   try {
-    const { content } = await readFileWithSha(ctx.token, ctx.owner, ctx.repo, ctx.branch, path);
+    const { content } = await readFileWithSha(ctx.token, ctx.owner, ctx.repo, ctx.branch, inBook(ctx, path));
     const { fm, yaml, error, body } = splitDoc(content);
     return { path, frontmatter: fm, yaml, ...(error ? { error } : {}), body, exists: true, hash: await sha256Text(content) };
   } catch (err) {
@@ -148,17 +151,17 @@ export async function switchDraftAndFinal(
   // Destination empty → promote (copy source prose, leave source intact).
   if (isEmpty(dest)) {
     if (direction === "toFinal") {
-      await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, [{ path: finalPath, content: buildDoc(final, finalFrontmatter(ctx, slug, source.frontmatter), source.body), expectedCurrentHash: final.hash }], `Promote draft to final: ${finalPath}`);
+      await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, inBookItems(ctx, [{ path: finalPath, content: buildDoc(final, finalFrontmatter(ctx, slug, source.frontmatter), source.body), expectedCurrentHash: final.hash }]), `Promote draft to final: ${finalPath}`);
       return { action: "promoted-to-final" };
     }
-    await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, [{ path: draftPath, content: buildDoc(draft, draftFrontmatter(ctx, slug, source.frontmatter), source.body), expectedCurrentHash: draft.hash }], `Copy final to draft: ${draftPath}`);
+    await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, inBookItems(ctx, [{ path: draftPath, content: buildDoc(draft, draftFrontmatter(ctx, slug, source.frontmatter), source.body), expectedCurrentHash: draft.hash }]), `Copy final to draft: ${draftPath}`);
     return { action: "promoted-to-draft" };
   }
 
   // Both non-empty → swap bodies, each file keeping its keys and the canonical header of its type.
-  await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, [
+  await mutateTextFilesAtomically(ctx.token, ctx.owner, ctx.repo, ctx.branch, inBookItems(ctx, [
     { path: finalPath, content: buildDoc(final, finalFrontmatter(ctx, slug, draft.frontmatter), draft.body), expectedCurrentHash: final.hash },
     { path: draftPath, content: buildDoc(draft, draftFrontmatter(ctx, slug, final.frontmatter), final.body), expectedCurrentHash: draft.hash },
-  ], `Swap draft/final: ${finalPath}`);
+  ]), `Swap draft/final: ${finalPath}`);
   return { action: "swapped" };
 }

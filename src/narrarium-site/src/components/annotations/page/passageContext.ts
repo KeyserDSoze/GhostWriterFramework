@@ -1,4 +1,5 @@
 import { loadFileContent } from "@/github/githubClient";
+import { inBook } from "@/repository/bookLocator";
 import { locateInChapter } from "@/annotations/anchoring";
 import { fixTarget, type FixTarget } from "@/annotations/fix";
 import type { Annotation } from "@/annotations/model";
@@ -30,7 +31,7 @@ export async function loadPassageContext(input: { token: string; book: BookEntry
   if (!chapter) return { problem: "read" };
   try {
     const scenes = await Promise.all(chapter.paragraphs.map(async (paragraph) => {
-      const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, paragraph.path, input.branch);
+      const raw = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, paragraph.path), input.branch);
       return { paragraph: sceneSlugOfPath(paragraph.path), text: sceneTextOfMarkdown(raw, paragraph.path), raw, path: paragraph.path, title: paragraph.title, number: paragraph.number };
     }));
     const match = locateInChapter(annotation, scenes);
@@ -39,7 +40,7 @@ export async function loadPassageContext(input: { token: string; book: BookEntry
     const target = scene ? fixTarget(scene.raw, scene.text, { start: match.start, end: match.end }, (block) => sceneTextOfMarkdown(block, scene.path)) : null;
     if (!scene || !target) return { problem: "orphaned" };
     // A chapter the autopilot approved carries a `frozen` record in its chapter.md: changing it is allowed, but the author is told what follows.
-    const header = await loadFileContent(input.token, input.book.owner, input.book.repo, `${chapter.path}/chapter.md`, input.branch).catch(() => "");
+    const header = await loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, `${chapter.path}/chapter.md`), input.branch).catch(() => "");
     const frozen = /^---\r?\n[\s\S]*?^frozen:/m.test(header.split(/\r?\n---\r?\n/)[0] ?? "");
     return { context: { frozen, path: scene.path, raw: scene.raw, target, chapterTitle: chapter.title, sceneTitle: scene.title, sceneNumber: scene.number } };
   } catch (error) {

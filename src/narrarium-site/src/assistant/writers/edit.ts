@@ -1,4 +1,5 @@
 import { type AppSettings, type BookEntry } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { type AssistantActionProvenance, type AssistantFileUpdate, type AssistantMessage } from "@/assistant/store";
 import { captureImmediateMutation, commitImmediateMutation, mergeManagedFrontmatter } from "@/assistant/immediateMutation";
 import { chapterTextFile } from "@/frozen/chapterText";
@@ -33,7 +34,7 @@ export async function rewriteCurrentParagraph(input: PromptInput & { book: BookE
   if (unresolved) return unresolved;
   const target = resolveParagraphFromPrompt(input);
   if (!target) return makeAssistantMessage("assistant", writerText(input)("edit.noParagraph"));
-  const paragraphFile = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, target.paragraph.path);
+  const paragraphFile = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, target.paragraph.path));
   const paragraphBody = parseMarkdown(paragraphFile.content).body;
   const answer = await completeForTask(input.settings, [
     buildSystemMessage(input, "You are Narrarium's prose editor. Rewrite only the paragraph body. Preserve facts, chronology, names, and visible canon. Return only the revised paragraph body, no markdown fences, no commentary. Use any loaded writing-style files if present.", "book"),
@@ -86,7 +87,7 @@ async function keepChapterFreezes(input: { book: BookEntry; branch: string; toke
   const { keepChapterFreeze } = await import("narrarium-engine");
   return Promise.all(updates.map(async (update) => {
     if (!writesChapterFile(update)) return update;
-    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, update.path).catch((error) => {
+    const current = await readFileWithSha(input.token, input.book.owner, input.book.repo, input.branch, inBook(input.book, update.path)).catch((error) => {
       if (isGitHubFileNotFoundError(error)) return null;
       throw error;
     });

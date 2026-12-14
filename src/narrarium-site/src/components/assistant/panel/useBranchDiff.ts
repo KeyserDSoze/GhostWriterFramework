@@ -1,4 +1,5 @@
 import { type AssistantFileUpdate } from "@/assistant/store";
+import { inBook } from "@/repository/bookLocator";
 import { type BranchDiffFile, compareBranches, readFileWithSha } from "@/github/githubClient";
 import { type MutationDelivery, RepositoryConflictError, commitAndPushTextFileMutation, resolveRepositoryHeadForMutation, sha256Text } from "@/repository/safeRepositoryMutation";
 import { OUTLINE_FILE } from "@/assistant/actionValidation";
@@ -53,8 +54,8 @@ export function useBranchDiff(c: PanelCtx) {
     setBusy(true);
     try {
       const [destination, source] = await Promise.all([
-        optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, file.filename)),
-        optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, structure.defaultBranch, file.filename)),
+        optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, inBook(book, file.filename))),
+        optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, structure.defaultBranch, inBook(book, file.filename))),
       ]);
       if (!destination && !source) throw new Error(t("assistant.revertFileMissing"));
       setPendingDiffRevert({
@@ -83,8 +84,8 @@ export function useBranchDiff(c: PanelCtx) {
     setBusy(true);
     try {
       const [destination, source] = await Promise.all([
-        optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, pending.destinationBranch, pending.file.filename, signal)),
-        optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, pending.sourceBranch, pending.file.filename, signal)),
+        optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, pending.destinationBranch, inBook(book, pending.file.filename), signal)),
+        optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, pending.sourceBranch, inBook(book, pending.file.filename), signal)),
       ]);
       if (!ownsConfirmedMutation(operation)) return;
       const [destinationHash, sourceHash] = await Promise.all([
@@ -133,7 +134,7 @@ export function useBranchDiff(c: PanelCtx) {
           // An entry of the outline is read where the Outline page keeps it, so a new one needs no request to the remote.
           const existing = OUTLINE_FILE.test(update.path)
             ? (await (await outlineWorkingCopy(book, branch, { by: "author" })).read([update.path]))[0]
-            : await optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, update.path));
+            : await optionalRepositoryRead(() => readFileWithSha(token, book.owner, book.repo, branch, inBook(book, update.path)));
           setPreviousContents((current) => ({ ...current, [key]: existing?.content ?? update.previousContent ?? "" }));
         } finally {
           setLoadingDiffPath(null);

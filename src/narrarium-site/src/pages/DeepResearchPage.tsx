@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useId } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { parse as parseYaml } from "yaml";
@@ -246,7 +247,7 @@ function ResearchDetail({
   useEffect(() => {
     let active = true;
     setLoadBusy(true);
-    readFileWithSha(token, book.owner, book.repo, branch, file.path)
+    readFileWithSha(token, book.owner, book.repo, branch, inBook(book, file.path))
       .then(({ content, sha: s }) => {
         if (!active) return;
         setSha(s);
@@ -283,7 +284,7 @@ function ResearchDetail({
       let nextFrontmatter = updateFrontmatterTimestamp(frontmatterRaw);
       if (titleDirty) nextFrontmatter = updateFrontmatterField(nextFrontmatter, "title", draftTitle);
       const nextMarkdown = renderResearchMarkdown(nextFrontmatter, draftBody.trim() + "\n");
-      const nextSha = await updateFile(token, book.owner, book.repo, branch, file.path, sha, nextMarkdown, `Update research ${file.slug}`);
+      const nextSha = await updateFile(token, book.owner, book.repo, branch, inBook(book, file.path), sha, nextMarkdown, `Update research ${file.slug}`);
       setSha(nextSha);
       const baseline = researchSaveBaseline(nextMarkdown);
       setFrontmatterRaw(baseline.frontmatterRaw);
@@ -310,7 +311,7 @@ function ResearchDetail({
     if (!window.confirm(t("research.deleteConfirm"))) return;
     setDeleteBusy(true);
     try {
-      await deleteFile(token, book.owner, book.repo, branch, file.path, sha, `Remove research ${file.slug}`);
+      await deleteFile(token, book.owner, book.repo, branch, inBook(book, file.path), sha, `Remove research ${file.slug}`);
       toast({ title: t("research.deleted") });
       onDelete();
     } catch (err) {
@@ -837,7 +838,7 @@ export function DeepResearchPage() {
     if (!book || !token || list.length === 0) return;
     let active = true;
     void Promise.all(list.map(async (entry) => {
-      const content = await loadFileContent(token, book.owner, book.repo, entry.path, branch).catch(() => "");
+      const content = await loadFileContent(token, book.owner, book.repo, inBook(book, entry.path), branch).catch(() => "");
       return [entry.slug, content] as const;
     })).then((pairs) => {
       if (!active) return;

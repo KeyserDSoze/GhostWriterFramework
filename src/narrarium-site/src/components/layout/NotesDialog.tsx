@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { ArrowLeft, Loader2, NotebookPen, Plus, Save, Search, Trash2, X } from "lucide-react";
@@ -76,7 +77,7 @@ export function NotesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     setMode({ kind: "edit", note });
     setLoadingNote(true);
     try {
-      const { content, sha } = await readFileWithSha(token, book.owner, book.repo, branch, note.path);
+      const { content, sha } = await readFileWithSha(token, book.owner, book.repo, branch, inBook(book, note.path));
       const parts = splitNoteMarkdown(content);
       setEditFrontmatter(parts.frontmatterRaw);
       setEditTitle(parts.title || note.title);
@@ -94,7 +95,7 @@ export function NotesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     if (!book || !token || !newTitle.trim()) return;
     setBusy(true);
     try {
-      await createNote(token, book.owner, book.repo, branch, { title: newTitle.trim(), body: newBody });
+      await createNote(token, book.owner, book.repo, branch, { root: book.root, title: newTitle.trim(), body: newBody });
       toast({ title: t("notes.created") });
       await reload();
       setMode({ kind: "list" });
@@ -114,7 +115,7 @@ export function NotesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
       let fm = updateNoteFrontmatterField(editFrontmatter, "updatedAt", new Date().toISOString());
       fm = updateNoteFrontmatterField(fm, "title", editTitle.trim() || mode.note.title);
       const content = renderNoteMarkdown(fm, editBody.trim() + "\n");
-      await updateFile(token, book.owner, book.repo, branch, mode.note.path, editSha, content, `Update note ${mode.note.slug}`);
+      await updateFile(token, book.owner, book.repo, branch, inBook(book, mode.note.path), editSha, content, `Update note ${mode.note.slug}`);
       toast({ title: t("common.saved") });
       await reload();
       setMode({ kind: "list" });
@@ -130,7 +131,7 @@ export function NotesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     if (!window.confirm(t("notes.deleteConfirm"))) return;
     setBusy(true);
     try {
-      await deleteFile(token, book.owner, book.repo, branch, mode.note.path, editSha, `Remove note ${mode.note.slug}`);
+      await deleteFile(token, book.owner, book.repo, branch, inBook(book, mode.note.path), editSha, `Remove note ${mode.note.slug}`);
       toast({ title: t("notes.deleted") });
       await reload();
       setMode({ kind: "list" });

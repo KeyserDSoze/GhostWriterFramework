@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, ArrowLeft, BookOpen, PencilLine } from "lucide-react";
@@ -62,7 +63,7 @@ export function ChapterAnnotationsPage() {
     setTexts(null);
     setReadFailed(false);
     const book = annotations.book;
-    void Promise.all(chapter.paragraphs.map(async (paragraph) => [paragraph.path, sceneTextOfMarkdown(await loadFileContent(annotations.token, book.owner, book.repo, paragraph.path, annotations.branch), paragraph.path)] as const))
+    void Promise.all(chapter.paragraphs.map(async (paragraph) => [paragraph.path, sceneTextOfMarkdown(await loadFileContent(annotations.token, book.owner, book.repo, inBook(book, paragraph.path), annotations.branch), paragraph.path)] as const))
       .then((entries) => { if (active) setTexts(new Map(entries)); })
       .catch(() => { if (active) { setTexts(new Map()); setReadFailed(true); } });
     return () => { active = false; };

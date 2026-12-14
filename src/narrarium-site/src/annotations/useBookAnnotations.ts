@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from "react";
+import { inBook } from "@/repository/bookLocator";
 import { create } from "zustand";
 import { useTranslation } from "react-i18next";
 import { useBookStructure } from "@/hooks/useBookStructure";
@@ -135,7 +136,7 @@ export function useBookAnnotations(bookId: string | undefined): BookAnnotations 
         continue;
       }
       const version = state.versions[path] ?? 0;
-      void loadFileContent(token, book.owner, book.repo, path, branch)
+      void loadFileContent(token, book.owner, book.repo, inBook(book, path), branch)
         .then((content) => content, (error: unknown) => (isRepositoryNotFoundError(error) ? null : undefined))
         .then((content) => {
           if (content === undefined) return;
