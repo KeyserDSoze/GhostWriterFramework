@@ -178,6 +178,7 @@
   {"prefix": "src/narrarium-site/src/components/saga/", "areas": ["books", "sync"], "why": "the saga components"},
   {"prefix": "src/narrarium-site/src/components/sandbox/", "areas": ["design", "synopsis"], "why": "the narrative sandbox components"},
   {"prefix": "src/narrarium-site/src/components/script/", "areas": ["books"], "why": "the script components"},
+  {"prefix": "src/narrarium-site/src/components/voice/", "areas": ["copilot"], "why": "the voice privacy note of the Copilot panel and the settings"},
   {"prefix": "src/narrarium-site/src/components/settings/", "areas": ["ai", "account", "costs", "reader", "autopilot", "books"], "why": "the settings components"},
   {"prefix": "src/narrarium-site/src/components/wildcards/", "areas": ["wildcards", "design"], "why": "the wildcards components"},
   {"prefix": "src/narrarium-site/auth/", "areas": "all", "why": "the build and the configuration of the site"},
