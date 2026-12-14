@@ -103,8 +103,8 @@ test("the narration notices the segmenter and the narration module use are all t
 });
 
 test("the voice texts are not in the entry, and their module registers them for the panel only", async () => {
-  assert.equal(entryEn.voice, undefined);
-  assert.equal(entryIt.voice, undefined);
+  assert.ok(!("voice" in entryEn));
+  assert.ok(!("voice" in entryIt));
   const module = await readFile(new URL("../src/i18n/voice.ts", import.meta.url), "utf8");
   assert.match(module, /registerTranslations\(voiceEn, voiceIt\)/);
 });

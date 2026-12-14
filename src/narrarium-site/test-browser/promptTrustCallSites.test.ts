@@ -73,7 +73,7 @@ describe("LLM call-site trust contract", () => {
   });
 
   it("audits every application module that calls routed completion", () => {
-    const expected = [...ROUTED_CALL_SITES, ...ENGINE_FRAMED_ROUTED_CALL_SITES.map(([path]) => path), "src/assistant/service.ts"].sort();
+    const expected = [...ROUTED_CALL_SITES, ...ENGINE_FRAMED_ROUTED_CALL_SITES.map(([path]) => path), "src/assistant/writers/evaluation.ts", "src/assistant/writers/promptInput.ts"].sort();
     const discovered = fg.sync("src/**/*.{ts,tsx}", { cwd: process.cwd() })
       .filter((path) => path !== "src/assistant/router.ts")
       .filter((path) => /complete(?:Text|Tool)Routed(?:\s*<|\s*\()/.test(readFileSync(resolve(process.cwd(), path), "utf8")))
