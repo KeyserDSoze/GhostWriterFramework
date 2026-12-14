@@ -1,0 +1,224 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+import { access, mkdtemp, readFile, readdir, rm, writeFile, mkdir } from "node:fs/promises";
+import {
+  BookFolderError,
+  addBookToProjectRepo,
+  allocateProjectFolder,
+  createChapter,
+  detectLayout,
+  doctorBook,
+  doctorProject,
+  initializeBookRepo,
+  initializeProjectRepo,
+  listProjectBooks,
+  newProjectManifest,
+  parseProjectManifest,
+  resolveBookRoot,
+  serializeProjectManifest,
+  upgradeProjectRepo,
+  validateBook,
+  validateProject,
+} from "../dist/index.js";
+
+const exists = (file) => access(file).then(() => true, () => false);
+const temp = () => mkdtemp(path.join(os.tmpdir(), "narrarium-project-"));
+
+test("a project is written as project.md, books/book_001 and the tooling once at the root", async () => {
+  const root = await temp();
+  try {
+    const result = await initializeProjectRepo(root, { title: "Names", language: "it" });
+    assert.equal(result.folder, "book_001");
+    assert.equal(result.bookRootPath, path.join(root, "books", "book_001"));
+    for (const file of ["project.md", "opencode.jsonc", "manuscript.yaml", ".github/copilot-instructions.md", ".opencode/commands/resume-book.md", "scripts/run-manuscript.mjs", "books/book_001/book.md", "books/book_001/chapters", "books/book_001/conversations/README.md"]) {
+      assert.ok(await exists(path.join(root, file)), `${file} exists`);
+    }
+    for (const file of ["book.md", "chapters", ".opencode", ".github", "opencode.jsonc", "manuscript.yaml"]) {
+      assert.equal(await exists(path.join(root, file)), file === ".opencode" || file === ".github" || file === "opencode.jsonc" || file === "manuscript.yaml", `${file} at the root`);
+    }
+    for (const file of [".opencode", ".github", ".claude", ".vscode", "opencode.jsonc", "manuscript.yaml", "scripts/run-manuscript.mjs"]) {
+      assert.equal(await exists(path.join(root, "books", "book_001", file)), false, `${file} is not repeated in the book folder`);
+    }
+    const layout = await detectLayout(root);
+    assert.equal(layout.schema, 2);
+    assert.equal(layout.manifest.title, "Names");
+    assert.equal(layout.manifest.language, "it");
+    assert.equal(layout.manifest.books.length, 1);
+    const bookMd = await readFile(path.join(root, "books", "book_001", "book.md"), "utf8");
+    assert.match(bookMd, new RegExp(`uid: ${layout.manifest.books[0].uid}`));
+    assert.match(await readFile(path.join(root, "project.md"), "utf8"), /schema_version: 2/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("validateBook and doctorBook work on a book folder of a project, as on a repository of layout 1", async () => {
+  const root = await temp();
+  try {
+    const { bookRootPath } = await initializeProjectRepo(root, { title: "Names" });
+    await createChapter(bookRootPath, { number: 1, title: "Opening" });
+    const validation = await validateBook(bookRootPath);
+    assert.equal(validation.valid, true, JSON.stringify(validation.errors));
+    const doctor = await doctorBook(bookRootPath);
+    assert.equal(doctor.errors, 0, JSON.stringify(doctor.issues.filter((issue) => issue.severity === "error")));
+    assert.ok(await exists(path.join(bookRootPath, "chapters", "001-opening", "chapter.md")));
+    assert.equal(await exists(path.join(root, "chapters")), false);
+
+    const project = await validateProject(root);
+    assert.equal(project.valid, true, JSON.stringify(project.errors));
+    assert.equal(project.books.length, 1);
+    assert.ok(project.checked >= validation.checked);
+    assert.equal((await doctorProject(root)).errors, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("layout detection tells a project, a book, a saga, an empty folder and a manifest that cannot be used", async () => {
+  const root = await temp();
+  try {
+    assert.deepEqual(await detectLayout(root), { schema: 1, kind: "empty" });
+    await writeFile(path.join(root, "notes.txt"), "x");
+    assert.deepEqual(await detectLayout(root), { schema: 1, kind: "unknown" });
+    await initializeBookRepo(root, { title: "Plain" });
+    assert.deepEqual(await detectLayout(root), { schema: 1, kind: "book" });
+    await writeFile(path.join(root, "book.md"), "---\ntype: book\nid: book\ntitle: S\nkind: saga\n---\n");
+    assert.deepEqual(await detectLayout(root), { schema: 1, kind: "saga" });
+
+    await writeFile(path.join(root, "project.md"), "no frontmatter");
+    const broken = await detectLayout(root);
+    assert.equal(broken.schema, "unsupported");
+    assert.equal(broken.reason, "unreadable");
+    await writeFile(path.join(root, "project.md"), "---\ntype: project\nid: project:pj-abcdefghijkl\nuid: pj-abcdefghijkl\nschema_version: 3\ntitle: T\n---\n");
+    const newer = await detectLayout(root);
+    assert.equal(newer.schema, "unsupported");
+    assert.equal(newer.reason, "newer_schema");
+    await assert.rejects(resolveBookRoot(root), (error) => error instanceof BookFolderError && error.code === "unsupported");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("resolveBookRoot: layout 1 is its own book folder; a project's only book needs no choice; several books are an error that lists them", async () => {
+  const flat = await temp();
+  const root = await temp();
+  try {
+    await initializeBookRepo(flat, { title: "Plain" });
+    const plain = await resolveBookRoot(flat);
+    assert.equal(plain.rootPath, path.resolve(flat));
+    assert.equal(plain.layout, 1);
+    assert.equal(plain.root, "");
+    await assert.rejects(resolveBookRoot(flat, { book: "book_001" }), (error) => error.code === "not_a_project");
+
+    const first = await initializeProjectRepo(root, { title: "Names", bookTitle: "Alessandro" });
+    const only = await resolveBookRoot(root);
+    assert.equal(only.rootPath, first.bookRootPath);
+    assert.equal(only.root, "books/book_001");
+    assert.equal(only.title, "Alessandro");
+
+    const second = await addBookToProjectRepo(root, { title: "Marta" });
+    assert.equal(second.folder, "book_002");
+    assert.match(await readFile(path.join(second.bookRootPath, "book.md"), "utf8"), new RegExp(`uid: ${second.uid}`));
+    await assert.rejects(resolveBookRoot(root), (error) => {
+      assert.ok(error instanceof BookFolderError);
+      assert.equal(error.code, "ambiguous");
+      assert.match(error.message, /book_001/);
+      assert.match(error.message, /book_002/);
+      assert.match(error.message, /Marta/);
+      assert.equal(error.books.length, 2);
+      return true;
+    });
+    for (const book of ["book_002", "books/book_002", second.uid]) {
+      assert.equal((await resolveBookRoot(root, { book })).rootPath, second.bookRootPath, book);
+    }
+    await assert.rejects(resolveBookRoot(root, { book: "book_009" }), (error) => error.code === "not_found" && /book_001/.test(error.message));
+    assert.deepEqual((await listProjectBooks(root)).map((book) => book.folder), ["book_001", "book_002"]);
+    assert.deepEqual(await listProjectBooks(flat), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(flat, { recursive: true, force: true });
+  }
+});
+
+test("validateProject and doctorProject report a manifest that does not agree with the tree", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names", bookTitle: "Alessandro" });
+    // a stale title cache is a warning of the doctor, not an error
+    const raw = await readFile(path.join(root, "books/book_001/book.md"), "utf8");
+    await writeFile(path.join(root, "books/book_001/book.md"), raw.replace("title: Alessandro", "title: Renamed"));
+    let doctor = await doctorProject(root);
+    assert.equal(doctor.errors, 0);
+    assert.ok(doctor.issues.some((issue) => issue.code === "project_title_stale" && issue.severity === "warning"));
+    await writeFile(path.join(root, "books/book_001/book.md"), raw);
+
+    // a folder with a book.md that the project does not list
+    await initializeBookRepo(path.join(root, "books", "book_007"), { title: "Stray", scope: "book" });
+    // a listed book whose folder is gone
+    const layout = await detectLayout(root);
+    const manifest = { ...layout.manifest, books: [...layout.manifest.books, { uid: "bk-aaaaaaaaaaaa", folder: "book_002", title: "Ghost", addedAt: "" }] };
+    await writeFile(path.join(root, "project.md"), serializeProjectManifest(manifest));
+    await mkdir(path.join(root, "canon"));
+    const validation = await validateProject(root);
+    assert.equal(validation.valid, false);
+    const messages = validation.errors.map((error) => error.message).join("\n");
+    assert.match(messages, /books\/book_002\/book\.md is not there/);
+    assert.match(messages, /books\/book_007 has a book\.md but the project does not list it/);
+    doctor = await doctorProject(root);
+    assert.deepEqual(doctor.issues.filter((issue) => issue.severity === "error").map((issue) => issue.code).sort(), ["project_folder_missing", "project_folder_unlisted"]);
+    assert.ok(doctor.issues.some((issue) => issue.code === "project_canon_reserved" && issue.severity === "warning"));
+
+    const flat = await temp();
+    try {
+      assert.equal((await validateProject(flat)).valid, false);
+    } finally {
+      await rm(flat, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the manifest round-trips, keeps unknown keys, never reuses a folder and refuses a newer schema", () => {
+  const manifest = newProjectManifest({ title: "  Names ", language: "it", description: "Notes" });
+  manifest.books.push({ uid: "bk-111111111111", folder: "book_001", title: "A", addedAt: "2026-12-14T10:00:00.000Z" });
+  manifest.removed.push({ kind: "book", uid: "bk-222222222222", folder: "book_002", title: "B", removedAt: "2026-12-15T10:00:00.000Z", reason: "dropped" });
+  manifest.extra = { custom: { keep: true } };
+  const text = serializeProjectManifest(manifest);
+  const parsed = parseProjectManifest(text);
+  assert.deepEqual(parsed.problems, []);
+  assert.equal(parsed.manifest.title, "Names");
+  assert.equal(parsed.manifest.description, "Notes");
+  assert.deepEqual(parsed.manifest.extra, { custom: { keep: true } });
+  assert.equal(serializeProjectManifest(parsed.manifest), text);
+  assert.equal(allocateProjectFolder(parsed.manifest, "book", ["book_004"]), "book_005");
+  assert.equal(allocateProjectFolder(parsed.manifest, "saga"), "saga_001");
+  assert.equal(allocateProjectFolder({ books: [], sagas: [], removed: [] }, "book"), "book_001");
+
+  const bad = parseProjectManifest(text.replace("schema_version: 2", "schema_version: 9"));
+  assert.equal(bad.manifest, null);
+  assert.equal(bad.newerSchema, 9);
+  assert.equal(parseProjectManifest(text.replace("folder: book_001", "folder: books_1")).manifest, null);
+  assert.throws(() => serializeProjectManifest({ ...manifest, schemaVersion: 9 }));
+});
+
+test("upgradeProjectRepo refreshes the tooling at the root and the books, and never puts the tooling inside a book folder", async () => {
+  const root = await temp();
+  try {
+    const { bookRootPath } = await initializeProjectRepo(root, { title: "Names" });
+    await writeFile(path.join(root, ".opencode/commands/resume-book.md"), "old");
+    await rm(path.join(bookRootPath, "personas"), { recursive: true, force: true });
+    const result = await upgradeProjectRepo(root);
+    assert.ok(result.updated.includes(".opencode/commands/resume-book.md"));
+    assert.notEqual(await readFile(path.join(root, ".opencode/commands/resume-book.md"), "utf8"), "old");
+    assert.equal(await exists(path.join(bookRootPath, ".opencode")), false);
+    assert.equal(await exists(path.join(bookRootPath, "opencode.jsonc")), false);
+    assert.ok(result.created.length > 0, "the personas of the book are seeded again");
+    assert.ok((await readdir(path.join(bookRootPath, "personas"))).length > 0);
+    assert.equal((await validateProject(root)).valid, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -8,6 +8,7 @@ import { HttpError } from "./errors.js";
 import {
   GithubConflictError,
   autopilotSide,
+  autopilotSides,
   commitMerge,
   conflictPage,
   conflictsChanged,
@@ -234,12 +235,26 @@ const HEAD_CACHE_MAX_AGE_MS = 30_000;
 /** What decides who keeps the autopilot's own files when both sides changed them (see `autopilotSide`): whether a run of the server is active. */
 export interface GithubPolicy {
   runActive?: boolean;
+  /** Layout schema 2: whether a run of the server is active in the book at this root of the repository (default: `runActive` for every book). */
+  runActiveIn?: (root: string) => boolean;
+}
+
+/** What the views of one working copy (`GitRepository.view`) have in common: they run in the same directory, so what one learns of `HEAD` the others learn too. */
+interface SharedWorkingCopy {
+  headCache: { key: string; head: string | undefined; at: number } | undefined;
+}
+
+/** A path prefix as git writes it: `/`-separated, no leading or trailing `/`; `""` is the repository root. */
+function prefixOf(prefix: string | undefined): string {
+  return (prefix ?? "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
 }
 
 /** A working tree used by the server: commits every autopilot step, optionally synced with GitHub. */
 export class GitRepository implements GitRunner {
-  /** `git rev-parse HEAD`, kept while the files it is read from have not changed (see `headKey`). */
-  private headCache: { key: string; head: string | undefined; at: number } | undefined;
+  /** Where the book this view works for lives in the repository (`""`: the root). Every path that is committed or looked at is under it; it never touches another book's files. */
+  readonly pathPrefix: string;
+  /** `git rev-parse HEAD`, kept while the files it is read from have not changed (see `headKey`): shared by the views of one working copy. */
+  private readonly shared: SharedWorkingCopy;
 
   /**
    * `mergeTree` says whether git's `merge-tree --write-tree` is used to find the conflicts with GitHub (by default: when git has it, from 2.38); without
@@ -248,8 +263,35 @@ export class GitRepository implements GitRunner {
   constructor(
     readonly dir: string,
     private readonly remote?: { owner: string; repo: string; branch: string; token: () => string | undefined; url?: string },
-    private readonly options: { home?: string; mergeTree?: boolean } = {},
-  ) {}
+    private readonly options: { home?: string; mergeTree?: boolean; pathPrefix?: string; roots?: () => readonly string[]; shared?: SharedWorkingCopy } = {},
+  ) {
+    this.pathPrefix = prefixOf(options.pathPrefix);
+    this.shared = options.shared ?? { headCache: undefined };
+  }
+
+  private get headCache(): SharedWorkingCopy["headCache"] {
+    return this.shared.headCache;
+  }
+
+  private set headCache(value: SharedWorkingCopy["headCache"]) {
+    this.shared.headCache = value;
+  }
+
+  /** The roots of every book that shares this working copy (the book's own when nothing says more). */
+  get roots(): readonly string[] {
+    const roots = this.options.roots?.();
+    return roots?.length ? roots : [this.pathPrefix];
+  }
+
+  /**
+   * The same working copy seen from one book of the repository (layout schema 2): `commit` stages and commits only the paths under `pathPrefix` (and the paths it is given are the book's
+   * own, relative to it), `dirtyPaths` says only what changed there, and the GitHub token is the one of that book. The views share the working tree and what is known of `HEAD`; the caller
+   * makes them take turns (one mutex per working copy), so that a commit of one book never overlaps a pull or a push of another.
+   */
+  view(pathPrefix: string, token?: () => string | undefined): GitRepository {
+    const remote = this.remote && token ? { ...this.remote, token } : this.remote;
+    return new GitRepository(this.dir, remote, { ...this.options, pathPrefix, shared: this.shared });
+  }
 
   get remoteUrl(): string | undefined {
     return this.remote ? this.remote.url ?? `https://github.com/${this.remote.owner}/${this.remote.repo}.git` : undefined;
@@ -332,27 +374,54 @@ export class GitRepository implements GitRunner {
     return head;
   }
 
-  /** Stage and commit these paths (relative, `/`-separated, normalized by the caller). A failure leaves nothing staged. */
+  /** A path of the book as the repository has it. */
+  private inRepository(file: string): string {
+    return this.pathPrefix ? `${this.pathPrefix}/${file}` : file;
+  }
+
+  /**
+   * Stage and commit these paths (relative to the book, `/`-separated, normalized by the caller). A failure leaves nothing staged. A book that lives under a root (layout schema 2) commits only
+   * what is under it: the commit is limited to the root, so whatever is staged elsewhere is never in it.
+   */
   async commit(paths: string[], message: string): Promise<string | undefined> {
+    const files = paths.map((file) => this.inRepository(file));
+    const limit = this.pathPrefix ? ["--", this.pathPrefix] : [];
     try {
       const present: string[] = [];
       const absent: string[] = [];
-      for (const file of paths) ((await lstat(path.join(this.dir, file)).then(() => true, () => false)) ? present : absent).push(file);
+      for (const file of files) ((await lstat(path.join(this.dir, file)).then(() => true, () => false)) ? present : absent).push(file);
       for (const batch of batches(present)) await this.git(["add", "--all", "--", ...batch]);
       for (const batch of batches(absent)) await this.git(["rm", "--cached", "--quiet", "--ignore-unmatch", "--", ...batch]);
-      if (!(await this.git(["diff", "--cached", "--name-only"])).stdout.trim()) return this.head();
-      await this.git([...AUTHOR, "commit", "--quiet", "--no-verify", "-m", message]);
+      if (!(await this.git(["diff", "--cached", "--name-only", ...limit])).stdout.trim()) return this.head();
+      await this.git([...AUTHOR, "commit", "--quiet", "--no-verify", "-m", message, ...limit]);
     } catch (error) {
-      await this.unstage(paths);
+      await this.unstage(files);
       throw error;
     }
     this.headCache = undefined;
     return this.head();
   }
 
-  /** After a failed commit the index goes back to HEAD for these paths, so the next commit does not carry them. */
-  private async unstage(paths: string[]): Promise<void> {
-    for (const batch of batches(paths)) await this.git(["reset", "--quiet", "--", ...batch]).catch(() => undefined);
+  /** What differs from `HEAD` in the book's own files (a book at the root: in the whole repository), as paths relative to the book: new, changed and deleted files. */
+  async dirtyPaths(): Promise<string[]> {
+    const limit = this.pathPrefix ? ["--", this.pathPrefix] : [];
+    const { stdout } = await this.run(["status", "--porcelain=v1", "-z", "--untracked-files=all", ...limit], { cwd: this.dir, encoding: "latin1" });
+    const records = stdout.split("\0").filter(Boolean);
+    const paths: string[] = [];
+    for (let index = 0; index < records.length; index += 1) {
+      const status = records[index].slice(0, 2);
+      const raw = records[index].slice(3);
+      // A rename lists its origin in the next record: both are paths of the book.
+      if (status.includes("R") || status.includes("C")) index += 1;
+      const text = Buffer.from(raw, "latin1").toString("utf8");
+      paths.push(this.pathPrefix ? text.slice(this.pathPrefix.length + 1) : text);
+    }
+    return paths.sort();
+  }
+
+  /** After a failed commit the index goes back to HEAD for these paths (repository paths), so the next commit does not carry them. */
+  private async unstage(files: string[]): Promise<void> {
+    for (const batch of batches(files)) await this.git(["reset", "--quiet", "--", ...batch]).catch(() => undefined);
   }
 
   /**
@@ -437,8 +506,9 @@ export class GitRepository implements GitRunner {
       if (!trial.tree) throw refused;
       if (trial.conflicts.length) throw new GithubConflictError(trial.conflicts.length);
       if (trial.autopilotBoth || !(await this.rebaseOnto(github))) {
-        const side = trial.autopilotBoth ? await autopilotSide(this, server, github, policy.runActive === true) : undefined;
-        const tree = await resolutionTree(this, trial, () => "server", side);
+        const sides = trial.autopilotBoth ? await autopilotSides(this, server, github, policy) : undefined;
+        const side = sides && this.sideOfBook(sides);
+        const tree = await resolutionTree(this, trial, () => "server", sides);
         const body = side ? `The autopilot's files changed on both sides: ${side === "server" ? "the server's" : "GitHub's"} are kept.` : "";
         await this.fastForward(await commitMerge(this, tree, trial, "Merge GitHub into the server's work", body));
       }
@@ -456,6 +526,15 @@ export class GitRepository implements GitRunner {
       await this.pull(policy);
       await this.git(["push", "--quiet", "origin", `HEAD:refs/heads/${this.remote.branch}`], true);
     }
+  }
+
+  private runActiveIn(policy: GithubPolicy, root: string): boolean {
+    return policy.runActiveIn ? policy.runActiveIn(root) : policy.runActive === true;
+  }
+
+  /** What the answers say of the autopilot's files: the side of the book this view works for. */
+  private sideOfBook(sides: ReadonlyMap<string, "server" | "github">): "server" | "github" | undefined {
+    return sides.get(this.pathPrefix) ?? sides.values().next().value;
   }
 
   private requireRemote(): NonNullable<GitRepository["remote"]> {
@@ -482,7 +561,7 @@ export class GitRepository implements GitRunner {
     const remote = this.requireRemote();
     await this.recover();
     const trial = await this.compare();
-    const side = trial.autopilotBoth ? await autopilotSide(this, trial.server, trial.github, policy.runActive === true) : undefined;
+    const side = trial.autopilotBoth ? await autopilotSide(this, trial.server, trial.github, this.runActiveIn(policy, this.pathPrefix)) : undefined;
     return conflictPage(this, trial, page, remote.branch, side);
   }
 
@@ -499,13 +578,14 @@ export class GitRepository implements GitRunner {
     await this.recover();
     let trial = await this.compare();
     if (!trial.github || !trial.conflicts.length) throw new HttpError(409, "not_conflicted", "Nothing conflicts with GitHub: there is nothing to resolve. A sync brings the two together.");
-    const sideOf = (current: TrialMerge) => (current.autopilotBoth ? autopilotSide(this, current.server, current.github, policy.runActive === true) : Promise.resolve(undefined));
+    const sideOf = async (current: TrialMerge) => (current.autopilotBoth ? this.sideOfBook(await autopilotSides(this, current.server, current.github, policy)) : undefined);
+    const sidesOf = (current: TrialMerge) => (current.autopilotBoth ? autopilotSides(this, current.server, current.github, policy) : Promise.resolve(undefined));
     let side = await sideOf(trial);
     const fingerprint = fingerprintOf(trial);
     if (request.fingerprint !== fingerprint) throw await conflictsChanged(this, trial, remote.branch, side);
     const plan = planResolution(trial, request);
     const merge = async (current: TrialMerge, kept: typeof side) => {
-      const tree = await resolutionTree(this, current, plan.decide, kept);
+      const tree = await resolutionTree(this, current, plan.decide, await sidesOf(current));
       const { subject, body } = resolutionMessage(request, plan, kept);
       return commitMerge(this, tree, current, subject, body);
     };

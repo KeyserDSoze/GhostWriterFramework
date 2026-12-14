@@ -178,6 +178,14 @@ export interface RegisterBookRequest {
    * copy. Absent: the book keeps its way (a new book: `token`).
    */
   githubAuth?: GitHubAuthMode;
+  /**
+   * Layout schema 2 (`SERVER_FEATURE_LAYOUT_2`). The id of the book that owns the repository's working copy: books that name the same `projectId` (and the same storage) share one working copy
+   * (absent: the book's own id, a repository of one book at its root as ever). `root` is where the book lives in the repository (`books/book_001`; absent or `""`: the repository root, schema 1);
+   * `bookUid` is its uid in `project.md`, from which the server re-resolves `root` when it says none. A schema-1 book never sends them.
+   */
+  projectId?: string;
+  root?: string;
+  bookUid?: string;
 }
 
 export interface ServerBookSync {
@@ -197,6 +205,10 @@ export interface ServerBookSummary {
   hasGithubToken: boolean;
   /** For a book on GitHub, how it proves itself (`GitHubAuthMode`); absent from a book that is not on GitHub. */
   githubAuth?: GitHubAuthMode;
+  /** Only for a book that is not alone at the root of its repository (see `RegisterBookRequest`): the owner of the working copy it shares, where it lives in the repository, and its uid. */
+  projectId?: string;
+  root?: string;
+  bookUid?: string;
   ready: boolean;
   /** Changes whenever a file of the book changes on the server. */
   revision: string;
@@ -332,6 +344,19 @@ export const SERVER_FEATURE_GITHUB_CONFLICTS = "github-conflicts";
 export function serverSupportsGithubConflicts(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
   const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
   return Array.isArray(features) && features.includes(SERVER_FEATURE_GITHUB_CONFLICTS);
+}
+
+/**
+ * The `ServerInfo.features` entry of a server that hosts a repository that holds several books under roots (layout schema 2: `project.md`, `books/book_001/…`): a book is registered with
+ * `RegisterBookRequest.projectId`, `root` and `bookUid`, books of one repository share one working copy, and a repository with a layout the server does not know is refused (`422 layout_unsupported`).
+ * A capability of the version, not of the computer: a server without `git` announces it too (a local book needs none). A host checks `serverSupportsLayout2` before it offers a schema-2 operation.
+ */
+export const SERVER_FEATURE_LAYOUT_2 = "layout-2";
+
+/** Whether the server announces that it hosts schema-2 repositories. Takes its info or the list of its features. Never throws: an odd answer says no. */
+export function serverSupportsLayout2(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
+  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
+  return Array.isArray(features) && features.includes(SERVER_FEATURE_LAYOUT_2);
 }
 
 /** The states of the server's GitHub connection: nothing, waiting for the owner to type the code on github.com, working, or lost (GitHub refused to renew it) until it is connected again. */

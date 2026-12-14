@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { layoutFiles, repositoryPath, resolveLayout, type SeedLayout } from "./layout-seed";
 
 // A GitHub that answers in the browser (its API stubbed by `page.route`) and the working copy of a book on this device, for the specs of the sync of the repository.
 // The copy has three autopilot files that GitHub changed too (`conflicts`), or none, and the plain files of a small book.
@@ -53,7 +54,16 @@ const EXTRA_SIZE = 600;
 const BIG_SIZE = 5 * 1024 * 1024;
 const extraBody = (index: number) => `Chapter ${index}: ${"the tide came in over the harbour wall. ".repeat(14)}\n`.slice(0, EXTRA_SIZE).padEnd(EXTRA_SIZE, ".");
 
-export async function mockNetwork(page: Page, options: { owner: string; repo: string; branch: string; conflicts: boolean; big?: FakeBigBook }): Promise<FakeGitHubControl> {
+/** The `project.md` of a layout-2 repository of the plain book (the engine's own, the same for every spec). */
+async function projectFile(): Promise<string> {
+  const laid = await layoutFiles(Object.fromEntries(plain.map((file) => [file.path, file.content])), 2);
+  return laid.files["project.md"];
+}
+
+export async function mockNetwork(page: Page, options: { owner: string; repo: string; branch: string; conflicts: boolean; big?: FakeBigBook; /** 1 (default, or `LAYOUT` of the run) or 2: the book under `books/book_001/` with a `project.md` at the root. */ layout?: SeedLayout }): Promise<FakeGitHubControl> {
+  const layout = resolveLayout(options.layout);
+  const at = (path: string) => repositoryPath(layout, path);
+  const project = layout === 2 ? await projectFile() : null;
   const pushes: string[] = [];
   let head = options.conflicts ? "head-remote" : "head-base";
   const attempts = new Map<string, number>();
@@ -68,11 +78,11 @@ export async function mockNetwork(page: Page, options: { owner: string; repo: st
     const request = route.request();
     const method = request.method();
     const path = decodeURIComponent(new URL(request.url()).pathname);
-    const tree = (side: "base" | "remote") => [...plain.map((file, index) => ({ path: file.path, sha: `plain-${index}` })), ...conflicted.map((file, index) => ({ path: file.path, sha: `${side}-${index}` }))]
+    const tree = (side: "base" | "remote") => [...plain.map((file, index) => ({ path: at(file.path), sha: `plain-${index}` })), ...conflicted.map((file, index) => ({ path: at(file.path), sha: `${side}-${index}` })), ...(project ? [{ path: "project.md", sha: "project-0" }] : [])]
       .map((entry) => ({ ...entry, mode: "100644", type: "blob", size: 100 }))
       .concat(side === "remote" && options.big ? [
-        ...Array.from({ length: options.big.files }, (_, index) => ({ path: `chapters/${String(index + 2).padStart(3, "0")}-scene.md`, sha: `extra-${index}`, mode: "100644", type: "blob", size: EXTRA_SIZE })),
-        ...Array.from({ length: options.big.bigBlobs }, (_, index) => ({ path: `assets/map-${index}.png`, sha: `big-${index}`, mode: "100644", type: "blob", size: BIG_SIZE })),
+        ...Array.from({ length: options.big.files }, (_, index) => ({ path: at(`chapters/${String(index + 2).padStart(3, "0")}-scene.md`), sha: `extra-${index}`, mode: "100644", type: "blob", size: EXTRA_SIZE })),
+        ...Array.from({ length: options.big.bigBlobs }, (_, index) => ({ path: at(`assets/map-${index}.png`), sha: `big-${index}`, mode: "100644", type: "blob", size: BIG_SIZE })),
       ] : []);
     if (control.ref !== "ok" && method === "GET" && (path.endsWith(`/git/ref/heads/${options.branch}`) || /\/branches$/.test(path))) {
       if (control.ref === "hang") return new Promise<void>(() => undefined);
@@ -97,6 +107,7 @@ export async function mockNetwork(page: Page, options: { owner: string; repo: st
       if (typeof behaviour === "object") return route.fulfill({ status: 429, headers: { "retry-after": String(behaviour.limitSeconds), "access-control-expose-headers": "Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset" }, json: { message: "API rate limit exceeded" } });
       return route.fulfill({ contentType: "application/octet-stream", body: sha.startsWith("big-") ? Buffer.alloc(BIG_SIZE, 7) : extraBody(Number(generated[2])) });
     }
+    if (project && method === "GET" && path.endsWith("/git/blobs/project-0")) return route.fulfill({ contentType: "application/octet-stream", body: project });
     const blob = /\/git\/blobs\/(plain|base|remote)-(\d+)$/.exec(path);
     if (method === "GET" && blob) {
       const index = Number(blob[2]);
@@ -120,11 +131,17 @@ export async function mockNetwork(page: Page, options: { owner: string; repo: st
 }
 
 /** The working copy of this device: the three files changed here, or (`attached`) a book made on this device that was then put on GitHub, with the id it had. */
-export async function seed(page: Page, options: { repositoryId: string; owner: string; repo: string; branch: string; conflicts: boolean; book: Record<string, unknown>; /** A plain file this device edited, that GitHub did not change. */ localEdit?: string }): Promise<void> {
+export async function seed(page: Page, options: { repositoryId: string; owner: string; repo: string; branch: string; conflicts: boolean; book: Record<string, unknown>; /** A plain file this device edited, that GitHub did not change. */ localEdit?: string; /** 1 (default, or `LAYOUT` of the run) or 2: the working copy of a project, the book entry carrying `root`. */ layout?: SeedLayout }): Promise<void> {
+  const layout = resolveLayout(options.layout);
+  const at = (path: string) => repositoryPath(layout, path);
+  const projectContent = layout === 2 ? await projectFile() : null;
   const files = [
-    ...plain.map((file, index) => ({ path: file.path, base: file.content, local: file.path === options.localEdit ? `${file.content}\nEdited on this device.\n` : file.content, baseSha: `plain-${index}` })),
-    ...conflicted.map((file, index) => ({ path: file.path, base: file.make("base"), local: file.make(options.conflicts ? "local" : "base"), baseSha: `base-${index}` })),
+    ...plain.map((file, index) => ({ path: at(file.path), base: file.content, local: file.path === options.localEdit ? `${file.content}\nEdited on this device.\n` : file.content, baseSha: `plain-${index}` })),
+    ...conflicted.map((file, index) => ({ path: at(file.path), base: file.make("base"), local: file.make(options.conflicts ? "local" : "base"), baseSha: `base-${index}` })),
+    ...(projectContent ? [{ path: "project.md", base: projectContent, local: projectContent, baseSha: "project-0" }] : []),
   ];
+  const { layout: _layout, ...rest } = options;
+  const book = layout === 2 ? { ...options.book, root: "books/book_001" } : options.book;
   await page.addInitScript(({ files, accountIdentity, workspaceId, repositoryId, owner, repo, branch, book, now }) => {
     const target = window as unknown as { __narrariumE2eSeedReady?: Promise<void> };
     const marker = "narrarium-repository-conflicts-seeded-v1";
@@ -170,6 +187,6 @@ export async function seed(page: Page, options: { repositoryId: string; owner: s
       });
       db.close();
     })();
-  }, { files, accountIdentity: ACCOUNT_IDENTITY, workspaceId: WORKSPACE_ID, ...options, now: Date.now() });
+  }, { files, accountIdentity: ACCOUNT_IDENTITY, workspaceId: WORKSPACE_ID, ...rest, book, now: Date.now() });
 }
 

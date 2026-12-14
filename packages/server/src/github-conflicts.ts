@@ -30,14 +30,32 @@ import { HttpError, badRequest } from "./errors.js";
 /** The autopilot's own files: one record (its state, its log, its plan), never asked about. */
 export const AUTOPILOT_FILES: readonly string[] = [AUTOPILOT_STATE_FILE, AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE];
 
+/** A path of a book that lives at `root` of the repository (`""`: the repository root, a schema-1 book). */
+const under = (root: string, file: string): string => (root ? `${root}/${file}` : file);
+
+/** The autopilot's three files in every book root of the repository (the roots of a checkout; `[""]` for a book at the root). */
+export function autopilotFilesOf(roots: readonly string[]): string[] {
+  return roots.flatMap((root) => AUTOPILOT_FILES.map((file) => under(root, file)));
+}
+
+/** The book root of the roots that holds `raw`, `undefined` when none does (the longest root wins; `""` holds everything). */
+export function rootHolding(roots: readonly string[], raw: string): string | undefined {
+  let found: string | undefined;
+  for (const root of roots) if ((root === "" || raw.startsWith(`${root}/`)) && (found === undefined || root.length > found.length)) found = root;
+  return found;
+}
+
 const EDITORIAL_CHECKPOINTS = new RegExp(`^${EDITORIAL_RUNS_DIRECTORY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/[^/]+/checkpoints/`);
 
 /**
  * Whether a path is the autopilot's own: its three files, and the replies a run saved as they completed (D13), the autopilot's (`autopilot/checkpoints/…`)
  * and a standalone editorial run's (`editorial/runs/<run>/checkpoints/…`). Nobody but a run writes them: a conflict in them is never the author's to decide.
  */
-export function isAutopilotOwned(raw: string): boolean {
-  return AUTOPILOT_FILES.includes(raw) || raw.startsWith(`${AUTOPILOT_CHECKPOINTS_DIRECTORY}/`) || EDITORIAL_CHECKPOINTS.test(raw);
+export function isAutopilotOwned(raw: string, roots: readonly string[] = [""]): boolean {
+  const root = rootHolding(roots, raw);
+  if (root === undefined) return false;
+  const own = root ? raw.slice(root.length + 1) : raw;
+  return AUTOPILOT_FILES.includes(own) || own.startsWith(`${AUTOPILOT_CHECKPOINTS_DIRECTORY}/`) || EDITORIAL_CHECKPOINTS.test(own);
 }
 
 /** The mark the server leaves in `.git` while git changes the working copy in a way that must be undone if the process stops in the middle. */
@@ -93,6 +111,10 @@ export interface GitExecOptions {
 /** What this needs of a working copy: run git in it, as `GitRepository` runs it. */
 export interface GitRunner {
   readonly dir: string;
+  /** Where the book this runner works for lives in the repository (`""`: at the root, as every book of schema 1 does). */
+  readonly pathPrefix?: string;
+  /** The roots of every book that shares the working copy (default `[""]`): the autopilot's own files are looked for in each. */
+  readonly roots?: readonly string[];
   exec(args: string[], options?: GitExecOptions): Promise<GitRun>;
 }
 
@@ -299,9 +321,11 @@ async function mergeBase(runner: GitRunner, server: string, github: string): Pro
   return result.stdout.trim() || undefined;
 }
 
+const rootsOf = (runner: GitRunner): readonly string[] => runner.roots?.length ? runner.roots : [""];
+
 /** The autopilot's files that changed between two revisions. */
 async function autopilotChanged(runner: GitRunner, from: string, to: string): Promise<Set<string>> {
-  const { stdout } = await runner.exec(["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", from, to, "--", ...AUTOPILOT_FILES], { encoding: "latin1" });
+  const { stdout } = await runner.exec(["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", from, to, "--", ...autopilotFilesOf(rootsOf(runner))], { encoding: "latin1" });
   return new Set(stdout.split("\0").filter(Boolean));
 }
 
@@ -320,6 +344,8 @@ export async function trialMerge(runner: GitRunner, server: string, github: stri
   const conflicts: Conflict[] = [];
   let autopilotConflict = false;
   const autopilotPaths: string[] = [];
+  const roots = rootsOf(runner);
+  const ownFiles = autopilotFilesOf(roots);
   // A file on one side where the other has a folder: git moves the file aside, to `path~side`, a name neither side has.
   const suspects = [...stages.keys()].filter((raw) => raw.includes("~"));
   const real = new Set<string>();
@@ -327,9 +353,9 @@ export async function trialMerge(runner: GitRunner, server: string, github: stri
   const folders = new Map<string, string[]>();
   for (const staged of stages.values()) {
     const { raw } = staged;
-    if (isAutopilotOwned(raw)) {
+    if (isAutopilotOwned(raw, roots)) {
       autopilotConflict = true;
-      if (!AUTOPILOT_FILES.includes(raw)) autopilotPaths.push(raw);
+      if (!ownFiles.includes(raw)) autopilotPaths.push(raw);
       continue;
     }
     if (raw.includes("~") && !real.has(raw)) {
@@ -384,11 +410,11 @@ export function fingerprintOf(trial: TrialMerge): string {
 }
 
 /** The time a state of the autopilot was saved (`updatedAt`), or `undefined` when there is none to read. */
-async function stateTime(runner: GitRunner, revision: string): Promise<number | undefined> {
-  const spec = `${revision}:${AUTOPILOT_STATE_FILE}`;
+async function stateTime(runner: GitRunner, revision: string, root = ""): Promise<number | undefined> {
+  const spec = `${revision}:${under(root, AUTOPILOT_STATE_FILE)}`;
   const checked = (await runner.exec(["cat-file", "--batch-check=%(objecttype) %(objectsize)"], { input: `${spec}\n` })).stdout.trim().split(" ");
   if (checked[0] !== "blob" || !(Number(checked[1]) <= MAX_STATE_BYTES)) return undefined;
-  const text = (await runner.exec(["cat-file", "blob", `${revision}:${AUTOPILOT_STATE_FILE}`])).stdout;
+  const text = (await runner.exec(["cat-file", "blob", spec])).stdout;
   try {
     const saved = (JSON.parse(text) as { updatedAt?: unknown } | null)?.updatedAt;
     if (typeof saved !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(saved)) return undefined;
@@ -404,10 +430,20 @@ async function stateTime(runner: GitRunner, revision: string): Promise<number | 
  * change under it. Otherwise the side whose state was saved last (`updatedAt`): the host that ran the autopilot most recently (the browser, when the
  * book moved there). A state that cannot be read loses to one that can; when neither can, or the two times are the same, the server keeps its own.
  */
-export async function autopilotSide(runner: GitRunner, server: string, github: string, runActive: boolean): Promise<GithubConflictChoice> {
+export async function autopilotSide(runner: GitRunner, server: string, github: string, runActive: boolean, root = runner.pathPrefix ?? ""): Promise<GithubConflictChoice> {
   if (runActive) return "server";
-  const [mine, theirs] = await Promise.all([stateTime(runner, server), stateTime(runner, github)]);
+  const [mine, theirs] = await Promise.all([stateTime(runner, server, root), stateTime(runner, github, root)]);
   return theirs !== undefined && (mine === undefined || theirs > mine) ? "github" : "server";
+}
+
+/**
+ * The same for every book of the working copy: the autopilot's files of each book are kept from the side that book's rule says (`runActiveIn` says whether a run of the server is active in that
+ * book; `runActive` stands for every book that it does not name). For a book at the root it is the one answer `autopilotSide` gives.
+ */
+export async function autopilotSides(runner: GitRunner, server: string, github: string, policy: { runActive?: boolean; runActiveIn?: (root: string) => boolean }): Promise<Map<string, GithubConflictChoice>> {
+  const sides = new Map<string, GithubConflictChoice>();
+  for (const root of rootsOf(runner)) sides.set(root, await autopilotSide(runner, server, github, policy.runActiveIn ? policy.runActiveIn(root) : policy.runActive === true, root));
+  return sides;
 }
 
 /**
@@ -415,7 +451,7 @@ export async function autopilotSide(runner: GitRunner, server: string, github: s
  * whole folder or file for a file that met a folder) and the autopilot's three files from `autopilotFrom` when both sides changed them, with the saved
  * replies that conflict (`autopilotPaths`). Built in a temporary index: the working copy and its index are not touched.
  */
-export async function resolutionTree(runner: GitRunner, trial: TrialMerge, decide: (conflict: Conflict) => GithubConflictChoice, autopilotFrom?: GithubConflictChoice): Promise<string> {
+export async function resolutionTree(runner: GitRunner, trial: TrialMerge, decide: (conflict: Conflict) => GithubConflictChoice, autopilotFrom?: GithubConflictChoice | ReadonlyMap<string, GithubConflictChoice>): Promise<string> {
   if (!trial.tree) throw new Error("There is no merge to resolve.");
   // A name git cannot write would stop the merge half-way: it is refused before anything is built.
   await assertWritableTree(runner, trial.tree);
@@ -441,12 +477,17 @@ export async function resolutionTree(runner: GitRunner, trial: TrialMerge, decid
       else drop(conflict.raw);
     }
     if (autopilotFrom) {
-      const revision = autopilotFrom === "server" ? trial.server : trial.github;
-      // The three files, and the saved replies git could not merge (a reply only one side saved is merged as any file): from the side whose state is kept.
-      for (const file of [...AUTOPILOT_FILES, ...(trial.autopilotPaths ?? [])]) {
-        const entry = (await treeEntries(runner, revision, file)).find((candidate) => candidate.raw === file);
-        if (entry) set(entry.mode, entry.oid, file);
-        else drop(file);
+      const roots = rootsOf(runner);
+      const sides = typeof autopilotFrom === "string" ? new Map(roots.map((root) => [root, autopilotFrom] as const)) : autopilotFrom;
+      // The three files of each book, and the saved replies git could not merge (a reply only one side saved is merged as any file): from the side whose state is kept.
+      for (const [root, side] of sides) {
+        const revision = side === "server" ? trial.server : trial.github;
+        const replies = (trial.autopilotPaths ?? []).filter((raw) => rootHolding(roots, raw) === root);
+        for (const file of [...AUTOPILOT_FILES.map((own) => under(root, own)), ...replies]) {
+          const entry = (await treeEntries(runner, revision, file)).find((candidate) => candidate.raw === file);
+          if (entry) set(entry.mode, entry.oid, file);
+          else drop(file);
+        }
       }
     }
     if (records.length) await runner.exec(["update-index", "-z", "--replace", "--index-info"], { env, input: bytesOf(`${records.join("\0")}\0`) });

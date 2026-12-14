@@ -988,14 +988,24 @@ export async function initializeBookRepo(
     author?: string;
     language?: string;
     createSkills?: boolean;
+    /**
+     * `repository` (the default) writes the book and the tooling of the repository around it (`.github`, `.opencode`, `.claude`, `.vscode`, `scripts/*`, `opencode.jsonc`,
+     * `manuscript.yaml`) into `rootPath`; `book` writes only the book, for a book folder of a project (`books/book_001`), whose tooling lives once at the project root
+     * (`initializeProjectTooling`).
+     */
+    scope?: "repository" | "book";
+    /** The stable uid of the book (`bk-…`), written to `book.md`; a project's books have one. */
+    uid?: string;
   },
 ): Promise<{ rootPath: string; created: string[] }> {
   const root = path.resolve(rootPath);
   const created: string[] = [];
+  const bookOnly = options.scope === "book";
 
   await mkdir(root, { recursive: true });
 
   for (const directory of BOOK_DIRECTORIES) {
+    if (bookOnly && isRepositoryToolingPath(directory)) continue;
     const directoryPath = await assertContainedPath(root, directory, "Book directory path");
     await mkdir(directoryPath, { recursive: true });
   }
@@ -1007,6 +1017,7 @@ export async function initializeBookRepo(
       bookSchema.parse({
         type: "book",
         id: "book",
+        ...(options.uid ? { uid: options.uid } : {}),
         title: options.title,
         author: options.author,
         language: options.language ?? "en",
@@ -1287,19 +1298,58 @@ export async function initializeBookRepo(
   );
 
   for (const file of getManagedBookScaffoldFiles(options.createSkills ?? true)) {
+    if (bookOnly && isRepositoryToolingPath(file.relativePath)) continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
 
-  for (const file of getInitOnlyBookScaffoldFiles()) {
-    await ensureFile(root, file.relativePath, file.content, created);
+  if (!bookOnly) {
+    for (const file of getInitOnlyBookScaffoldFiles()) {
+      await ensureFile(root, file.relativePath, file.content, created);
+    }
   }
 
   return { rootPath: root, created };
 }
 
-export async function upgradeBookRepo(
+/** Whether a path of the scaffold belongs to the repository (tooling shared by every book) and not to a book: it stays at the root of a project. */
+function isRepositoryToolingPath(relativePath: string): boolean {
+  const first = relativePath.split("/")[0] ?? "";
+  return (
+    first.startsWith(".") ||
+    relativePath === "opencode.jsonc" ||
+    relativePath === "manuscript.yaml" ||
+    (first === "scripts" && relativePath !== "scripts")
+  );
+}
+
+/**
+ * The tooling of a repository that holds a project (layout 2), written once at the project root: `.github`, `.opencode`, `.claude`, `.vscode`, `opencode.jsonc`,
+ * `manuscript.yaml` and the manuscript scripts. The books under `books/` do not repeat it. Files that exist are kept.
+ */
+export async function initializeProjectTooling(
   rootPath: string,
   options?: { createSkills?: boolean },
+): Promise<{ rootPath: string; created: string[] }> {
+  const root = path.resolve(rootPath);
+  const created: string[] = [];
+  await mkdir(root, { recursive: true });
+  for (const directory of BOOK_DIRECTORIES) {
+    if (!isRepositoryToolingPath(directory)) continue;
+    await mkdir(await assertContainedPath(root, directory, "Tooling directory path"), { recursive: true });
+  }
+  for (const file of getManagedBookScaffoldFiles(options?.createSkills ?? true)) {
+    if (!isRepositoryToolingPath(file.relativePath)) continue;
+    await ensureFile(root, file.relativePath, file.content, created);
+  }
+  for (const file of getInitOnlyBookScaffoldFiles()) {
+    await ensureFile(root, file.relativePath, file.content, created);
+  }
+  return { rootPath: root, created };
+}
+
+export async function upgradeBookRepo(
+  rootPath: string,
+  options?: { createSkills?: boolean; scope?: "repository" | "book" },
 ): Promise<{
   rootPath: string;
   created: string[];
@@ -1307,6 +1357,7 @@ export async function upgradeBookRepo(
   migrated: string[];
 }> {
   const root = path.resolve(rootPath);
+  const bookOnly = options?.scope === "book";
   const book = await readBook(root);
 
   if (!book) {
@@ -1318,6 +1369,7 @@ export async function upgradeBookRepo(
     author: book.frontmatter.author,
     language: book.frontmatter.language,
     createSkills: options?.createSkills ?? true,
+    scope: bookOnly ? "book" : "repository",
   })).created;
 
   const updated: string[] = [];
@@ -1337,36 +1389,7 @@ export async function upgradeBookRepo(
     updated.push(BOOK_FILE);
   }
 
-  for (const file of getManagedBookScaffoldFiles(options?.createSkills ?? true)) {
-    const filePath = await assertContainedPath(root, file.relativePath, "Managed scaffold path");
-    const existingContent = await readFile(filePath, "utf8").catch(() => null);
-
-    if (existingContent === file.content) {
-      continue;
-    }
-
-    await mkdir(path.dirname(filePath), { recursive: true });
-    await writeFile(filePath, file.content, "utf8");
-    updated.push(toPosixPath(file.relativePath));
-  }
-
-  const opencodeConfigPath = await assertContainedPath(root, "opencode.jsonc", "OpenCode config path");
-  const existingOpencodeConfig = await readFile(opencodeConfigPath, "utf8").catch(() => null);
-  if (existingOpencodeConfig) {
-    const patched = ensureOpencodeInstructionEntry(existingOpencodeConfig);
-    if (patched.updated) {
-      await writeFile(opencodeConfigPath, patched.content, "utf8");
-      updated.push("opencode.jsonc");
-    }
-    const currentConfig = patched.updated ? patched.content : existingOpencodeConfig;
-    const exaPatched = ensureOpencodeEnvExa(currentConfig);
-    if (exaPatched.updated) {
-      await writeFile(opencodeConfigPath, exaPatched.content, "utf8");
-      if (!updated.includes("opencode.jsonc")) {
-        updated.push("opencode.jsonc");
-      }
-    }
-  }
+  updated.push(...(await syncManagedScaffold(root, options?.createSkills ?? true, bookOnly ? "book" : "all")));
 
   const migrated = uniqueValues([
     ...(await migrateLegacyStoryMarkdownLinks(root)),
@@ -1384,6 +1407,50 @@ export async function upgradeBookRepo(
     updated,
     migrated,
   };
+}
+
+/** Brings the managed scaffold files (and the two managed lines of `opencode.jsonc`) of a root up to date: `book` only the files of a book, `tooling` only the repository's, `all` both. Returns what changed. */
+async function syncManagedScaffold(root: string, createSkills: boolean, which: "all" | "book" | "tooling"): Promise<string[]> {
+  const updated: string[] = [];
+  for (const file of getManagedBookScaffoldFiles(createSkills)) {
+    const tooling = isRepositoryToolingPath(file.relativePath);
+    if ((which === "book" && tooling) || (which === "tooling" && !tooling)) continue;
+    const filePath = await assertContainedPath(root, file.relativePath, "Managed scaffold path");
+    const existingContent = await readFile(filePath, "utf8").catch(() => null);
+    if (existingContent === file.content) continue;
+    await mkdir(path.dirname(filePath), { recursive: true });
+    await writeFile(filePath, file.content, "utf8");
+    updated.push(toPosixPath(file.relativePath));
+  }
+
+  if (which === "book") return updated;
+  const opencodeConfigPath = await assertContainedPath(root, "opencode.jsonc", "OpenCode config path");
+  const existingOpencodeConfig = await readFile(opencodeConfigPath, "utf8").catch(() => null);
+  if (existingOpencodeConfig) {
+    const patched = ensureOpencodeInstructionEntry(existingOpencodeConfig);
+    if (patched.updated) {
+      await writeFile(opencodeConfigPath, patched.content, "utf8");
+      updated.push("opencode.jsonc");
+    }
+    const currentConfig = patched.updated ? patched.content : existingOpencodeConfig;
+    const exaPatched = ensureOpencodeEnvExa(currentConfig);
+    if (exaPatched.updated) {
+      await writeFile(opencodeConfigPath, exaPatched.content, "utf8");
+      if (!updated.includes("opencode.jsonc")) updated.push("opencode.jsonc");
+    }
+  }
+  return updated;
+}
+
+/** `initializeProjectTooling` for a project that exists already: the managed tooling files are rewritten when they differ, the missing ones created. */
+export async function upgradeProjectTooling(
+  rootPath: string,
+  options?: { createSkills?: boolean },
+): Promise<{ rootPath: string; created: string[]; updated: string[] }> {
+  const root = path.resolve(rootPath);
+  const created = (await initializeProjectTooling(root, options)).created;
+  const updated = await syncManagedScaffold(root, options?.createSkills ?? true, "tooling");
+  return { rootPath: root, created, updated };
 }
 
 async function removeLegacyStyleFiles(root: string): Promise<string[]> {

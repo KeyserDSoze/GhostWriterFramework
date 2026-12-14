@@ -218,6 +218,7 @@
   {"prefix": "playwright.config.ts", "areas": "all", "why": "the build, the checks and the helpers of every spec"},
   {"prefix": ".github/", "areas": "all", "why": "the build, the checks and the helpers of every spec"},
   {"prefix": "e2e/helpers/", "areas": "all", "why": "the build, the checks and the helpers of every spec"},
+  {"prefix": "e2e/layout2.json", "areas": "none", "why": "the list of specs of the layout-2 run, which is not part of the required shards"},
   {"prefix": "e2e/areas.json", "areas": "all", "why": "the build, the checks and the helpers of every spec"},
   {"prefix": "scripts/", "areas": "none", "why": "not part of the site or its checks"},
   {"prefix": "plans/", "areas": "none", "why": "the plans of the work: not part of the site or its checks"},

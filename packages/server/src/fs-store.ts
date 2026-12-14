@@ -43,6 +43,11 @@ export class KeyedMutex {
 export interface FileBookStoreOptions {
   /** Called inside the write lock after files are written (e.g. `git commit`); returns the new revision. */
   afterWrite?: (paths: string[], message: string) => Promise<string | undefined>;
+  /**
+   * The turn-taking of the working copy this store works in. The stores of the books of one repository (layout schema 2) are given the same one, so that a commit of one book never
+   * overlaps a commit, a pull or a push of another: one working tree, one git index, one writer. Without it the store has a turn-taking of its own, as ever.
+   */
+  mutex?: KeyedMutex;
 }
 
 /** Where a book path really is, after looking at every component of it. */
@@ -79,9 +84,11 @@ interface Target extends PreparedChange {
  */
 export class FileBookStore implements BookStore {
   private readonly hashes = new Map<string, { mtimeMs: number; size: number; hash: string }>();
-  private readonly mutex = new KeyedMutex();
+  private readonly mutex: KeyedMutex;
 
-  constructor(readonly root: string, private readonly options: FileBookStoreOptions = {}) {}
+  constructor(readonly root: string, private readonly options: FileBookStoreOptions = {}) {
+    this.mutex = options.mutex ?? new KeyedMutex();
+  }
 
   private safePath(relative: string): string {
     try {

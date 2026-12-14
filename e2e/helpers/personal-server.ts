@@ -1,7 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { layoutFiles, resolveLayout, type SeedLayout } from "./layout-seed";
 
 // A real personal server, started in the process of the spec on free ports with an empty data folder and no AI of its own: what a browser pairs with, and
 // what the specs read back (the server's own answers) to say what was and was not sent to it.
@@ -70,4 +72,27 @@ export async function startPersonalServer(options: PersonalServerOptions = {}): 
       await rm(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
+}
+
+/**
+ * A bare repository with the files of a book on `main`: what GitHub's remote of the book is for the server, which clones it. `layout` 2 (or `LAYOUT=2`) lays the same
+ * book out as a project (`project.md` and `books/book_001/…`); the default is layout 1, the repository is the book.
+ */
+export async function bareRemote(files: Record<string, string>, options: { layout?: SeedLayout } = {}): Promise<string> {
+  const laid = await layoutFiles(files, resolveLayout(options.layout));
+  const root = await mkdtemp(join(tmpdir(), "narrarium-e2e-remote-"));
+  const bare = join(root, "remote.git");
+  const work = join(root, "work");
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", "-C", cwd, ...args], { stdio: "pipe" });
+  execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", bare]);
+  await mkdir(work, { recursive: true });
+  git(work, "init", "--quiet", "-b", "main");
+  for (const [file, text] of Object.entries(laid.files)) {
+    await mkdir(dirname(join(work, file)), { recursive: true });
+    await writeFile(join(work, file), text);
+  }
+  git(work, "add", "-A");
+  git(work, "commit", "--quiet", "-m", "seed");
+  git(work, "push", "--quiet", bare, "main");
+  return bare;
 }

@@ -501,6 +501,18 @@ export interface BookEntry {
    * the book's `book.md` (`saga: saga:<uid>`) are the truth, and the saga's page says where the three disagree. Never an address or a credential.
    */
   sagaId?: string;
+  /**
+   * The folder of the book inside its repository: `""` (absent) for a repository whose root is the book (schema 1), `books/book_001` for a book of a project
+   * (`project.md`, schema 2). A cache of `project.md`, which is the truth: it is re-resolved by `bookUid` when it is stale. Every book path is relative to it.
+   */
+  root?: string;
+  /**
+   * The `id` of the entry that owns the working copy of the repository, when this entry shares it with the other books and sagas of one project. Absent: the
+   * entry owns its own working copy (its `id`), as every entry did before projects.
+   */
+  projectId?: string;
+  /** The uid in the book's `book.md`: how an entry finds its folder again in `project.md` when its `root` is stale. */
+  bookUid?: string;
   addedAt: string; // ISO-8601
 }
 

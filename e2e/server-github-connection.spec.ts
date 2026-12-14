@@ -1,12 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { rm } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { bookFiles, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
 import { ACCESS_TOKEN, CLIENT_ID, startFakeBroker, startFakeGitHub, type FakeBroker, type FakeGitHub } from "./helpers/fake-github";
-import { startPersonalServer, type TestPersonalServer } from "./helpers/personal-server";
+import { bareRemote, startPersonalServer, type TestPersonalServer } from "./helpers/personal-server";
 
 // The personal server's own connection to GitHub (device authorization), from the owner's side: Settings → Personal server shows the card, the owner types the code on a GitHub that lives in this process,
 // the server (the real one, in this process too) finishes the connection by itself and renews it through a broker that lives here as well; a GitHub book is moved to the server with that connection,
@@ -41,25 +38,6 @@ test.afterEach(async () => {
   await broker.close();
   await rm(remote, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
-
-/** A bare repository with the files of the book on `main`: what GitHub's remote of the book is for the server, which clones it. */
-async function bareRemote(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "narrarium-e2e-remote-"));
-  const bare = join(root, "remote.git");
-  const work = join(root, "work");
-  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", "-C", cwd, ...args], { stdio: "pipe" });
-  execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", bare]);
-  await mkdir(work, { recursive: true });
-  git(work, "init", "--quiet", "-b", "main");
-  for (const [file, text] of Object.entries(files)) {
-    await mkdir(dirname(join(work, file)), { recursive: true });
-    await writeFile(join(work, file), text);
-  }
-  git(work, "add", "-A");
-  git(work, "commit", "--quiet", "-m", "seed");
-  git(work, "push", "--quiet", bare, "main");
-  return bare;
-}
 
 /** What the page asked of GitHub, and of the server about its connection, for the specs that say what was and was not asked. */
 interface Asked {

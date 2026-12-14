@@ -11,3 +11,4 @@ export * from "./utils.js";
 export * from "./repo.js";
 export * from "./rewrite-operations.js";
 export * from "./script/index.js";
+export * from "./project.js";

@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { layoutFiles, resolveLayout, settingsWithRoots, type LaidOutBook, type SeedLayout } from "./layout-seed";
 
 // What the specs of the autopilot share: an OpenAI-compatible provider that answers every schema of the autopilot with the engine's own fake (whole,
 // `streamMode: "off"`), the signed-in local workspace with books of this browser, and what the book's local repository says of its autopilot.
@@ -288,7 +289,12 @@ export function routedSettingsOf(first: RoutedIntegration, second: RoutedIntegra
  * The signed-in local workspace, its settings, and the books of this browser in their local repositories, before the app starts; the Google reads
  * the settings load with. A request to the real OpenAI (the integration without its endpoint) fails the spec where it happens, with that reason.
  */
-export async function seed(target: Page | BrowserContext, settings: ReturnType<typeof settingsOf> | ReturnType<typeof routedSettingsOf>, books: readonly SeedBook[], options: { recordingOff?: string[]; marker?: string; githubApp?: { token: string; login: string; /** The account data of the device sync with narrarium.settings (off unless asked). */ accountSync?: boolean } } = {}): Promise<{ openAi: string[] }> {
+export async function seed(target: Page | BrowserContext, settingsInput: ReturnType<typeof settingsOf> | ReturnType<typeof routedSettingsOf>, booksInput: readonly SeedBook[], options: { /** The repository layout of the seeded books: 1 (default, or `LAYOUT` of the run) the repository is the book; 2 a project with the book in `books/book_001/`. */ layout?: SeedLayout; recordingOff?: string[]; marker?: string; githubApp?: { token: string; login: string; /** The account data of the device sync with narrarium.settings (off unless asked). */ accountSync?: boolean } } = {}): Promise<{ openAi: string[] }> {
+  const layout = resolveLayout(options.layout);
+  const laid = new Map<string, LaidOutBook>();
+  for (const book of booksInput) laid.set(book.id, await layoutFiles(book.files, layout));
+  const books = booksInput.map((book) => ({ ...book, files: laid.get(book.id)!.files }));
+  const settings = settingsWithRoots(settingsInput, laid);
   const openAi: string[] = [];
   await target.route("https://api.openai.com/**", (route) => { openAi.push(route.request().url()); return route.fulfill({ status: 599, json: { error: { message: "The spec's integration has no endpoint: the request went to api.openai.com." } } }); });
   await target.route("https://www.googleapis.com/**", async (route) => {
@@ -434,7 +440,7 @@ export const autopilotFacts = (page: Page, repo: string) => page.evaluate((repo)
     const db = open.result;
     const all = db.transaction("files", "readonly").objectStore("files").getAll();
     all.onsuccess = () => {
-      const files = (all.result as Array<{ repoId: string; path: string; text: string }>).filter((entry) => (entry.repoId.endsWith(`::local:${repo}`) || entry.repoId.endsWith(`::${repo}`)));
+      const files = (all.result as Array<{ repoId: string; path: string; text: string }>).filter((entry) => (entry.repoId.endsWith(`::local:${repo}`) || entry.repoId.endsWith(`::${repo}`))).map((entry) => ({ ...entry, path: entry.path.replace(/^books\/book_001\//, "") }));
       db.close();
       try {
         const state = JSON.parse(files.find((entry) => entry.path === "autopilot/state.json")?.text ?? "null") as { status: string; phase: string; lastError?: unknown; stats?: { aiCalls: number; inputTokens: number; outputTokens: number; cost: number; usageUnknownCalls?: number; costUnknownCalls?: number }; options?: { budgetLimit?: number; review?: Record<string, unknown> }; limitReached?: { kind: string; used: number; limit: number }; planning?: { gates?: Record<string, { status?: string }> }; plan?: { chapters?: Array<{ number: number; rounds?: Array<Record<string, unknown>> }> } } | null;
@@ -467,7 +473,7 @@ export const filesUnder = (page: Page, repo: string, prefix: string) => page.eva
     const all = db.transaction("files", "readonly").objectStore("files").getAll();
     all.onsuccess = () => {
       db.close();
-      resolveFiles((all.result as Array<{ repoId: string; path: string; text: string; status?: string }>).filter((entry) => (entry.repoId.endsWith(`::local:${repo}`) || entry.repoId.endsWith(`::${repo}`)) && entry.path.startsWith(prefix) && entry.status !== "deleted").map((entry) => ({ path: entry.path, text: entry.text })));
+      resolveFiles((all.result as Array<{ repoId: string; path: string; text: string; status?: string }>).map((entry) => ({ ...entry, path: entry.path.replace(/^books\/book_001\//, "") })).filter((entry) => (entry.repoId.endsWith(`::local:${repo}`) || entry.repoId.endsWith(`::${repo}`)) && entry.path.startsWith(prefix) && entry.status !== "deleted").map((entry) => ({ path: entry.path, text: entry.text })));
     };
   };
 }), { repo, prefix });

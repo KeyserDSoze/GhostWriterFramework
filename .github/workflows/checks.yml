@@ -35,6 +35,10 @@ jobs:
       - name: Verify dependency security policy
         run: npm run dependency:check
 
+      # No new literal book path ("chapters/…", "book.md", …) outside the layout module: the ratchet of scripts/layout-paths.baseline.json (a regex over files, about a second).
+      - name: Verify the layout paths ratchet
+        run: node scripts/check-layout-paths.mjs
+
   packages:
     name: Packages (build, types, tests)
     runs-on: ubuntu-latest

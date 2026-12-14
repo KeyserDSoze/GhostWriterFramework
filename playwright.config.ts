@@ -10,6 +10,9 @@ function siteBasePath(): string {
 }
 
 const basePath = siteBasePath();
+// `LAYOUT=2` runs the same specs with the books laid out as a project (project.md, books/book_001/…) by the seeding helpers of e2e/helpers (layout-seed.ts):
+// its project is named `layout2`. The specs for it are the list of e2e/layout2.json (`node scripts/e2e-layout2.mjs`); it is not part of the required shards.
+const layout2 = process.env.LAYOUT === "2";
 
 export default defineConfig({
   testDir: ".",
@@ -31,7 +34,7 @@ export default defineConfig({
   },
   projects: [
     {
-      name: "chromium",
+      name: layout2 ? "layout2" : "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
   ],
