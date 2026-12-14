@@ -25,16 +25,16 @@ import { GitHubCreateFailure, GitHubCreateProgress, GitHubCreateResult } from "@
 import { useProtectedReaderSetup } from "@/components/book/useProtectedReaderSetup";
 import "@/i18n/githubCreateBook";
 import { type BookEntry } from "@/types/settings";
-import { createLocalOnlyBookRepository } from "@/repository/repositoryService";
 import { defaultRepositoryName } from "@/narrarium/bookScaffold";
-import { localWorkspaceScope } from "@/account/deviceIdentity";
 import { StartSizePicker } from "@/components/book/StartSizePicker";
 import { presetOutlineFiles } from "@/autopilot/outlineBrief";
 import type { AutopilotPresetId } from "narrarium-engine";
 import "@/i18n/saga";
 import { NewSagaForm } from "@/components/saga/NewSagaForm";
-import { SagaJoinNotice, SagaJoinStatus, useSagaJoin } from "@/components/saga/SagaJoin";
-import { sagaPageHref } from "@/saga/sagaCatalog";
+import { libraryProjects, projectPageHref } from "@/project/projectCatalog";
+import { addBookToProject, browserProjectPorts, createProject, entriesForPlan, planNewProject, type ProjectEntryBase, type ProjectOutcome } from "@/project/projectActions";
+import { entriesForConnectedProject, fetchRepositoryProject } from "@/project/projectConnect";
+import "@/i18n/project";
 import "@/i18n/addBook";
 
 export function AddBookPage() {
@@ -43,9 +43,15 @@ export function AddBookPage() {
   const { settings } = useSettingsStore();
   const { save } = useSettings();
   const { patchSettings } = useSettingsStore();
-  // `?kind=saga` creates a saga; `?saga=<id>` creates a book that joins that saga once it is created.
+  // `?kind=saga` creates a saga (a project with a saga); `?project=<id>` adds the book to that project, in the saga `?saga=<entry id>` when it has one.
   const [searchParams] = useSearchParams();
-  const sagaJoin = useSagaJoin(searchParams.get("saga"));
+  const projects = libraryProjects(settings.books);
+  const requestedProject = searchParams.get("project");
+  const requestedSaga = settings.books.find((entry) => entry.id === searchParams.get("saga") && entry.kind === "saga");
+  const [destination, setDestination] = useState<"new" | "existing">(() => (requestedProject && projects.some((project) => project.projectId === requestedProject) ? "existing" : "new"));
+  const [projectChoice, setProjectChoice] = useState(() => (requestedProject && projects.some((project) => project.projectId === requestedProject) ? requestedProject : projects[0]?.projectId ?? ""));
+  const [sagaChoice, setSagaChoice] = useState(() => requestedSaga?.bookUid ?? "none");
+  const [addedToProject, setAddedToProject] = useState<{ title: string; project: string; bookId: string } | null>(null);
 
   // Token selection: "default", "custom" (inline per-book PAT), or index of extraGitHubTokens
   const [selectedToken, setSelectedToken] = useState("default");
@@ -84,34 +90,66 @@ export function AddBookPage() {
 
   const preflight = useGitHubPreflight(storageMode === "github" ? activeToken || undefined : undefined);
 
-  /** The book as it is stored once its repository is known: the credential it uses is the one the person picked on this page. */
-  function bookEntry(input: { owner: string; repo: string; name: string; activeBranch?: string; startPreset?: AutopilotPresetId }): BookEntry {
+  /** What every entry of a repository made or connected here shares: where it is and the credential the person picked on this page. */
+  function entryBase(input: { owner: string; repo: string; activeBranch?: string }): ProjectEntryBase {
     const usingCustom = selectedToken === "custom";
     const usingConnection = selectedToken === "connection";
     return {
-      id: crypto.randomUUID(),
       owner: input.owner,
       repo: input.repo,
-      name: input.name,
       tokenIndex: selectedToken === "default" || usingCustom || usingConnection ? null : Number(selectedToken),
-      bookToken: usingCustom ? customToken.trim() : undefined,
-      bookTokenLabel: usingCustom ? customTokenLabel.trim() || `${input.repo} PAT` : undefined,
-      useGitHubConnection: usingConnection ? true : undefined,
-      activeBranch: input.activeBranch,
-      startPreset: input.startPreset,
-      addedAt: new Date().toISOString(),
+      ...(usingCustom ? { bookToken: customToken.trim(), bookTokenLabel: customTokenLabel.trim() || `${input.repo} PAT` } : {}),
+      ...(usingConnection ? { useGitHubConnection: true } : {}),
+      ...(input.activeBranch ? { activeBranch: input.activeBranch } : {}),
     };
   }
 
-  /** A repository that is a Narrarium book already is added as it is: nothing in it is written. */
-  async function addExistingBook(repository: { owner: string; name: string }) {
+  /**
+   * A repository that is a Narrarium project is added as it is: nothing in it is written. Every book and saga its `project.md` lists gets an entry that shares the
+   * repository; a repository of the old layout (a book at its root, no `project.md`) is one entry, as it always was.
+   */
+  async function addExistingBook(repository: { owner: string; name: string; defaultBranch?: string }) {
     setCreatingRepo(true);
     setCreateError(null);
     try {
-      const entry = bookEntry({ owner: repository.owner, repo: repository.name, name: repository.name });
-      patchSettings({ books: [...settings.books, entry] });
+      const base = entryBase({ owner: repository.owner, repo: repository.name });
+      const found = await fetchRepositoryProject({ token: activeToken, owner: repository.owner, repo: repository.name, branch: repository.defaultBranch ?? "main" });
+      const now = new Date();
+      const entries: BookEntry[] = found.manifest
+        ? entriesForConnectedProject(found.manifest, base, { newId: () => crypto.randomUUID(), now })
+        : [{ ...base, id: crypto.randomUUID(), name: repository.name, addedAt: now.toISOString() } as BookEntry];
+      patchSettings({ books: [...settings.books, ...entries] });
       await save();
-      navigate(`/app/books/${entry.id}`);
+      navigate(entries.length === 1 || !found.manifest ? `/app/books/${entries[0].id}` : projectPageHref(entries[0].id));
+    } catch (err) {
+      setCreateError(String(err));
+    } finally {
+      setCreatingRepo(false);
+    }
+  }
+
+  /** A new book in a project the library already has: one commit in the project's working copy, no repository is made. */
+  async function handleAddToProject() {
+    const title = newBookTitle.trim();
+    const project = projects.find((candidate) => candidate.projectId === projectChoice);
+    if (!title || !project) return;
+    setCreateError(null);
+    setAddedToProject(null);
+    setCreatingRepo(true);
+    try {
+      const outcome: ProjectOutcome = await addBookToProject(browserProjectPorts({ save }), project.owner, {
+        title,
+        language: settings.ui.language,
+        ...(sagaChoice !== "none" && project.sagas.some((saga) => saga.bookUid === sagaChoice) ? { sagaUid: sagaChoice } : {}),
+        ...(startSize ? { startPreset: startSize, startFiles: presetOutlineFiles(startSize) } : {}),
+      });
+      if (outcome.status === "done") {
+        setAddedToProject({ title, project: project.title, bookId: outcome.entries[0].id });
+        if (outcome.warning) setCreateError(t("project.add.libraryNotSaved", { reason: outcome.warning }));
+        setNewBookTitle("");
+      } else if (outcome.status === "conflict") setCreateError(t("project.add.conflict"));
+      else if (outcome.status === "failed") setCreateError(t("project.add.failed", { reason: outcome.detail }));
+      else setCreateError(outcome.reason === "working-copy-missing" ? t("project.add.notHere") : t("project.add.refused", { reason: outcome.detail ?? outcome.reason }));
     } catch (err) {
       setCreateError(String(err));
     } finally {
@@ -120,10 +158,11 @@ export function AddBookPage() {
   }
 
   async function handleCreateNewBook(retry = false) {
+    if (destination === "existing") { await handleAddToProject(); return; }
     const title = newBookTitle.trim();
     const github = storageMode === "github";
     if (github && (!activeToken || !decision?.ready)) return;
-    // A repository that is a book already needs no title: it is added as it is.
+    // A repository that is a project already needs no title: it is added as it is.
     if (github && decision?.outcome?.kind === "connect-book" && decision.repository) { await addExistingBook(decision.repository); return; }
     if (!title) return;
     const repoName = decision?.name ?? "";
@@ -131,30 +170,11 @@ export function AddBookPage() {
     setFailure(null);
     setCreatingRepo(true);
     try {
+      // A new book is a new project with one book in it: `project.md`, the book in `books/book_001`, the tooling once at the root.
+      const books = [{ title, startPreset: startSize ?? undefined, startFiles: startSize ? presetOutlineFiles(startSize) : undefined }];
       if (storageMode === "local-only") {
-        const id = crypto.randomUUID();
-        const localRepositoryId = crypto.randomUUID();
-        const entry: BookEntry = {
-          id,
-          storageMode: "local-only",
-          localRepositoryId,
-          owner: "",
-          repo: "",
-          name: title,
-          tokenIndex: null,
-          activeBranch: `local:${localRepositoryId}`,
-          startPreset: startSize ?? undefined,
-          addedAt: new Date().toISOString(),
-        };
-        await createLocalOnlyBookRepository({ book: entry, accountIdentity: localWorkspaceScope(), title, language: settings.ui.language, files: startSize ? presetOutlineFiles(startSize) : undefined });
-        patchSettings({ books: [...settings.books, entry] });
-        await save();
-        // A book created for a saga joins it now; when it cannot, the page stays and says why (the book is created either way).
-        if (sagaJoin.saga) {
-          if (await sagaJoin.join(entry)) navigate(sagaPageHref(sagaJoin.saga.id));
-          return;
-        }
-        navigate(`/app/books/${entry.id}`);
+        const created = await createProject(browserProjectPorts({ save }), { storage: "local-only", title, language: settings.ui.language, books });
+        navigate(`/app/books/${created.entries[0].id}`);
         return;
       }
       // A repository that is there is filled (empty) or replaced (when the person said so); a new one is made with what was chosen.
@@ -162,15 +182,16 @@ export function AddBookPage() {
       failureOwner.current = existingTarget?.owner ?? ownerOf(repoChoices) ?? "";
       setProgress({ step: "repository" });
       // The template is a chunk of its own (about 400 KB): it is fetched here, when a repository is made, and by no other page.
-      const { loadBookTemplate, composeCompleteBookFiles } = await import("@/narrarium/bookTemplate");
-      const files = composeCompleteBookFiles(await loadBookTemplate(), { title, language: settings.ui.language, files: startSize ? presetOutlineFiles(startSize) : undefined });
+      const { loadBookTemplate } = await import("@/narrarium/bookTemplate");
+      const plan = planNewProject(await loadBookTemplate(), { title, language: settings.ui.language, books }, new Date());
+      if (plan.problems.length) throw new Error(plan.problems.join("; "));
       const result = await createCompleteBookRepository({
         token: activeToken,
         owner: existingTarget ? existingTarget.owner : ownerOf(repoChoices),
         name: repoName,
         description: `Narrarium book: ${title}`,
         visibility: repoChoices.visibility,
-        files,
+        files: plan.files,
         existing: existingTarget ? (existingTarget.overwrite ? "overwrite" : "empty") : retry ? "empty" : "error",
         pages: !existingTarget && repoChoices.pages ? "enable" : "skip",
         // A protected reader: the first password is put in place before the workflow lands, so that the first publication already asks for it.
@@ -178,12 +199,10 @@ export function AddBookPage() {
         onProgress: setProgress,
       });
       readerSetup.settle(result);
-      const entry = bookEntry({ owner: result.owner, repo: result.repo, name: title, activeBranch: result.defaultBranch, startPreset: startSize ?? undefined });
-      patchSettings({ books: [...settings.books, entry] });
-      setCreated({ result, bookId: entry.id });
+      const entries = entriesForPlan(plan.entities, entryBase({ owner: result.owner, repo: result.repo, activeBranch: result.defaultBranch }), { projectTitle: plan.manifest.title, newId: () => crypto.randomUUID(), now: new Date() });
+      patchSettings({ books: [...settings.books, ...entries] });
+      setCreated({ result, bookId: entries[0].id });
       await save();
-      // A book created on GitHub for a saga is brought to this device (its working copy), then joins the saga.
-      if (sagaJoin.saga) void sagaJoin.join(entry, { token: activeToken, branch: result.defaultBranch });
     } catch (err) {
       if (storageMode === "github") setFailure(isBookRepositoryError(err) ? err : new BookRepositoryError(err instanceof TypeError ? "network" : "unknown", { cause: err }));
       else setCreateError(String(err));
@@ -193,9 +212,9 @@ export function AddBookPage() {
     }
   }
 
-  const connectsBook = storageMode === "github" && decision?.outcome?.kind === "connect-book";
+  const connectsBook = destination === "new" && storageMode === "github" && decision?.outcome?.kind === "connect-book";
   const action = decision ? decisionAction(decision) : "create";
-  const submitDisabled = creatingRepo || (storageMode === "local-only" ? !newBookTitle.trim() : !activeToken || !decision?.ready || (!connectsBook && !newBookTitle.trim()));
+  const submitDisabled = creatingRepo || (destination === "existing" ? !newBookTitle.trim() || !projectChoice : storageMode === "local-only" ? !newBookTitle.trim() : !activeToken || !decision?.ready || (!connectsBook && !newBookTitle.trim()));
 
   async function handleDeleteEmptyRepository() {
     const empty = failure?.repository;
@@ -216,10 +235,22 @@ export function AddBookPage() {
         </p>
       </div>
 
-      <SagaJoinNotice requested={sagaJoin.requested} saga={sagaJoin.saga} />
-      <SagaJoinStatus saga={sagaJoin.saga} state={sagaJoin.state} />
+      {projects.length > 0 && (
+        <fieldset className="grid gap-2">
+          <legend className="text-sm font-medium">{t("project.add.destination.label")}</legend>
+          <div className="flex flex-col gap-2 sm:flex-row" role="radiogroup" aria-label={t("project.add.destination.label")}>
+            {(["new", "existing"] as const).map((value) => (
+              <label key={value} className={`flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${destination === value ? "border-primary bg-primary/5" : "border-layer"}`}>
+                <input type="radio" name="add-book-destination" className="h-4 w-4" checked={destination === value} onChange={() => { setDestination(value); setCreateError(null); setAddedToProject(null); }} />
+                {t(`project.add.destination.${value}`)}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{t(destination === "new" ? "project.add.destination.newHint" : "project.add.destination.existingHint")}</p>
+        </fieldset>
+      )}
 
-      {storageMode === "github" && noDefaultToken && (
+      {destination === "new" && storageMode === "github" && noDefaultToken && (
         <Alert variant="destructive">
           <AlertDescription>
             {t("addBook.noDefaultToken")}{" "}
@@ -231,16 +262,16 @@ export function AddBookPage() {
         </Alert>
       )}
 
-      <div className="grid gap-2 sm:max-w-xs">
+      {destination === "new" && <div className="grid gap-2 sm:max-w-xs">
         <Label>{settings.ui.language === "it" ? "Archiviazione" : "Storage"}</Label>
         <Select value={storageMode} onValueChange={(value) => setStorageMode(value as "local-only" | "github")}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="local-only">{settings.ui.language === "it" ? "Solo questo dispositivo" : "This device only"}</SelectItem><SelectItem value="github">GitHub</SelectItem></SelectContent>
         </Select>
-      </div>
+      </div>}
 
       {/* Token picker */}
-      {storageMode === "github" && <div className="grid gap-2">
+      {destination === "new" && storageMode === "github" && <div className="grid gap-2">
         <Label>{t("addBook.tokenToUse")}</Label>
         <Select value={selectedToken} onValueChange={setSelectedToken}>
           <SelectTrigger className="w-full sm:max-w-xs">
@@ -286,18 +317,48 @@ export function AddBookPage() {
         )}
       </div>}
 
-      {created ? <GitHubCreateResult result={created.result} onOpenBook={() => navigate(`/app/books/${created.bookId}`)} reader={readerSetup.view(created.result, (next) => setCreated({ ...created, result: next }))} /> : sagaJoin.state.phase !== "failed" && <Card>
+      {addedToProject && (
+        <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+          <span>{t("project.add.added", { book: addedToProject.title, project: addedToProject.project })}</span>
+          <Link to={`/app/books/${addedToProject.bookId}`} className="font-medium underline underline-offset-4">{t("project.add.openBook")}</Link>
+        </div>
+      )}
+
+      {created ? <GitHubCreateResult result={created.result} onOpenBook={() => navigate(`/app/books/${created.bookId}`)} reader={readerSetup.view(created.result, (next) => setCreated({ ...created, result: next }))} /> : <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Plus className="h-5 w-5" />{t("addBook.createNew")}</CardTitle>
-          <CardDescription>{t("addBook.createNewDescription")}</CardDescription>
+          <CardTitle className="flex items-center gap-2"><Plus className="h-5 w-5" />{destination === "existing" ? t("project.add.cardTitle") : t("addBook.createNew")}</CardTitle>
+          <CardDescription>{destination === "existing" ? t("project.add.cardDescription") : t("addBook.createNewDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-2 sm:max-w-md">
             <Label htmlFor="add-book-title">{t("addBook.bookTitle")}</Label>
             <Input id="add-book-title" value={newBookTitle} onChange={(e) => setNewBookTitle(e.target.value)} placeholder={t("addBook.bookTitlePlaceholder")} />
           </div>
+          {destination === "existing" && (
+            <div className="grid gap-3 sm:max-w-md">
+              <div className="grid gap-2">
+                <Label htmlFor="add-book-project">{t("project.add.project.label")}</Label>
+                <Select value={projectChoice} onValueChange={(value) => { setProjectChoice(value); setSagaChoice("none"); }}>
+                  <SelectTrigger id="add-book-project" className="[@media(pointer:coarse)]:h-11"><SelectValue placeholder={t("project.add.project.placeholder")} /></SelectTrigger>
+                  <SelectContent>{projects.map((project) => <SelectItem key={project.projectId} value={project.projectId}>{project.title}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              {(projects.find((project) => project.projectId === projectChoice)?.sagas.length ?? 0) > 0 && (
+                <div className="grid gap-2">
+                  <Label htmlFor="add-book-saga">{t("project.add.saga.label")}</Label>
+                  <Select value={sagaChoice} onValueChange={setSagaChoice}>
+                    <SelectTrigger id="add-book-saga" className="[@media(pointer:coarse)]:h-11"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t("project.add.saga.none")}</SelectItem>
+                      {projects.find((project) => project.projectId === projectChoice)?.sagas.filter((saga) => saga.bookUid).map((saga) => <SelectItem key={saga.id} value={saga.bookUid as string}>{saga.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+          )}
           {!connectsBook && <StartSizePicker value={startSize} onChange={setStartSize} />}
-          {storageMode === "github" && (
+          {destination === "new" && storageMode === "github" && (
             <GitHubRepositoryPicker
               context="add"
               token={activeToken}
@@ -314,11 +375,11 @@ export function AddBookPage() {
             />
           )}
           {createError && <Alert variant="destructive"><AlertDescription>{createError}</AlertDescription></Alert>}
-          {storageMode === "github" && <GitHubCreateProgress progress={progress} busy={creatingRepo} />}
+          {destination === "new" && storageMode === "github" && <GitHubCreateProgress progress={progress} busy={creatingRepo} />}
           {failure && <GitHubCreateFailure error={failure} owner={failureOwner.current} accountLogin={preflightLogin(preflight)} repo={decision?.name ?? ""} busy={creatingRepo} onRetry={() => void handleCreateNewBook(true)} onDelete={handleDeleteEmptyRepository} />}
           <Button className="w-full sm:w-fit [@media(pointer:coarse)]:h-11" onClick={() => void handleCreateNewBook()} disabled={submitDisabled}>
-            {creatingRepo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : storageMode === "local-only" ? <HardDrive className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
-            {creatingRepo ? t("addBook.creatingRepo") : storageMode === "local-only" ? (settings.ui.language === "it" ? "Crea libro locale" : "Create local book") : action === "create" ? t("addBook.createRepo") : t(`github.picker.action.${action}`)}
+            {creatingRepo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : destination === "new" && storageMode === "local-only" ? <HardDrive className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
+            {creatingRepo ? t("addBook.creatingRepo") : destination === "existing" ? t("project.add.submit") : storageMode === "local-only" ? (settings.ui.language === "it" ? "Crea libro locale" : "Create local book") : action === "create" ? t("addBook.createRepo") : t(`github.picker.action.${action}`)}
           </Button>
         </CardContent>
       </Card>}

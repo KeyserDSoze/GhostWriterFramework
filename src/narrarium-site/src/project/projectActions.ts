@@ -7,9 +7,10 @@ import {
   type BookStore,
   type ProjectManifest,
 } from "narrarium-engine";
-import { workingCopyOwnerId } from "@/repository/bookLocator";
 import type { BookEntry } from "@/types/settings";
 import { entriesOfProject, projectKeyOf, projectOwnerEntry } from "@/project/projectCatalog";
+
+export { sameProject } from "@/project/projectCatalog";
 import type { ProjectFileSpec } from "@/project/projectFiles";
 import { reconcileLibrary, type LibraryReconciliation } from "@/project/projectLibrary";
 import {
@@ -253,24 +254,20 @@ export interface LibraryHealing extends LibraryReconciliation {
 /**
  * Heals the library from `project.md` (the truth): a book or a saga the project lists and the library lacks gets an entry (made on a device that has the
  * repository, or by another one), an entry whose folder was renamed or whose uid or title cache is missing is corrected. Entries the project does not list
- * are reported (`orphans`) and never removed. Writes nothing when there is nothing to heal.
+ * are reported (`orphans`) and never removed. Writes nothing when there is nothing to heal. `addMissing: false` only corrects the cache and lists what is missing
+ * (`missing`), for a page that asks the author before it adds entries.
  */
-export async function healLibrary(ports: ProjectPorts, entry: BookEntry): Promise<LibraryHealing> {
+export async function healLibrary(ports: ProjectPorts, entry: BookEntry, options: { addMissing?: boolean } = {}): Promise<LibraryHealing> {
   const project = await openProject(ports, entry);
   if (!project.manifest) return { missing: [], fixes: [], orphans: [], added: [], corrected: 0 };
   const reconciliation = reconcileLibrary(project.manifest, project.entries);
   const sagaEntryIds: Record<string, string> = {};
   for (const item of project.entries) if (item.kind === "saga" && item.bookUid) sagaEntryIds[`saga:${item.bookUid}`] = item.id;
   const entities: PlannedEntity[] = reconciliation.missing.map((missing) => ({ kind: missing.kind, uid: missing.item.uid, folder: missing.item.folder, root: missing.root, title: missing.item.title }));
-  const added = entriesForPlan(entities, entryBaseOf(project.owner), { projectTitle: project.manifest.title, newId: ports.newId, now: ports.now(), ownerId: project.projectId, sagaEntryIds });
+  const added = options.addMissing === false ? [] : entriesForPlan(entities, entryBaseOf(project.owner), { projectTitle: project.manifest.title, newId: ports.newId, now: ports.now(), ownerId: project.projectId, sagaEntryIds });
   if (reconciliation.fixes.length) await ports.updateBooks(reconciliation.fixes.map((fix) => ({ id: fix.id, set: fix.set })));
   if (added.length) await ports.addBooks(added);
   return { ...reconciliation, added, corrected: reconciliation.fixes.length };
-}
-
-/** Whether two entries share one repository's working copy (the same project). */
-export function sameProject(left: BookEntry, right: BookEntry): boolean {
-  return workingCopyOwnerId(left) === workingCopyOwnerId(right) && Boolean(left.root) && Boolean(right.root);
 }
 
 export type { ProjectFileSpec };

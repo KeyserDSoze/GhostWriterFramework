@@ -40,8 +40,8 @@ test("the sagas speak both languages, with the same keys, no empty text and the 
 });
 
 test("the Italian of the sagas is written in Italian, not copied from English", () => {
-  // «Saga», «Prequel» and «Volume» are Italian words too; «{{book}}»: {{text}} has no word to translate.
-  const same = new Set(["saga.kind", "saga.page.eyebrow", "saga.relation.prequel", "saga.page.count_one", "saga.page.volumes.place", "saga.page.issues.about"]);
+  // «Saga», «Prequel» and «Volume» are Italian words too; «{{book}}»: {{text}} has no word to translate; «Marta» is the name of an example book.
+  const same = new Set(["saga.kind", "saga.page.eyebrow", "saga.relation.prequel", "saga.page.count_one", "saga.page.volumes.place", "saga.page.issues.about", "saga.page.add.newPlaceholder"]);
   assert.deepEqual([...english].filter(([key, value]) => !same.has(key) && italian.get(key) === value).map(([key]) => key), []);
   assert.equal(sagaIt.saga.library.newSaga, "Nuova saga");
   assert.equal(sagaIt.saga.library.newBook, "Nuovo libro");

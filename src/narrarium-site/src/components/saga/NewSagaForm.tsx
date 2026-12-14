@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Library, Loader2 } from "lucide-react";
 import "@/i18n/saga";
+import "@/i18n/project";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,12 +14,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { useSettings } from "@/drive/useSettings";
 import { useSettingsStore } from "@/store/settingsStore";
 import { sagaPageHref } from "@/saga/sagaCatalog";
+import { libraryProjects } from "@/project/projectCatalog";
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
- * The creation of a saga (the page that adds a book, with `?kind=saga`): its title, its language and its description. It is kept on this device like a
- * local book, and can be published to GitHub later as a book is; its page opens once it is created.
+ * The creation of a saga (the page that adds a book, with `?kind=saga`): its title, its language and its description. A saga lives in a project: a new one
+ * (kept on this device like a local book, and published to GitHub later as a book is) or the project of `?project=<id>`, where the saga is added in one commit.
+ * Its page opens once it is created.
  */
 export function NewSagaForm() {
   const { t, i18n } = useTranslation();
@@ -26,6 +29,8 @@ export function NewSagaForm() {
   const { save } = useSettings();
   const interfaceLanguage = useSettingsStore((state) => state.settings.ui.language);
   const id = useId();
+  const [searchParams] = useSearchParams();
+  const target = libraryProjects(useSettingsStore((state) => state.settings.books)).find((project) => project.projectId === searchParams.get("project"));
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [language, setLanguage] = useState<string>(() => (i18n.resolvedLanguage?.split("-")[0] ?? interfaceLanguage ?? "en") === "it" ? "it" : "en");
@@ -39,6 +44,17 @@ export function NewSagaForm() {
     setError(null);
     try {
       // The operations of the sagas (and the engine's manifest) load when a saga is created, not with the page.
+      if (target) {
+        const { addSagaToProject, browserProjectPorts } = await import("@/project/projectActions");
+        const outcome = await addSagaToProject(browserProjectPorts({ save }), target.owner, { title, description, language });
+        if (outcome.status !== "done") {
+          setError(t("saga.create.failed", { reason: outcome.status === "refused" ? (outcome.reason === "working-copy-missing" ? t("project.page.noWorkingCopy") : outcome.detail ?? outcome.reason) : outcome.status === "failed" ? outcome.detail : t("project.page.result.conflict") }));
+          setBusy(false);
+          return;
+        }
+        navigate(sagaPageHref(outcome.entries[0].id));
+        return;
+      }
       const { browserSagaPorts, createSagaProject } = await import("@/saga/sagaActions");
       const { entry } = await createSagaProject(browserSagaPorts({ save }), { title, language, description });
       navigate(sagaPageHref(entry.id));
@@ -57,7 +73,7 @@ export function NewSagaForm() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Library className="h-5 w-5" aria-hidden="true" />{t("saga.create.card")}</CardTitle>
-          <CardDescription>{t("saga.create.storage")}</CardDescription>
+          <CardDescription>{target ? t("project.newSaga.inProject", { project: target.title }) : t("saga.create.storage")}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">

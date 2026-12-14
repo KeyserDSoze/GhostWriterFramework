@@ -1,23 +1,25 @@
-import { workingCopyOwnerId } from "@/repository/bookLocator";
 import {
   BOOK_FILE,
   BookConflictError,
   FrontmatterError,
+  SAGA_FILE,
   SagaManifestError,
-  addBookToSaga,
   bookSagaLinkChanges,
   findSagaBook,
-  linkBookToSaga,
   newSagaManifest,
-  newUid,
   parseMarkdown,
+  projectAddVolume,
+  projectCommit,
+  projectRemoveVolume,
   readBookSagaLink,
+  readProjectManifest,
+  readSagaManifest,
   removeBookFromSaga,
   renderMarkdown,
   reorderSagaBooks,
   sagaBookUid,
   sagaManifestChanges,
-  unlinkBookFromSaga,
+  serializeProjectManifest,
   updateSagaBook,
   type BookFileChange,
   type SagaBookPatch,
@@ -28,13 +30,14 @@ import {
   type SagaOrderField,
 } from "narrarium-engine";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
-import { createLocalOnlyBookRepository, ensureLocalBookStructure } from "@/repository/repositoryService";
-import { currentRepositoryScopeIdentity } from "@/repository/repositoryOperationScope";
+import { createProject } from "@/project/projectActions";
+import { createLocalOnlyProjectRepository } from "@/repository/repositoryService";
 import type { BookEntry } from "@/types/settings";
-import { isSagaEntry, sagaOfBook } from "@/saga/sagaCatalog";
-import { bookTitleOf, moveInReadingOrder, sagaBookFile, sagaRepositoryFiles, setPublicationPlace } from "@/saga/sagaModel";
+import { isSagaEntry } from "@/saga/sagaCatalog";
+import { bookTitleOf, moveInReadingOrder, sagaBookFile, setPublicationPlace } from "@/saga/sagaModel";
 import type { SagaPorts } from "@/saga/sagaPorts";
-import { readOtherSagas, type SagaIssue, type SagaProject, type SagaRepair } from "@/saga/sagaView";
+import { sameProject } from "@/project/projectCatalog";
+import type { SagaIssue, SagaProject, SagaRepair } from "@/saga/sagaView";
 
 export { browserSagaPorts, type SagaPorts } from "@/saga/sagaPorts";
 export { SagaWorkingCopyMissingError, loadSagaView, openSagaProject, type SagaProject, type SagaView } from "@/saga/sagaView";
@@ -54,6 +57,7 @@ export { SagaWorkingCopyMissingError, loadSagaView, openSagaProject, type SagaPr
 export type SagaRefusal =
   | { reason: "is-saga" }
   | { reason: "other-saga"; saga?: string }
+  | { reason: "other-repository" }
   | { reason: "already" }
   | { reason: "book-not-here" }
   | { reason: "book-unreadable"; detail: string }
@@ -109,30 +113,34 @@ async function applyToManifest(project: SagaProject, result: SagaOperationResult
 // ─── The saga itself ────────────────────────────────────────────────────────
 
 /**
- * A new saga kept on this device, like a local book: its own repository (the scaffold of a local book, with a `book.md` of kind saga, `saga.md` and the
- * Bible), and its entry of kind saga in the library. It can be published to GitHub later, as a book is. A title is required (`SagaManifestError`).
+ * A new saga kept on this device: a project that holds a saga (and no book yet): `project.md`, `README.md` and the saga's folder (`saga.md`, its `book.md` of kind
+ * saga, the Bible), and its entry of kind saga in the library. It can be published to GitHub later, as a book is. A title is required (`ProjectPlanError`).
+ * The same function the «New saga» form and the Copilot run; a project with books too is `createProject`.
  */
 export async function createSagaProject(ports: SagaPorts, input: { title: string; language: string; description?: string }): Promise<{ entry: BookEntry; manifest: SagaManifest }> {
-  const manifest = newSagaManifest({ title: input.title, language: input.language, description: input.description });
-  const localRepositoryId = crypto.randomUUID();
-  const entry: BookEntry = {
-    id: crypto.randomUUID(),
-    kind: "saga",
-    storageMode: "local-only",
-    localRepositoryId,
-    owner: "",
-    repo: "",
-    name: manifest.title,
-    tokenIndex: null,
-    activeBranch: `local:${localRepositoryId}`,
-    addedAt: ports.now().toISOString(),
-  };
-  await createLocalOnlyBookRepository({ book: entry, accountIdentity: localWorkspaceScope(), title: manifest.title, language: manifest.language, files: sagaRepositoryFiles(manifest) });
-  await ports.addBook(entry);
-  return { entry, manifest };
+  const created = await createProject(
+    {
+      books: () => ports.books(),
+      addBooks: async (entries) => { for (const entry of entries) await ports.addBook(entry); },
+      updateBooks: (changes) => ports.updateBooks(changes),
+      openProjectStore: (entry) => ports.openProjectStore(entry),
+      createLocalRepository: async (owner, files) => { await createLocalOnlyProjectRepository({ book: owner, accountIdentity: localWorkspaceScope(), files }); },
+      loadTemplate: async () => (await import("@/narrarium/bookTemplate")).loadBookTemplate(),
+      now: () => ports.now(),
+      newId: () => crypto.randomUUID(),
+    },
+    { storage: "local-only", title: input.title, language: input.language, description: input.description, saga: { title: input.title, description: input.description } },
+  );
+  const entry = created.entries[0];
+  const store = await ports.openStore(entry);
+  const file = store ? await store.read(SAGA_FILE) : null;
+  return { entry, manifest: readSagaManifest(file?.content).value };
 }
 
-/** The title and the description of the saga, in `saga.md` and in its `book.md` (one commit), and its name in the library. */
+/**
+ * The title and the description of the saga, in `saga.md` and in its `book.md`, and its title in `project.md` when the saga is in a project (one commit), and
+ * its name in the library.
+ */
 export async function renameSaga(ports: SagaPorts, project: SagaProject, input: { title: string; description: string }): Promise<SagaOutcome> {
   const title = input.title.trim();
   const description = input.description.trim();
@@ -147,8 +155,29 @@ export async function renameSaga(ports: SagaPorts, project: SagaProject, input: 
   } else {
     bookChanges.push({ path: BOOK_FILE, content: sagaBookFile({ title, language: project.manifest.language, description }), expectedHash: null });
   }
-  const written = await writeManifest(project, { ...project.manifest, title, description }, `Saga: «${title}»`, title, bookChanges);
-  if (written) return written;
+  const message = `Saga: «${title}»`;
+  const root = project.entry.root;
+  const projectStore = root ? await ports.openProjectStore(project.entry) : null;
+  const projectFile = projectStore ? await projectStore.read("project.md") : null;
+  if (root && projectStore && projectFile) {
+    // In a project the saga's title is also cached in project.md: all three files change in one commit.
+    try {
+      const reading = readProjectManifest(projectFile.content);
+      const sagaChanges = [...sagaManifestChanges(project.file, { ...project.manifest, title, description }), ...bookChanges].map((change) => ({ root, change }));
+      const changes = [...sagaChanges];
+      if (reading.manifest && project.manifest.uid) {
+        const sagas = reading.manifest.sagas.map((item) => (item.uid === project.manifest!.uid ? { ...item, title } : item));
+        const next = serializeProjectManifest({ ...reading.manifest, sagas });
+        if (next !== projectFile.content) changes.push({ root: "", change: { path: "project.md", content: next, expectedHash: projectFile.hash } });
+      }
+      if (changes.length) await projectCommit(projectStore, changes, message);
+    } catch (error) {
+      return writeFailure(error, title);
+    }
+  } else {
+    const written = await writeManifest(project, { ...project.manifest, title, description }, message, title, bookChanges);
+    if (written) return written;
+  }
   if (project.entry.name !== title) {
     try {
       await ports.updateBooks([{ id: project.entry.id, set: { name: title } }]);
@@ -177,18 +206,9 @@ export async function writeSagaManifest(project: SagaProject): Promise<SagaOutco
 // ─── The volumes ────────────────────────────────────────────────────────────
 
 /**
- * Brings to this device the working copy of a book that was just created on GitHub (what opening it would do), so that it can join a saga: a saga
- * names a book by the uid of its `book.md`, which is read and written in the working copy.
- */
-export async function bringWorkingCopy(book: BookEntry, input: { token: string; branch: string }): Promise<void> {
-  await ensureLocalBookStructure({ bookId: workingCopyOwnerId(book), book, token: input.token, accountIdentity: currentRepositoryScopeIdentity(), branch: input.branch });
-}
-
-/**
- * Adds a book of the library to the saga, as its last volume in reading order. Refused when the book is a saga, belongs to another saga (its `book.md`,
- * another saga of this device that lists it, or the library for a saga this device cannot read), or is not on this device. Then, in this order: the
- * book gets a uid when it has none (alone, so that the saga only ever names a book by a uid the book carries), the saga lists it, the book's `book.md`
- * names the saga, the library caches it. Each step that is already done is skipped: run again, it completes a link done by half.
+ * Adds a book of the same project to the saga, as its last volume in reading order: ONE commit that writes `saga.md` (the volume) and the book's `book.md`
+ * (`saga:` back-link), so the two sides cannot disagree. Refused when the book is a saga, belongs to another saga, or lives in another repository (a saga's
+ * volumes are the books of its project: a new book is made in the project, `addBookToProject`). Run again, it completes a link done by half.
  */
 export async function addExistingBookToSaga(ports: SagaPorts, project: SagaProject, book: BookEntry): Promise<SagaOutcome> {
   const saga = project.entry;
@@ -197,77 +217,79 @@ export async function addExistingBookToSaga(ports: SagaPorts, project: SagaProje
   if (isSagaEntry(current)) return refused(title, { reason: "is-saga" });
   const manifest = project.manifest;
   if (!manifest || !project.file) return refused(title, { reason: "no-manifest" });
-  const sagaRef = manifest.id;
-  const store = await ports.openStore(current);
-  if (!store) return refused(title, { reason: "book-not-here" });
-  const file = await store.read(BOOK_FILE);
+  if (!sameProject(saga, current)) return refused(title, { reason: "other-repository" });
+  const [store, bookStore] = await Promise.all([ports.openProjectStore(saga), ports.openStore(current)]);
+  if (!store || !bookStore) return refused(title, { reason: "book-not-here" });
+  const file = await bookStore.read(BOOK_FILE);
   if (!file) return refused(title, { reason: "book-unreadable", detail: "the book has no book.md" });
   const reading = readBookSagaLink(file.content);
   if (reading.problems.length) return refused(title, { reason: "book-unreadable", detail: reading.problems.join("; ") });
   title = bookTitleOf(file.content) ?? title;
+  const uid = reading.value.uid ?? current.bookUid;
+  if (!uid) return refused(title, { reason: "book-unreadable", detail: "the book has no uid" });
+  if (reading.value.saga && reading.value.saga !== manifest.id) return refused(title, { reason: "other-saga" });
+  if (findSagaBook(manifest, uid) && reading.value.saga === manifest.id && current.sagaId === saga.id) return refused(title, { reason: "already" });
 
-  // One saga at a time: what the book's own file says, what the other sagas of this device list, and the library for a saga this device cannot read.
-  const others = await readOtherSagas(ports, saga.id);
-  if (reading.value.saga && reading.value.saga !== sagaRef) {
-    const named = others.find((other) => other.manifest.id === reading.value.saga)?.entry.name;
-    return refused(title, { reason: "other-saga", ...(named ? { saga: named } : {}) });
-  }
-  const known = reading.value.uid;
-  const lister = known ? others.find((other) => findSagaBook(other.manifest, known)) : undefined;
-  if (lister) return refused(title, { reason: "other-saga", saga: lister.entry.name });
-  const cached = sagaOfBook(ports.books(), current);
-  if (cached && cached.id !== saga.id && !others.some((other) => other.entry.id === cached.id)) return refused(title, { reason: "other-saga", saga: cached.name });
-  if (known && findSagaBook(manifest, known) && reading.value.saga === sagaRef && current.sagaId === saga.id) return refused(title, { reason: "already" });
-
-  // The book's identity first, when it has none: linked and unlinked again by the engine, its book.md gains the uid and keeps everything else as written.
-  let uid = known;
-  if (!uid) {
-    uid = newUid("book");
-    const linked = linkBookToSaga(file.content, { sagaRef, bookUid: uid });
-    if ("problem" in linked) return refused(title, { reason: "book-unreadable", detail: linked.problem });
-    try {
-      await store.commit([{ path: BOOK_FILE, content: unlinkBookFromSaga(linked.content).content, expectedHash: file.hash }], `Give «${title}» a stable identity (uid)`);
-    } catch (error) {
-      return { status: "failed", title, detail: reasonOf(error) };
-    }
-  }
-
-  // 1. The saga.
-  let next = manifest;
-  if (!findSagaBook(manifest, uid)) {
-    const added = addBookToSaga(manifest, { ref: `book:${uid}`, title }, ports.now());
-    if (added.problems.length) return refused(title, { reason: "manifest", detail: added.problems.join("; ") });
-    const written = await writeManifest(project, added.manifest, `Saga: add «${title}»`, title);
-    if (written) return written;
-    next = added.manifest;
-  }
-  const order = findSagaBook(next, uid)?.readingOrder;
-
-  // 2. The book.
+  const result = projectAddVolume({ saga: { root: saga.root as string, file: project.file }, book: { root: current.root as string, file }, bookUid: uid, title, now: ports.now() });
+  if (result.problems.length) return refused(title, { reason: "manifest", detail: result.problems.join("; ") });
   try {
-    const link = bookSagaLinkChanges(await store.read(BOOK_FILE), { sagaRef, bookUid: uid });
-    if ("problem" in link) return halfDone(title, "book", link.problem, { order });
-    if (link.changes.length) await store.commit(link.changes, `«${title}» is a volume of the saga «${next.title}»`);
+    if (result.changes.length) await projectCommit(store, result.changes, `Saga: add «${title}»`);
   } catch (error) {
-    return halfDone(title, "book", reasonOf(error), { order });
+    return writeFailure(error, title);
   }
-
-  // 3. The library.
+  // The library's cache of the membership (derived from the files): a failure is a warning, the repair or the next opening sets it.
   if (current.sagaId !== saga.id) {
     try {
       await ports.updateBooks([{ id: current.id, set: { sagaId: saga.id } }]);
     } catch (error) {
-      return halfDone(title, "catalog", reasonOf(error), { order });
+      return halfDone(title, "catalog", reasonOf(error), { order: result.order });
     }
   }
-  return { status: "done", title, ...(order !== undefined ? { order } : {}) };
+  return { status: "done", title, ...(result.order !== undefined ? { order: result.order } : {}) };
 }
 
 /**
- * Takes a volume out of the saga: the saga moves it to the history of its removed volumes, the book's `book.md` stops naming the saga (its uid stays),
- * the library stops showing it in the saga. The book's repository and every file of it stay. Run again, it completes a removal done by half.
+ * Takes a volume out of the saga. A book of the saga's own project: ONE commit writes `saga.md` (the volume moves to the history of the removed ones) and the
+ * book's `book.md` (it stops naming the saga; its uid stays). The book and every file of it stay. A volume that lives in another repository (a saga of the old
+ * layout, schema 1) is taken out by `removeVolumeFromLinkedSaga`, which writes its three places one after the other.
  */
 export async function removeVolumeFromSaga(ports: SagaPorts, project: SagaProject, volume: { ref: string; book?: BookEntry; title?: string }): Promise<SagaOutcome> {
+  const manifest = project.manifest;
+  const uid = sagaBookUid(volume.ref);
+  const listed = uid && manifest ? findSagaBook(manifest, uid) : undefined;
+  const title = volume.title ?? listed?.title ?? volume.book?.name ?? volume.ref;
+  if (!manifest || !project.file) return refused(title, { reason: "no-manifest" });
+  if (!uid) return { status: "failed", title, detail: `«${volume.ref}» is not a book reference` };
+  const saga = project.entry;
+  const book = volume.book ? ports.books().find((entry) => entry.id === volume.book?.id) ?? volume.book : undefined;
+  if (!saga.root || (book && !sameProject(saga, book))) return removeVolumeFromLinkedSaga(ports, project, volume);
+
+  const store = await ports.openProjectStore(saga);
+  if (!store) return { status: "failed", title, detail: "the saga's working copy is not on this device" };
+  const bookStore = book ? await ports.openStore(book) : null;
+  const bookFile = bookStore ? await bookStore.read(BOOK_FILE) : null;
+  const result = projectRemoveVolume({ saga: { root: saga.root, file: project.file }, book: book && book.root ? { root: book.root, file: bookFile } : null, ref: volume.ref, now: ports.now() });
+  if (result.problems.length) return refused(title, { reason: "manifest", detail: result.problems.join("; ") });
+  try {
+    if (result.changes.length) await projectCommit(store, result.changes, `Saga: remove «${title}» (its folder is kept)`);
+  } catch (error) {
+    return writeFailure(error, title);
+  }
+  if (book && book.sagaId === saga.id) {
+    try {
+      await ports.updateBooks([{ id: book.id, set: { sagaId: undefined } }]);
+    } catch (error) {
+      return halfDone(title, "catalog", reasonOf(error));
+    }
+  }
+  return { status: "done", title };
+}
+
+/**
+ * The removal of a volume of a saga of the old layout: the saga and the book are two repositories, written one after the other (the saga, the book, the
+ * library), and an operation that stops half-way says which part is missing. Schema 1 only: it goes with the cross-repository saga.
+ */
+async function removeVolumeFromLinkedSaga(ports: SagaPorts, project: SagaProject, volume: { ref: string; book?: BookEntry; title?: string }): Promise<SagaOutcome> {
   const manifest = project.manifest;
   const uid = sagaBookUid(volume.ref);
   const listed = uid && manifest ? findSagaBook(manifest, uid) : undefined;

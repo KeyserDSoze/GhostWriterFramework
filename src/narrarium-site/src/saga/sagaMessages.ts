@@ -10,7 +10,7 @@ import type { SagaIssue } from "@/saga/sagaView";
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /** Which operation an outcome is of: it decides the words of a done or a half-done one. */
-export type SagaActionKind = "add" | "remove" | "repair-add" | "repair-remove" | "move" | "update" | "rename" | "manifest";
+export type SagaActionKind = "add" | "create" | "remove" | "repair-add" | "repair-remove" | "move" | "update" | "rename" | "manifest";
 
 export interface SagaMessage {
   tone: "success" | "warning" | "error";
@@ -29,6 +29,8 @@ export function sagaRefusalText(t: Translate, refusal: SagaRefusal, title: strin
       return t("saga.page.refusal.isSaga");
     case "other-saga":
       return refusal.saga ? t("saga.page.refusal.otherSaga", { book: title, saga: refusal.saga }) : t("saga.page.refusal.otherSagaUnknown", { book: title });
+    case "other-repository":
+      return t("saga.page.refusal.otherRepository", { book: title });
     case "already":
       return t("saga.page.refusal.already", { book: title });
     case "book-not-here":
@@ -63,6 +65,8 @@ export function sagaOutcomeMessage(t: Translate, action: SagaActionKind, outcome
       switch (action) {
         case "add":
           return { tone: "success", text: t("saga.page.result.added", { book, order: outcome.order ?? "" }) };
+        case "create":
+          return { tone: "success", text: t("saga.page.result.bookCreated", { book }) };
         case "remove":
           return { tone: "success", text: t("saga.page.result.removed", { book }) };
         case "repair-add":

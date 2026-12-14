@@ -21,29 +21,40 @@ import {
 } from "@/components/ui/dialog";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useSettings } from "@/drive/useSettings";
-import { type BookEntry } from "@/types/settings";
 import "@/i18n/saga";
-import { NEW_SAGA_HREF, isSagaEntry, sagaOfBook } from "@/saga/sagaCatalog";
+import { NEW_SAGA_HREF, sagaOfBook } from "@/saga/sagaCatalog";
+import { libraryItems, type LibraryProject } from "@/project/projectCatalog";
 
-// The sagas' cards read their volumes from the working copies: they load only for a library that has a saga.
+// The sagas' cards read their volumes from the working copies: they load only for a library that has a saga of the old layout. The projects' cards are a chunk
+// of their own as well, loaded only for a library that has a project with several books or a saga.
 const SagaShelf = lazy(() => import("@/components/saga/SagaShelf").then((module) => ({ default: module.SagaShelf })));
+const ProjectShelf = lazy(() => import("@/components/project/ProjectShelf").then((module) => ({ default: module.ProjectShelf })));
+
+/** What the removal dialog is about: one entry, or every entry of a project (the library forgets them; nothing is deleted from a repository). */
+interface Removal {
+  name: string;
+  ids: string[];
+}
 
 export function BooksPage() {
   const { t } = useTranslation();
   const { settings, patchSettings } = useSettingsStore();
   const { save } = useSettings();
   const books = settings.books;
-  const sagas = books.filter((entry) => isSagaEntry(entry));
-  const plainBooks = sagas.length ? books.filter((entry) => !isSagaEntry(entry)) : books;
+  const items = libraryItems(books);
+  const sagas = items.flatMap((item) => (item.kind === "saga" ? [item.entry] : []));
+  const projects = items.flatMap((item) => (item.kind === "project" ? [item.project] : []));
+  const plainBooks = items.flatMap((item) => (item.kind === "book" ? [item.entry] : []));
+  const hasShelf = sagas.length > 0 || projects.length > 0;
 
-  const [toDelete, setToDelete] = useState<BookEntry | null>(null);
+  const [toDelete, setToDelete] = useState<Removal | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   async function confirmDelete() {
     if (!toDelete) return;
     const previousBooks = settings.books;
     setDeleting(true);
-    patchSettings({ books: previousBooks.filter((b) => b.id !== toDelete.id) });
+    patchSettings({ books: previousBooks.filter((b) => !toDelete.ids.includes(b.id)) });
     try {
       await save();
       setToDelete(null);
@@ -85,11 +96,16 @@ export function BooksPage() {
         <>
         {sagas.length > 0 && (
           <Suspense fallback={null}>
-            <SagaShelf sagas={sagas} books={books} onRemove={setToDelete} />
+            <SagaShelf sagas={sagas} books={books} onRemove={(saga) => setToDelete({ name: saga.name, ids: [saga.id] })} />
+          </Suspense>
+        )}
+        {projects.length > 0 && (
+          <Suspense fallback={null}>
+            <ProjectShelf projects={projects} onRemove={(project: LibraryProject) => setToDelete({ name: project.title, ids: [...project.sagas, ...project.books].map((entry) => entry.id) })} />
           </Suspense>
         )}
         <div className="space-y-3">
-        {sagas.length > 0 && plainBooks.length > 0 && <h2 className="text-lg font-semibold">{t("saga.library.books")}</h2>}
+        {hasShelf && plainBooks.length > 0 && <h2 className="text-lg font-semibold">{t("saga.library.books")}</h2>}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {plainBooks.map((book) => {
             const saga = sagaOfBook(books, book);
@@ -137,7 +153,7 @@ export function BooksPage() {
               <button
                 onClick={(e) => {
                   e.preventDefault();
-                  setToDelete(book);
+                  setToDelete({ name: book.name, ids: [book.id] });
                 }}
                 className="absolute right-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-md bg-background/80 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive sm:hidden sm:group-hover:flex"
                 aria-label={t("books.removeAria", { name: book.name })}

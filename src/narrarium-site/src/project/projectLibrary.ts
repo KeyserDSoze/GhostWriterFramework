@@ -1,5 +1,6 @@
 import type { ProjectItem, ProjectManifest } from "narrarium-engine";
 import { projectRootOf } from "narrarium-engine";
+import type { PlannedEntity } from "@/project/projectModel";
 import type { BookEntry } from "@/types/settings";
 
 /**
@@ -68,4 +69,9 @@ export function reconcileLibrary(manifest: ProjectManifest, entries: readonly Bo
   }
   for (const candidate of items) if (!matched.has(candidate.item.uid)) missing.push(candidate);
   return { missing, fixes, orphans };
+}
+
+/** The books and sagas of a manifest as the entities a library entry is made of (a repository connected to the library, or entries the library lacks). */
+export function entitiesOfManifest(manifest: Pick<ProjectManifest, "books" | "sagas">): PlannedEntity[] {
+  return projectItems(manifest).map((entry): PlannedEntity => ({ kind: entry.kind, uid: entry.item.uid, folder: entry.item.folder, root: entry.root, title: entry.item.title }));
 }

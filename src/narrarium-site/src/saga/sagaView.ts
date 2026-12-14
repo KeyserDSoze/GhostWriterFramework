@@ -16,6 +16,7 @@ import {
   type SagaMembershipProblemKind,
 } from "narrarium-engine";
 import type { BookEntry } from "@/types/settings";
+import { sameProject } from "@/project/projectCatalog";
 import { bookEntries, cachedVolumes, isSagaEntry, sagaEntries, sagaOfBook } from "@/saga/sagaCatalog";
 import { bookTitleOf } from "@/saga/sagaModel";
 import type { SagaPorts } from "@/saga/sagaPorts";
@@ -133,17 +134,15 @@ export interface SagaView {
   /** In reading order. */
   volumes: SagaVolume[];
   issues: SagaIssue[];
-  /** The books of the library on this device that can join the saga: not a saga, in no saga, and readable. */
+  /** The books of the saga's own project that can join it: not a saga, in no saga, and readable. A book of another repository cannot (a new book is made in the project). */
   candidates: BookEntry[];
-  /** The books of the library in no saga whose working copy is not on this device: they can join only where it is. */
-  notHere: BookEntry[];
 }
 
 /** The saga, its volumes resolved through the library, what disagrees and what can be added: everything its page shows. */
 export async function loadSagaView(ports: SagaPorts, entry: BookEntry): Promise<SagaView> {
   const project = await openSagaProject(ports, entry);
   const library = bookEntries(ports.books()).filter((book) => book.id !== entry.id);
-  const [{ read, absent }, others] = await Promise.all([readLibraryBooks(ports, library), readOtherSagas(ports, entry.id)]);
+  const [{ read }, others] = await Promise.all([readLibraryBooks(ports, library), readOtherSagas(ports, entry.id)]);
   const manifest = project.manifest;
   const byUid = new Map<string, SagaLibraryBook>();
   for (const book of read) if (book.uid && !byUid.has(book.uid)) byUid.set(book.uid, book);
@@ -154,11 +153,10 @@ export async function loadSagaView(ports: SagaPorts, entry: BookEntry): Promise<
     const cached = sagaOfBook(ports.books(), book);
     return Boolean(cached && !readable.has(cached.id));
   };
-  const notHere = absent.filter((book) => !sagaOfBook(ports.books(), book));
   const free = (book: SagaLibraryBook, listed: ReadonlySet<string>) =>
     !book.sagaRef && !book.problems.length && !cachedElsewhere(book.entry) && !(book.uid && (listed.has(book.uid) || listedElsewhere.has(book.uid)));
   if (!manifest) {
-    return { project, volumes: [], issues: [], candidates: read.filter((book) => free(book, new Set())).map((book) => book.entry), notHere };
+    return { project, volumes: [], issues: [], candidates: read.filter((book) => free(book, new Set()) && sameProject(entry, book.entry)).map((book) => book.entry) };
   }
 
   const sagaRef = manifest.id;
@@ -200,8 +198,8 @@ export async function loadSagaView(ports: SagaPorts, entry: BookEntry): Promise<
     if (!named && !isListed) issues.push({ key: `catalog_stale:${book.entry.id}`, kind: "catalog_stale", book: book.entry, title: book.title ?? book.entry.name, repairs: ["clear-catalog"] });
   }
 
-  const candidates = read.filter((book) => free(book, listed)).map((book) => book.entry);
-  return { project, volumes, issues, candidates, notHere };
+  const candidates = read.filter((book) => free(book, listed) && sameProject(entry, book.entry)).map((book) => book.entry);
+  return { project, volumes, issues, candidates };
 }
 
 /** A saga as its card in the library shows it: its volumes in reading order, each with the book of the library it is when this device has it. */

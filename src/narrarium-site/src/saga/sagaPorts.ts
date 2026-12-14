@@ -1,5 +1,5 @@
 import type { BookStore } from "narrarium-engine";
-import { createBrowserBookStore } from "@/autopilot/browserStore";
+import { createBrowserBookStore, createRepositoryBookStore } from "@/autopilot/browserStore";
 import { resolveAuthoritativeBranch } from "@/github/branchRules";
 import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { getLocalRepository, listLocalRepositoriesByBook } from "@/repository/localRepository";
@@ -23,8 +23,10 @@ export interface SagaPorts {
   updateBooks(changes: ReadonlyArray<{ id: string; set: LibraryEntryPatch }>): Promise<void>;
   /** Adds an entry to the library and saves it; a save that fails is thrown, and the entry stays for the next save (as for a new book). */
   addBook(entry: BookEntry): Promise<void>;
-  /** The store of the working copy of a project on this device; `null` when this device has none. */
+  /** The store of the working copy of a project on this device, seen from the entry's folder (the saga's or the book's); `null` when this device has none. */
   openStore(entry: BookEntry): Promise<BookStore | null>;
+  /** The same working copy as a whole-repository store (root `""`): what a change across the folders of a project is committed to; `null` when this device has none. */
+  openProjectStore(entry: BookEntry): Promise<BookStore | null>;
   now(): Date;
 }
 
@@ -120,6 +122,10 @@ export function browserSagaPorts(options: BrowserSagaPortsOptions = {}): SagaPor
     async openStore(entry) {
       const branch = await workingCopyBranch(entry, options.branches?.[entry.id]);
       return branch ? createBrowserBookStore(entry, branch) : null;
+    },
+    async openProjectStore(entry) {
+      const branch = await workingCopyBranch(entry, options.branches?.[entry.id]);
+      return branch ? createRepositoryBookStore(entry, branch) : null;
     },
     now: options.now ?? (() => new Date()),
   };

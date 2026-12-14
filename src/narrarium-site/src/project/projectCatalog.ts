@@ -84,3 +84,22 @@ export function addBookToProjectHref(projectId: string, saga?: string): string {
 export function addSagaToProjectHref(projectId: string): string {
   return `/app/books/add?kind=saga&project=${encodeURIComponent(projectId)}`;
 }
+
+/** Whether two entries are in one project: the same repository, so the same working copy (a saga and a book that can be joined in one commit). */
+export function sameProject(left: Pick<BookEntry, "id" | "projectId" | "root">, right: Pick<BookEntry, "id" | "projectId" | "root">): boolean {
+  return Boolean(left.root) && Boolean(right.root) && projectKeyOf(left) === projectKeyOf(right);
+}
+
+/** Every project of the library, also one of a single book (the page that adds a book to a project lists them all). */
+export function libraryProjects(books: readonly BookEntry[]): LibraryProject[] {
+  const projects: LibraryProject[] = [];
+  const seen = new Set<string>();
+  for (const entry of books) {
+    if (!isProjectMember(entry) || seen.has(projectKeyOf(entry))) continue;
+    const key = projectKeyOf(entry);
+    seen.add(key);
+    const members = entriesOfProject(books, key);
+    projects.push({ projectId: key, title: projectTitleOf(members), owner: projectOwnerEntry(members, key) as BookEntry, sagas: members.filter((member) => member.kind === "saga"), books: members.filter((member) => member.kind !== "saga") });
+  }
+  return projects;
+}

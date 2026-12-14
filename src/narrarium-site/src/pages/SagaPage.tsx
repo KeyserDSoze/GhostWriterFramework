@@ -17,6 +17,8 @@ import { SagaRemoveDialog } from "@/components/saga/SagaRemoveDialog";
 import { SagaVolumeEditor } from "@/components/saga/SagaVolumeEditor";
 import { SagaVolumeList } from "@/components/saga/SagaVolumeList";
 import { useSettings } from "@/drive/useSettings";
+import { addBookToProject, browserProjectPorts } from "@/project/projectActions";
+import { projectPageHref } from "@/project/projectCatalog";
 import { useBookStructure } from "@/hooks/useBookStructure";
 import { cn } from "@/lib/utils";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -57,6 +59,7 @@ export function SagaPage() {
   const { structure, error, reload } = useBookStructure(bookId);
   const branch = structure?.loadedBranch;
   const ports = useMemo(() => (bookId && isSaga ? browserSagaPorts({ save, branches: branch ? { [bookId]: branch } : {} }) : null), [bookId, isSaga, branch, save]);
+  const projectPorts = useMemo(() => (bookId && isSaga ? browserProjectPorts({ save, branches: branch ? { [bookId]: branch } : {} }) : null), [bookId, isSaga, branch, save]);
   const [view, setView] = useState<SagaView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -110,6 +113,25 @@ export function SagaPage() {
     return done;
   }
 
+  /** A new book in the saga's project, joined to the saga in the same commit. */
+  async function createVolume(title: string) {
+    if (!view?.project.manifest || !projectPorts || !entry) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const outcome = await addBookToProject(projectPorts, entry, { title, sagaUid: view.project.manifest.uid });
+      if (outcome.status === "done") setMessage({ tone: outcome.warning ? "warning" : "success", text: outcome.warning ? t("saga.page.result.addedHalfCatalog", { book: title, reason: outcome.warning }) : t("saga.page.result.bookCreated", { book: title }) });
+      else if (outcome.status === "conflict") setMessage({ tone: "error", text: t("saga.page.result.conflict"), reload: true });
+      else if (outcome.status === "failed") setMessage({ tone: "error", text: t("saga.page.result.failed", { reason: outcome.detail }) });
+      else setMessage({ tone: "error", text: t("saga.page.result.failed", { reason: outcome.detail ?? outcome.reason }) });
+    } catch (cause) {
+      setMessage(sagaErrorMessage(t, cause));
+    } finally {
+      setBusy(false);
+      setGeneration((value) => value + 1);
+    }
+  }
+
   if (!bookId || !entry) return <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
 
   if (!isSaga) {
@@ -157,6 +179,9 @@ export function SagaPage() {
           {bookStorageMode(entry) === "local-only"
             ? <Badge variant="secondary" className="gap-1"><HardDrive className="h-3 w-3" aria-hidden="true" />{t("localFirst.deviceOnly")}</Badge>
             : <Badge variant="secondary" className="gap-1"><GitBranch className="h-3 w-3" aria-hidden="true" />{`${entry.owner}/${entry.repo}`}</Badge>}
+          {entry.root && (
+            <Link to={projectPageHref(entry.projectId ?? entry.id)} className="inline-flex items-center text-xs font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("saga.page.openProject", { project: entry.projectTitle ?? entry.name })}</Link>
+          )}
         </>}
         actions={manifest && !editing ? (
           <Button variant="outline" className="min-h-11 sm:min-h-10" onClick={() => setEditing(true)}>
@@ -241,11 +266,11 @@ export function SagaPage() {
 
       {manifest && (
         <SagaAddVolume
-          sagaId={entry.id}
+          inProject={Boolean(entry.root)}
           candidates={view.candidates}
-          notHere={view.notHere.length}
           busy={busy}
           onAdd={(book) => void run("add", (project) => addExistingBookToSaga(ports!, project, book))}
+          onCreate={(title) => void createVolume(title)}
         />
       )}
 

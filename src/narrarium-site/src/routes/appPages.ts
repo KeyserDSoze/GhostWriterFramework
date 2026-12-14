@@ -31,6 +31,7 @@ export const appPages = {
   BookMemoryPage: () => import("@/pages/BookMemoryPage"),
   ChapterScriptsRedirect: () => import("@/routes/ChapterScriptsRedirect"),
   SagaPage: () => import("@/pages/SagaPage"),
+  ProjectPage: () => import("@/pages/ProjectPage"),
   AuditorsPage: () => import("@/pages/AuditorsPage"),
   BrainstormerPage: () => import("@/pages/BrainstormerPage"),
   BookExportPage: () => import("@/pages/BookExportPage"),
