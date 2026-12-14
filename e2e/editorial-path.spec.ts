@@ -132,7 +132,7 @@ test.afterAll(async () => { await ai.close(); });
 test("the editorial path: a saga and its volume, the Synopsis, the design of a chapter and its prose made by the room as drafts, each chosen by the author", async ({ page }) => {
   const github = watchGitHub(page);
   const book = await volumeBook();
-  const { openAi } = await seed(page, settingsOf(ai.url, [book]), [book]);
+  const { openAi } = await seed(page, settingsOf(ai.url, [book]), [book], { layout: 2 });
   // The library is saved on this device; a copy for the Drive of the test is accepted, should one be made.
   await page.route("https://www.googleapis.com/upload/drive/v3/files/**", (route) => route.fulfill({ json: { id: "e2e-settings" } }));
   await openApp(page);
@@ -140,7 +140,8 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   await waitForAiSettings(page, ai.url);
 
   // 1. The library makes a saga, and the book becomes its first volume.
-  await page.getByRole("link", { name: "New saga", exact: true }).click();
+  // A saga lives in a project: it is made in the project of the book, which then becomes its first volume.
+  await page.goto(`app/books/add?kind=saga&project=${BOOK.id}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "New saga" })).toBeVisible({ timeout: 30_000 });
   const sagaForm = page.locator("form").filter({ has: page.getByRole("button", { name: "Create saga", exact: true }) });
   await sagaForm.getByLabel("Saga title", { exact: true }).fill(SAGA.title);
@@ -149,7 +150,7 @@ test("the editorial path: a saga and its volume, the Synopsis, the design of a c
   await expect(page).toHaveURL(/\/app\/books\/[^/]+\/saga$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1, name: SAGA.title })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("No volumes yet: add a book of your library, or create a new one in this saga.")).toBeVisible();
-  await page.getByRole("combobox", { name: "Book of your library" }).click();
+  await page.getByRole("combobox", { name: "Book of this project" }).click();
   await page.getByRole("option", { name: BOOK.name, exact: true }).click();
   await page.getByRole("button", { name: "Add to the saga", exact: true }).click();
   await expect(page.getByTestId("saga-status")).toContainText(`«${BOOK.name}» is now volume 1 of the saga.`, { timeout: 30_000 });

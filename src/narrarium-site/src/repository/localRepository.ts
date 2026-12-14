@@ -1866,6 +1866,8 @@ async function applyLocalTextFileMutations(
         }
       }
       const commitFiles: LocalCommitFile[] = [];
+      // Files written back to what the repository has (a volume added to a saga and taken out again before a sync): they leave the commits that were waiting.
+      const reverted = new Set<string>();
       for (const mutation of mutations) {
         if (mutation.content === undefined) continue;
         const row = existing.get(mutation.path);
@@ -1898,11 +1900,13 @@ async function applyLocalTextFileMutations(
         if (status !== "clean") {
           commitFiles.push({ path: mutation.path, status, kind: "text", hash: currentHash });
           if (commitMessage !== undefined) file.status = "clean";
-        }
+        } else if (row && row.currentHash !== currentHash) reverted.add(mutation.path);
         store.put(file);
       }
       if (commitMessage !== undefined) {
-        if (!commitFiles.length) {
+        const waiting = new Set(pendingCommits.flatMap((previous) => previous.files.map((file) => file.path)));
+        const undone = [...reverted].filter((path) => waiting.has(path));
+        if (!commitFiles.length && !undone.length) {
           validationError = new Error("No local changes to commit.");
           tx.abort();
           return;
@@ -1910,7 +1914,10 @@ async function applyLocalTextFileMutations(
         const filesByPath = new Map<string, LocalCommitFile>();
         for (const previous of pendingCommits) for (const file of previous.files) filesByPath.set(file.path, file);
         for (const file of commitFiles) filesByPath.set(file.path, file);
+        for (const path of undone) filesByPath.delete(path);
         for (const previous of pendingCommits) commitsStore!.delete(previous.id);
+        // Everything that was waiting is back to what the repository has: there is nothing left to commit or to push.
+        if (!filesByPath.size) return;
         localCommit = {
           id: crypto.randomUUID(),
           repoId: repoIdValue,
@@ -1979,6 +1986,19 @@ export async function mutateLocalTextFilesAtomically(repoIdValue: string, scope:
 }
 
 /** Validate, apply, and commit only the changed mutation paths in one IndexedDB transaction. */
+/**
+ * Like `mutateLocalTextFilesAndCreateCommitAtomically`, for a caller that commits what it is given (the engine's store): `null` when the changes put every
+ * file that was waiting to be pushed back to what the repository has, so that no commit is left (and nothing is refused).
+ */
+export async function mutateLocalTextFilesAndCommit(
+  repoIdValue: string,
+  scope: RepositoryOperationScope,
+  message: string,
+  mutations: LocalTextFileMutation[],
+): Promise<LocalCommit | null> {
+  return applyLocalTextFileMutations(repoIdValue, scope, mutations, message);
+}
+
 export async function mutateLocalTextFilesAndCreateCommitAtomically(
   repoIdValue: string,
   scope: RepositoryOperationScope,

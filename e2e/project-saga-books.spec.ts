@@ -61,5 +61,6 @@ test("a saga with two books is one project: its folder, one folder for each book
   await expect(page.getByRole("list", { name: "Sagas of «The Story of Names»" }).getByRole("link")).toHaveCount(1);
   await card.click();
   await expect(page.getByRole("heading", { level: 1, name: "The Story of Names" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Alessandro" })).toBeVisible();
+  // The project page lists the book with its folder (the menu of the app has a link to it too).
+  await expect(page.getByRole("link", { name: "Alessandro" }).filter({ hasText: "book_001" })).toBeVisible();
 });

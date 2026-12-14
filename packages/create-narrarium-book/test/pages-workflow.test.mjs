@@ -80,7 +80,7 @@ test("a new book gets the root Pages workflow that reads the reader passwords fr
     const result = run([root, "--title", "Pages Test", "--language", "en", "--no-install"]);
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const workflow = await readFile(workflowFile(root), "utf8");
-    assert.equal(workflow, buildPagesWorkflow({ readerDir: "reader" }));
+    assert.equal(workflow, buildPagesWorkflow({ readerDir: "reader", bookRoot: "../books/book_001" }), "a new repository is a project: the reader builds the first book");
     assert.match(workflow, /READER_PASSWORD_001: \$\{\{ secrets\.READER_PASSWORD_001 \}\}/);
     assert.match(workflow, /READER_PASSWORD_024: \$\{\{ secrets\.READER_PASSWORD_024 \}\}/);
     assert.doesNotMatch(workflow, /toJSON/, "no workflow of a new book hands the build step every secret");

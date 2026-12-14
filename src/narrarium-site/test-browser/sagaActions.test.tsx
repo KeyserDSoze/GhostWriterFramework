@@ -9,6 +9,9 @@ import { loadSagaView, openSagaProject } from "@/saga/sagaView";
 import { addExistingBookToSaga, createSagaProject, moveVolume, removeVolumeFromSaga, renameSaga, repairSagaIssue, updateVolume } from "@/saga/sagaActions";
 import { addBookToProject, addSagaToProject, browserProjectPorts, createProject } from "@/project/projectActions";
 import { resetLocalWorkspace } from "./helpers/localFirst";
+import { getLocalFile, getLocalRepositoryByBook, listUnpushedLocalCommits } from "@/repository/localRepository";
+import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
+import { localWorkspaceScope } from "@/account/deviceIdentity";
 
 // A saga lives in a project: its folder (`sagas/saga_001`: saga.md, its book.md of kind saga, the Bible) and the books of the project, each in its folder. A volume
 // is a book of the same project; the two sides of the membership (saga.md and the book's book.md) are written in ONE commit, so they cannot disagree. These
@@ -229,11 +232,25 @@ describe("removing a volume", () => {
     expect((await loadSagaView(ports(), entryOf(saga.id))).issues).toEqual([]);
   });
 
+  it("adding a volume and taking it out again before any sync leaves nothing of the book to push: its book.md is back to what the repository has", async () => {
+    const { saga, books: [book] } = await sagaWith("The First Pane");
+    const meta = (await getLocalRepositoryByBook(saga.projectId!, localWorkspaceScope()))!;
+    const bookMd = `${book.root}/${BOOK_FILE}`;
+    const before = await getLocalFile(meta.id, bookMd, captureRepositoryOperationScope());
+    await add(saga, book);
+    expect((await listUnpushedLocalCommits(meta.id)).some((commit) => commit.files.some((file) => file.path === bookMd))).toBe(true);
+    const uid = (await linkOf(book)).uid!;
+    expect(await removeVolumeFromSaga(ports(), await openSagaProject(ports(), entryOf(saga.id)), { ref: `book:${uid}`, book: entryOf(book.id) })).toMatchObject({ status: "done" });
+    const after = await getLocalFile(meta.id, bookMd, captureRepositoryOperationScope());
+    expect(after?.text).toBe(before?.text);
+    expect((await listUnpushedLocalCommits(meta.id)).some((commit) => commit.files.some((file) => file.path === bookMd))).toBe(false);
+    // Taking away what was added: the saga keeps its history of the removed volume, and a further change still commits.
+    expect((await manifestOf(saga)).removed).toHaveLength(1);
+    expect(await add(saga, book)).toMatchObject({ status: "done" });
+  });
+
   it("when the book cannot be opened from here the saga alone changes, the saga's page finds the book that still names it, and Repair unlinks it", async () => {
     const { saga, books: [book] } = await sagaWith("The First Pane");
-    // The book has a change of its own on this device, so that unlinking it again is a change to commit and not a return to what the repository had.
-    const own = (await storeOf(book).read(BOOK_FILE))!;
-    await storeOf(book).commit([{ path: BOOK_FILE, content: `${own.content.trimEnd()}\n\nA note of mine.\n`, expectedHash: own.hash }], "note");
     await add(saga, book);
     const uid = (await linkOf(book)).uid!;
     const failing: SagaPorts = { ...ports(), openStore: async (entry) => (entry.id === book.id ? null : ports().openStore(entry)) };

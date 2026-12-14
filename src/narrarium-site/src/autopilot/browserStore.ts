@@ -1,5 +1,5 @@
 import { BookConflictError, isTextBookPath, rootedStore, type BookCommitResult, type BookFileChange, type BookFileContent, type BookFileEntry, type BookStore } from "narrarium-engine";
-import { getLocalFile, getLocalRepository, listLocalFiles, mutateLocalTextFilesAndCreateCommitAtomically, type LocalRepositoryMeta } from "@/repository/localRepository";
+import { getLocalFile, getLocalRepository, listLocalFiles, mutateLocalTextFilesAndCommit, type LocalRepositoryMeta } from "@/repository/localRepository";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { bookRoot, workingCopyOwnerId } from "@/repository/bookLocator";
 import type { BookEntry } from "@/types/settings";
@@ -64,12 +64,12 @@ export function createRepositoryBookStore(book: BookEntry, branch: string): Book
     async commit(changes: BookFileChange[], message: string): Promise<BookCommitResult> {
       const meta = await repository(book, branch);
       try {
-        const commit = await mutateLocalTextFilesAndCreateCommitAtomically(meta.id, captureRepositoryOperationScope(), message, changes.map((change) => ({
+        const commit = await mutateLocalTextFilesAndCommit(meta.id, captureRepositoryOperationScope(), message, changes.map((change) => ({
           path: change.path,
           content: change.content,
           expectedCurrentHash: change.expectedHash,
         })));
-        return { revision: commit.id };
+        return commit ? { revision: commit.id } : {};
       } catch (error) {
         if (error instanceof Error && /changed since it was read/i.test(error.message)) throw new BookConflictError(error.message);
         throw error;

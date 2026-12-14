@@ -41,7 +41,7 @@ test("starter upgrade mode refreshes managed repo files", async () => {
     const opencodeConfig = await readFile(path.join(rootPath, "opencode.jsonc"), "utf8");
     assert.match(opencodeConfig, /"legacy": true/);
     assert.match(opencodeConfig, /\.github\/copilot-instructions\.md/);
-    assert.match(result.stdout, /Narrarium book upgraded at/);
+    assert.match(result.stdout, /Narrarium project upgraded at/);
     assert.match(result.stdout, /Updated managed files: opencode\.jsonc/);
   } finally {
     await rm(rootPath, { recursive: true, force: true });
@@ -164,8 +164,8 @@ test("starter upgrade repairs clearly invalid reader book-root env values", asyn
     const upgradedTsConfig = await readFile(path.join(readerRoot, "src", "lib", "book-config.ts"), "utf8");
     assert.match(upgradedEnv, /NARRARIUM_BOOK_ROOT=\.\.\/book-repo/);
     assert.match(upgradedEnv, /OTHER_FLAG=1/);
-    assert.match(upgradedScriptConfig, /defaultBookRoot = "\.\.\/book-repo"/);
-    assert.match(upgradedTsConfig, /defaultBookRoot = "\.\.\/book-repo"/);
+    assert.match(upgradedScriptConfig, /defaultBookRoot = "\.\.\/book-repo\/books\/book_001"/);
+    assert.match(upgradedTsConfig, /defaultBookRoot = "\.\.\/book-repo\/books\/book_001"/);
   } finally {
     await rm(workspaceRoot, { recursive: true, force: true });
   }
