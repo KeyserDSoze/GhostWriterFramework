@@ -988,24 +988,16 @@ export async function initializeBookRepo(
     author?: string;
     language?: string;
     createSkills?: boolean;
-    /**
-     * `repository` (the default) writes the book and the tooling of the repository around it (`.github`, `.opencode`, `.claude`, `.vscode`, `scripts/*`, `opencode.jsonc`,
-     * `manuscript.yaml`) into `rootPath`; `book` writes only the book, for a book folder of a project (`books/book_001`), whose tooling lives once at the project root
-     * (`initializeProjectTooling`).
-     */
-    scope?: "repository" | "book";
     /** The stable uid of the book (`bk-…`), written to `book.md`; a project's books have one. */
     uid?: string;
   },
 ): Promise<{ rootPath: string; created: string[] }> {
   const root = path.resolve(rootPath);
   const created: string[] = [];
-  const bookOnly = options.scope === "book";
-
   await mkdir(root, { recursive: true });
 
   for (const directory of BOOK_DIRECTORIES) {
-    if (bookOnly && isRepositoryToolingPath(directory)) continue;
+    if (isRepositoryToolingPath(directory)) continue;
     const directoryPath = await assertContainedPath(root, directory, "Book directory path");
     await mkdir(directoryPath, { recursive: true });
   }
@@ -1298,13 +1290,13 @@ export async function initializeBookRepo(
   );
 
   for (const file of getManagedBookScaffoldFiles(options.createSkills ?? true)) {
-    if (bookOnly && isRepositoryToolingPath(file.relativePath)) continue;
+    if (isRepositoryToolingPath(file.relativePath)) continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
 
-  // The manuscript config is the book's (`books/book_001/manuscript.yaml` in a project); the other init-only files are the repository's.
+  // The manuscript config is the book's (`books/book_001/manuscript.yaml` in a project); the other init-only files are the repository's, written once by `initializeProjectTooling`.
   for (const file of getInitOnlyBookScaffoldFiles()) {
-    if (bookOnly && file.relativePath !== "manuscript.yaml") continue;
+    if (file.relativePath !== "manuscript.yaml") continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
 
@@ -1337,11 +1329,11 @@ export async function initializeProjectTooling(
     if (!isRepositoryToolingPath(directory)) continue;
     await mkdir(await assertContainedPath(root, directory, "Tooling directory path"), { recursive: true });
   }
-  for (const file of getManagedBookScaffoldFiles(options?.createSkills ?? true, true)) {
+  for (const file of getManagedBookScaffoldFiles(options?.createSkills ?? true)) {
     if (!isRepositoryToolingPath(file.relativePath)) continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
-  for (const file of getInitOnlyBookScaffoldFiles(true)) {
+  for (const file of getInitOnlyBookScaffoldFiles()) {
     if (file.relativePath === "manuscript.yaml") continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
@@ -1350,7 +1342,7 @@ export async function initializeProjectTooling(
 
 export async function upgradeBookRepo(
   rootPath: string,
-  options?: { createSkills?: boolean; scope?: "repository" | "book" },
+  options?: { createSkills?: boolean },
 ): Promise<{
   rootPath: string;
   created: string[];
@@ -1358,7 +1350,6 @@ export async function upgradeBookRepo(
   migrated: string[];
 }> {
   const root = path.resolve(rootPath);
-  const bookOnly = options?.scope === "book";
   const book = await readBook(root);
 
   if (!book) {
@@ -1370,7 +1361,6 @@ export async function upgradeBookRepo(
     author: book.frontmatter.author,
     language: book.frontmatter.language,
     createSkills: options?.createSkills ?? true,
-    scope: bookOnly ? "book" : "repository",
   })).created;
 
   const updated: string[] = [];
@@ -1390,7 +1380,7 @@ export async function upgradeBookRepo(
     updated.push(BOOK_FILE);
   }
 
-  updated.push(...(await syncManagedScaffold(root, options?.createSkills ?? true, bookOnly ? "book" : "all")));
+  updated.push(...(await syncManagedScaffold(root, options?.createSkills ?? true, "book")));
 
   const migrated = uniqueValues([
     ...(await migrateLegacyStoryMarkdownLinks(root)),
@@ -1410,10 +1400,10 @@ export async function upgradeBookRepo(
   };
 }
 
-/** Brings the managed scaffold files (and the two managed lines of `opencode.jsonc`) of a root up to date: `book` only the files of a book, `tooling` only the repository's, `all` both. Returns what changed. */
-async function syncManagedScaffold(root: string, createSkills: boolean, which: "all" | "book" | "tooling", skipped: string[] = []): Promise<string[]> {
+/** Brings the managed scaffold files (and the two managed lines of `opencode.jsonc`) of a root up to date: `book` only the files of a book, `tooling` only the repository's. Returns what changed. */
+async function syncManagedScaffold(root: string, createSkills: boolean, which: "book" | "tooling", skipped: string[] = []): Promise<string[]> {
   const updated: string[] = [];
-  for (const file of getManagedBookScaffoldFiles(createSkills, which === "tooling")) {
+  for (const file of getManagedBookScaffoldFiles(createSkills)) {
     const tooling = isRepositoryToolingPath(file.relativePath);
     if ((which === "book" && tooling) || (which === "tooling" && !tooling)) continue;
     const filePath = await assertContainedPath(root, file.relativePath, "Managed scaffold path");
@@ -11442,7 +11432,7 @@ function buildTimelineEventBody(input: CreateTimelineEventProfileInput): string 
 /** What a project's `opencode.jsonc` tells the file watcher to leave alone: every file of every book's conversations (the export plugin writes them while OpenCode runs). */
 const CONVERSATIONS_WATCHER_GLOB = "**/conversations/**";
 
-function buildOpencodeProjectConfig(project = false): string {
+function buildOpencodeProjectConfig(): string {
   return [
     "{",
     '  "$schema": "https://opencode.ai/config.json",',
@@ -11471,9 +11461,7 @@ function buildOpencodeProjectConfig(project = false): string {
     '    }',
     '  },',
     '  "watcher": {',
-    project
-      ? `    "ignore": ["${CONVERSATIONS_WATCHER_GLOB}"]`
-      : '    "ignore": ["conversations/sessions/**", "conversations/*.json"]',
+    `    "ignore": ["${CONVERSATIONS_WATCHER_GLOB}"]`,
     '  },',
     '  "mcp": {',
     '    "narrarium": {',
@@ -12335,13 +12323,13 @@ function buildManuscriptRequirements(): string {
   ].join("\n");
 }
 
-function buildManuscriptRunner(project = false): string {
+function buildManuscriptRunner(): string {
   return [
     "#!/usr/bin/env node",
     "// Thin wrapper that invokes the Python manuscript builder.",
     "// If Python is not installed it prints a friendly warning and exits cleanly.",
     'import { execFileSync } from "node:child_process";',
-    project ? 'import { existsSync, readFileSync } from "node:fs";' : 'import { existsSync } from "node:fs";',
+    'import { existsSync, readFileSync } from "node:fs";',
     'import { join, dirname } from "node:path";',
     'import { fileURLToPath } from "node:url";',
     "",
@@ -12369,8 +12357,7 @@ function buildManuscriptRunner(project = false): string {
     "  process.exit(1);",
     "}",
     "",
-    ...(project
-      ? [
+    ...[
           "// A project (layout 2): the book is the one chosen with --book <folder or uid>, or the only book listed in project.md.",
           "let rest = process.argv.slice(2);",
           "let wanted;",
@@ -12389,11 +12376,7 @@ function buildManuscriptRunner(project = false): string {
           "",
           "// Forward remaining CLI args to the Python script.",
           'const args = [script, "--book-root", `books/${book.folder}`, "--config", `books/${book.folder}/manuscript.yaml`, ...rest];',
-        ]
-      : [
-          "// Forward remaining CLI args to the Python script.",
-          'const args = [script, "--book-root", ".", ...process.argv.slice(2)];',
-        ]),
+    ],
     "try {",
     '  execFileSync(py, args, { stdio: "inherit" });',
     "} catch (err) {",
@@ -12422,7 +12405,7 @@ function withProjectGuide(markdown: string): string {
   return markdown.includes("## Folder model") ? markdown.replace("## Folder model", `${PROJECT_LAYOUT_GUIDE}\n## Folder model`) : markdown;
 }
 
-function buildGithubCopilotInstructions(project = false): string {
+function buildGithubCopilotInstructions(): string {
   // Same content as skillTemplate but without the YAML frontmatter block,
   // since .github/copilot-instructions.md must be plain markdown.
   const text = [
@@ -12507,7 +12490,7 @@ function buildGithubCopilotInstructions(project = false): string {
     "- After `update_paragraph`, assume plot and resume files were refreshed automatically by the MCP layer, and review `sync_story_state` separately only when continuity snapshots must be updated.",
     "- If stylistic guidance is missing, update or select a ghostwriter profile instead of inventing a style ad hoc.",
   ].join("\n");
-  return project ? withProjectGuide(text) : text;
+  return withProjectGuide(text);
 }
 
 function resolveQueryCanonLexicon(language?: string): QueryCanonLexicon {
@@ -12552,10 +12535,10 @@ function buildAlternationPattern(values: string[]): string {
 
 // Files synced on every upgrade: skill templates, commands, plugins, readmes.
 // Do NOT include user-editable config files here.
-function getManagedBookScaffoldFiles(createSkills: boolean, project = false): Array<{ relativePath: string; content: string }> {
-  const bookSkill = project ? withProjectGuide(skillTemplate) : skillTemplate;
+function getManagedBookScaffoldFiles(createSkills: boolean): Array<{ relativePath: string; content: string }> {
+  const bookSkill = withProjectGuide(skillTemplate);
   return [
-    { relativePath: ".github/copilot-instructions.md", content: buildGithubCopilotInstructions(project) },
+    { relativePath: ".github/copilot-instructions.md", content: buildGithubCopilotInstructions() },
     ...(createSkills
       ? [
           { relativePath: `.opencode/skills/${SKILL_NAME}/SKILL.md`, content: bookSkill },
@@ -12588,20 +12571,20 @@ function getManagedBookScaffoldFiles(createSkills: boolean, project = false): Ar
           { relativePath: `.claude/agents/web-search-modules/stackoverflow.md`, content: WEB_SEARCH_MODULE_STACKOVERFLOW },
         ]
       : []),
-    { relativePath: ".opencode/commands/resume-book.md", content: buildResumeBookCommand(project) },
-    { relativePath: ".opencode/plugins/conversation-export.js", content: buildConversationExportPlugin(project) },
+    { relativePath: ".opencode/commands/resume-book.md", content: buildResumeBookCommand() },
+    { relativePath: ".opencode/plugins/conversation-export.js", content: buildConversationExportPlugin() },
     { relativePath: "conversations/README.md", content: buildConversationsReadme() },
     { relativePath: "scripts/build_manuscript.py", content: buildManuscriptScript() },
     { relativePath: "scripts/requirements-manuscript.txt", content: buildManuscriptRequirements() },
-    { relativePath: "scripts/run-manuscript.mjs", content: buildManuscriptRunner(project) },
+    { relativePath: "scripts/run-manuscript.mjs", content: buildManuscriptRunner() },
   ];
 }
 
 // Files created once and never overwritten on upgrade.
 // These are user-editable config files (opencode, vscode MCP, etc.).
-function getInitOnlyBookScaffoldFiles(project = false): Array<{ relativePath: string; content: string }> {
+function getInitOnlyBookScaffoldFiles(): Array<{ relativePath: string; content: string }> {
   return [
-    { relativePath: "opencode.jsonc", content: buildOpencodeProjectConfig(project) },
+    { relativePath: "opencode.jsonc", content: buildOpencodeProjectConfig() },
     { relativePath: ".vscode/mcp.json", content: buildVscodeMcpConfig() },
     { relativePath: ".vscode/tasks.json", content: buildVscodeTasksConfig() },
     { relativePath: "manuscript.yaml", content: buildManuscriptConfig() },
@@ -12646,7 +12629,7 @@ function buildDeepResearchesReadme(): string {
   ].join("\n");
 }
 
-function buildResumeBookCommand(project = false): string {
+function buildResumeBookCommand(): string {
   return [
     "---",
     "description: Resume book work globally or from a target chapter/paragraph",
@@ -12660,16 +12643,12 @@ function buildResumeBookCommand(project = false): string {
     "- `/resume-book chapter:002-ledger-suspicion 002-tense-exchange` to resume before a target paragraph",
     "- Any remaining text after the target should be treated as the actual follow-up request.",
     "",
-    ...(project
-      ? [
+    ...[
           "This repository is a project (layout 2): its books are in `books/<folder>/`, listed in `project.md`. Every path named below (`context.md`, `state/current.md`, `conversations/`, ...) is inside the book folder, not at the repository root.",
           "",
-        ]
-      : []),
+    ],
     "Before doing anything else:",
-    ...(project
-      ? ["0. Find the book: read `project.md`. With one book use it; with several, use the one the user named (a folder such as `book_002`, a title or a uid) or ask which book. Pass it as `bookFolder`, with `rootPath` = the repository root, to every Narrarium MCP tool."]
-      : []),
+    ...["0. Find the book: read `project.md`. With one book use it; with several, use the one the user named (a folder such as `book_002`, a title or a uid) or ask which book. Pass it as `bookFolder`, with `rootPath` = the repository root, to every Narrarium MCP tool."],
     "1. Parse `$ARGUMENTS`: if the first token starts with `chapter:`, use it as the chapter target; if the next token looks like a paragraph id or slug, use it as the paragraph target; everything after that is the follow-up request.",
     "2. Call the `resume_book_context` MCP tool with the scoped `chapter` and optional `paragraph` when a target was provided; otherwise call it without scope.",
     "3. Read the files it references, especially `context.md`, `story-design.md`, `notes.md`, any scoped chapter draft notes, the selected ghostwriter profile, scoped story summaries, `state/current.md`, `state/status.md` when present, and the latest files in `conversations/`.",
@@ -12681,7 +12660,7 @@ function buildResumeBookCommand(project = false): string {
   ].join("\n");
 }
 
-function buildConversationExportPlugin(project = false): string {
+function buildConversationExportPlugin(): string {
   return [
     'import { mkdir, readFile, writeFile } from "node:fs/promises";',
     'import path from "node:path";',
@@ -12690,8 +12669,7 @@ function buildConversationExportPlugin(project = false): string {
     'const MAX_CONTINUATION_LENGTH = 1400;',
     'const pending = new Map();',
     '',
-    ...(project
-      ? [
+    ...[
           '// A project (layout 2): the conversations belong to the book, so they land in books/<folder>/conversations. A project with one book needs nothing; with',
           '// several books (or none yet, a saga only) NARRARIUM_BOOK must name the folder or the uid of the book: without it nothing is written, and never at the root.',
           'async function resolveConversationsRoot(root) {',
@@ -12711,13 +12689,10 @@ function buildConversationExportPlugin(project = false): string {
           '  );',
           '}',
           '',
-        ]
-      : []),
+    ],
     'export const ConversationExportPlugin = async ({ client, worktree, directory }) => {',
     '  const root = worktree || directory;',
-    project
-      ? '  const locate = async () => { const dir = path.join(await resolveConversationsRoot(root), "conversations"); return { conversationsDir: dir, sessionsDir: path.join(dir, "sessions") }; };'
-      : '  const locate = async () => ({ conversationsDir: path.join(root, "conversations"), sessionsDir: path.join(root, "conversations", "sessions") });',
+    '  const locate = async () => { const dir = path.join(await resolveConversationsRoot(root), "conversations"); return { conversationsDir: dir, sessionsDir: path.join(dir, "sessions") }; };',
     '',
     '  return {',
     '    event: async ({ event }) => {',
@@ -12814,12 +12789,10 @@ function buildConversationExportPlugin(project = false): string {
     '    "utf8",',
     '  );',
     '',
-    ...(project
-      ? [
+    ...[
           '  const bookDirectory = path.dirname(conversationsDir);',
           '  const bookFolderLabel = path.basename(path.dirname(bookDirectory)) === "books" ? `books/${path.basename(bookDirectory)}` : "";',
-        ]
-      : []),
+    ],
     '  const continuationSessionLine = sessionFilePath',
     '    ? `7. conversations/sessions/${baseName}.md`',
     '    : null;',
@@ -12832,11 +12805,9 @@ function buildConversationExportPlugin(project = false): string {
     '      "",',
     '      "## Read first",',
     '      "",',
-    ...(project
-      ? [
+    ...[
           '      ...(bookFolderLabel ? [`These paths are inside the book folder ${bookFolderLabel}/.`, ""] : []),',
-        ]
-      : []),
+    ],
       '      "1. The selected ghostwriters/<slug>.md profile",',
       '      "2. plot.md",',
       '      "3. resumes/total.md",',

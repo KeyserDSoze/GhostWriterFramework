@@ -25,6 +25,8 @@ import {
   evaluateBook,
   findWikipediaResearchSnapshot,
   initializeBookRepo,
+  initializeProjectTooling,
+  upgradeProjectTooling,
   listEntities,
   registerAsset,
   renameChapter,
@@ -82,6 +84,8 @@ test("core book workflow supports canon indexes and structural updates", async (
       author: "Narrarium",
       language: "en",
     });
+    // The tooling of the repository (opencode.jsonc, .opencode/…) is the project's: written once, here into the same folder.
+    await initializeProjectTooling(rootPath);
 
     await createCharacterProfile(rootPath, {
       name: "Lyra Vale",
@@ -1283,6 +1287,7 @@ test("upgradeBookRepo refreshes managed scaffolding and preserves author files",
       title: "Upgrade Test Book",
       language: "it",
     });
+    await initializeProjectTooling(rootPath);
 
     await createChapter(rootPath, {
       number: 1,
@@ -1337,7 +1342,9 @@ test("upgradeBookRepo refreshes managed scaffolding and preserves author files",
       "utf8",
     );
 
-    const result = await upgradeBookRepo(rootPath);
+    const bookUpgrade = await upgradeBookRepo(rootPath);
+    const toolingUpgrade = await upgradeProjectTooling(rootPath);
+    const result = { ...bookUpgrade, updated: [...bookUpgrade.updated, ...toolingUpgrade.updated] };
     const opencodeConfig = await readFile(path.join(rootPath, "opencode.jsonc"), "utf8");
     const resumeCommand = await readFile(path.join(rootPath, ".opencode", "commands", "resume-book.md"), "utf8");
     const chapterFile = await readFile(path.join(rootPath, "chapters", "001-upgrade-arrival", "chapter.md"), "utf8");

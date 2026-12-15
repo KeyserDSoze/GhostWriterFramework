@@ -9,6 +9,7 @@ import {
   allocateProjectFolder,
   createChapter,
   detectLayout,
+  layoutRefusal,
   doctorBook,
   doctorProject,
   initializeProjectTooling,
@@ -79,16 +80,18 @@ test("validateBook and doctorBook work on a book folder of a project, as on a re
   }
 });
 
-test("layout detection tells a project, a book, a saga, an empty folder and a manifest that cannot be used", async () => {
+test("layout detection tells a project, a book at the root that was never migrated, an empty folder and a manifest that cannot be used", async () => {
   const root = await temp();
   try {
-    assert.deepEqual(await detectLayout(root), { schema: 1, kind: "empty" });
+    assert.deepEqual(await detectLayout(root), { schema: "unsupported", reason: "empty", problems: [] });
     await writeFile(path.join(root, "notes.txt"), "x");
-    assert.deepEqual(await detectLayout(root), { schema: 1, kind: "unknown" });
+    assert.deepEqual(await detectLayout(root), { schema: "unsupported", reason: "not_a_project", problems: [] });
     await initializeBookRepo(root, { title: "Plain" });
-    assert.deepEqual(await detectLayout(root), { schema: 1, kind: "book" });
+    const legacy = await detectLayout(root);
+    assert.deepEqual([legacy.schema, legacy.reason], ["unsupported", "legacy_layout"]);
+    assert.match(layoutRefusal(legacy, root), /book at its root: it was never migrated to a project/);
     await writeFile(path.join(root, "book.md"), "---\ntype: book\nid: book\ntitle: S\nkind: saga\n---\n");
-    assert.deepEqual(await detectLayout(root), { schema: 1, kind: "saga" });
+    assert.equal((await detectLayout(root)).reason, "legacy_layout");
 
     await writeFile(path.join(root, "project.md"), "no frontmatter");
     const broken = await detectLayout(root);
@@ -104,16 +107,14 @@ test("layout detection tells a project, a book, a saga, an empty folder and a ma
   }
 });
 
-test("resolveBookRoot: layout 1 is its own book folder; a project's only book needs no choice; several books are an error that lists them", async () => {
+test("resolveBookRoot: a book at the root is refused; a project's only book needs no choice; several books are an error that lists them", async () => {
   const flat = await temp();
   const root = await temp();
   try {
     await initializeBookRepo(flat, { title: "Plain" });
-    const plain = await resolveBookRoot(flat);
-    assert.equal(plain.rootPath, path.resolve(flat));
-    assert.equal(plain.layout, 1);
-    assert.equal(plain.root, "");
-    await assert.rejects(resolveBookRoot(flat, { book: "book_001" }), (error) => error.code === "not_a_project");
+    for (const selection of [{}, { book: "book_001" }]) {
+      await assert.rejects(resolveBookRoot(flat, selection), (error) => error instanceof BookFolderError && error.code === "legacy_layout" && /book at its root: it was never migrated to a project/.test(error.message));
+    }
 
     const first = await initializeProjectRepo(root, { title: "Names", bookTitle: "Alessandro" });
     const only = await resolveBookRoot(root);
@@ -255,9 +256,8 @@ test("the manuscript runner of a project builds the chosen book from the project
   }
 });
 
-test("the conversation export of a project writes into the book folder; the plugin of a book repository is unchanged", async () => {
+test("the conversation export of a project writes into the book folder", async () => {
   const root = await temp();
-  const bookRoot = await temp();
   try {
     await initializeProjectRepo(root, { title: "Names", language: "it" });
     const plugin = path.join(root, ".opencode", "plugins", "conversation-export.js");
@@ -285,13 +285,8 @@ test("the conversation export of a project writes into the book folder; the plug
     await run(uid);
     assert.ok(await exists(path.join(root, "books", "book_001", "conversations", "RESUME.md")));
 
-    await initializeBookRepo(bookRoot, { title: "Solo", language: "en" });
-    const bookPlugin = await readFile(path.join(bookRoot, ".opencode", "plugins", "conversation-export.js"), "utf8");
-    assert.doesNotMatch(bookPlugin, /resolveConversationsRoot/);
-    assert.match(bookPlugin, /path\.join\(root, "conversations"\)/);
   } finally {
     await rm(root, { recursive: true, force: true });
-    await rm(bookRoot, { recursive: true, force: true });
   }
 });
 
@@ -308,26 +303,21 @@ test("upgrading a project's tooling never re-creates a manuscript.yaml at the ro
   }
 });
 
-test("the agent texts written for a project say that the paths are inside a book folder and how to pass bookFolder; layout 1 keeps its texts", async () => {
+test("the agent texts written for a project say that the paths are inside a book folder and how to pass bookFolder", async () => {
   const root = await temp();
-  const flat = await temp();
   try {
     await initializeProjectRepo(root, { title: "Names" });
-    await initializeBookRepo(flat, { title: "Plain" });
     for (const file of [".github/copilot-instructions.md", ".opencode/skills/narrarium-book/SKILL.md", ".claude/skills/narrarium-book/SKILL.md"]) {
       const text = await readFile(path.join(root, file), "utf8");
       assert.match(text, /## Project layout/, file);
       assert.match(text, /relative to ONE book folder/, file);
       assert.match(text, /bookFolder/, file);
       assert.ok(text.indexOf("## Project layout") < text.indexOf("## Folder model"), `${file}: the project guide comes before the folder model`);
-      assert.doesNotMatch(await readFile(path.join(flat, file), "utf8"), /Project layout/, `${file} of layout 1`);
     }
     const resume = await readFile(path.join(root, ".opencode/commands/resume-book.md"), "utf8");
     assert.match(resume, /project\.md/);
     assert.match(resume, /bookFolder/);
-    assert.doesNotMatch(await readFile(path.join(flat, ".opencode/commands/resume-book.md"), "utf8"), /bookFolder/);
     assert.match(await readFile(path.join(root, "opencode.jsonc"), "utf8"), /"\*\*\/conversations\/\*\*"/, "the watcher ignores every file of the conversations of every book");
-    assert.match(await readFile(path.join(flat, "opencode.jsonc"), "utf8"), /"conversations\/sessions\/\*\*"/);
 
     // an upgrade refreshes them
     await writeFile(path.join(root, ".github/copilot-instructions.md"), "old");
@@ -335,7 +325,6 @@ test("the agent texts written for a project say that the paths are inside a book
     assert.match(await readFile(path.join(root, ".github/copilot-instructions.md"), "utf8"), /## Project layout/);
   } finally {
     await rm(root, { recursive: true, force: true });
-    await rm(flat, { recursive: true, force: true });
   }
 });
 
@@ -381,7 +370,7 @@ test("a project is never written into a repository that is a book at its root (i
   const root = await temp();
   try {
     await initializeBookRepo(root, { title: "Plain" });
-    await assert.rejects(() => initializeProjectRepo(root, { title: "Names" }), /older layout/);
+    await assert.rejects(() => initializeProjectRepo(root, { title: "Names" }), /book at its root: it was never migrated to a project/);
     assert.equal(await exists(path.join(root, "project.md")), false);
     assert.equal(await exists(path.join(root, "books")), false);
   } finally {

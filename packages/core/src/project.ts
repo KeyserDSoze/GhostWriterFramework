@@ -63,10 +63,30 @@ export interface ProjectProblem {
   folder?: string;
 }
 
+/** Why a repository is not a project: its `project.md` cannot be used, or it has none (`legacy_layout`: a book at the root, never migrated to a project; `not_a_project`; `empty`). */
+export type UnsupportedLayoutReason = "unreadable" | "newer_schema" | "legacy_layout" | "not_a_project" | "empty";
+
 export type RepositoryLayout =
-  | { schema: 1; kind: "book" | "saga" | "empty" | "unknown" }
   | { schema: 2; manifest: ProjectManifest; problems: string[] }
-  | { schema: "unsupported"; reason: "unreadable" | "newer_schema"; problems: string[] };
+  | { schema: "unsupported"; reason: UnsupportedLayoutReason; problems: string[] };
+
+/** The message every tool shows for a repository that is not a project (English; empty for a project). */
+export function layoutRefusal(layout: RepositoryLayout, rootPath = ""): string {
+  if (layout.schema === 2) return "";
+  const where = rootPath ? `${rootPath}: ` : "";
+  switch (layout.reason) {
+    case "legacy_layout":
+      return `${where}this repository has a book at its root: it was never migrated to a project (a project has a ${PROJECT_FILE} at the root and its books in books/book_001/…).`;
+    case "newer_schema":
+      return `${where}${PROJECT_FILE} is of a newer schema: update Narrarium. ${layout.problems.join("; ")}`.trim();
+    case "unreadable":
+      return `${where}${PROJECT_FILE} cannot be read: ${layout.problems.join("; ")}.`;
+    case "empty":
+      return `${where}this folder is empty: it has no ${PROJECT_FILE}.`;
+    default:
+      return `${where}this folder is not a Narrarium project: there is no ${PROJECT_FILE}.`;
+  }
+}
 
 const KNOWN_KEYS = new Set(["type", "id", "uid", "schema_version", "title", "language", "books", "sagas", "removed", "imported"]);
 
@@ -216,7 +236,7 @@ async function readIfPresent(filePath: string): Promise<string | null> {
   return readFile(filePath, "utf8").catch(() => null);
 }
 
-/** What a repository root is: a project (`project.md`), or, without it, a book or a saga at the root (layout 1). */
+/** What a repository root is: a project (`project.md`), or unsupported. A `book.md` at the root without a `project.md` is the `legacy_layout`: it is not read as a book. */
 export async function detectLayout(rootPath: string): Promise<RepositoryLayout> {
   const root = path.resolve(rootPath);
   const rawProject = await readIfPresent(path.join(root, PROJECT_FILE));
@@ -225,33 +245,23 @@ export async function detectLayout(rootPath: string): Promise<RepositoryLayout> 
     if (manifest) return { schema: 2, manifest, problems: [] };
     return { schema: "unsupported", reason: newerSchema !== null ? "newer_schema" : "unreadable", problems };
   }
-  const rawBook = await readIfPresent(path.join(root, BOOK_FILE));
-  if (rawBook !== null) {
-    let kind: unknown;
-    try {
-      kind = matter(rawBook).data.kind;
-    } catch {
-      kind = undefined;
-    }
-    return { schema: 1, kind: kind === "saga" ? "saga" : "book" };
-  }
+  if ((await readIfPresent(path.join(root, BOOK_FILE))) !== null || (await readIfPresent(path.join(root, "saga.md"))) !== null) return { schema: "unsupported", reason: "legacy_layout", problems: [] };
   const entries = await readdir(root).catch(() => [] as string[]);
-  return { schema: 1, kind: entries.filter((entry) => entry !== ".git").length === 0 ? "empty" : "unknown" };
+  return { schema: "unsupported", reason: entries.filter((entry) => entry !== ".git").length === 0 ? "empty" : "not_a_project", problems: [] };
 }
 
 export interface ResolvedBookRoot {
-  /** The folder to give as `rootPath` to every other function: the book folder of a project, or the repository root itself (layout 1). */
+  /** The folder to give as `rootPath` to every other function: the book folder of a project. */
   rootPath: string;
-  layout: 1 | 2;
-  /** `books/book_001` for a project, `""` for layout 1. */
+  /** `books/book_001`. */
   root: string;
-  folder?: string;
-  uid?: string;
-  title?: string;
+  folder: string;
+  uid: string;
+  title: string;
 }
 
 export class BookFolderError extends Error {
-  readonly code: "no_books" | "ambiguous" | "not_found" | "not_a_project" | "unsupported";
+  readonly code: "no_books" | "ambiguous" | "not_found" | "not_a_project" | "legacy_layout" | "unsupported";
   readonly books: ProjectItem[];
   constructor(code: BookFolderError["code"], message: string, books: ProjectItem[] = []) {
     super(message);
@@ -266,19 +276,15 @@ function describeBooks(books: readonly ProjectItem[]): string {
 }
 
 /**
- * The folder of a book, from a repository root and, for a project, the book wanted (a folder `book_001`, `books/book_001`, or a uid `bk-…`). A repository of layout 1 is its own
- * book folder. A project with one book needs no choice; with several it is an error that lists them. A `book` given for layout 1 is an error: nothing there is chosen.
+ * The folder of a book, from a project root and the book wanted (a folder `book_001`, `books/book_001`, or a uid `bk-…`). A project with one book needs no choice; with several it is
+ * an error that lists them. A repository that is not a project is refused (a book at its root: `legacy_layout`).
  */
 export async function resolveBookRoot(rootPath: string, selection: { book?: string } = {}): Promise<ResolvedBookRoot> {
   const repository = path.resolve(rootPath);
   const layout = await detectLayout(repository);
   const wanted = selection.book?.trim() || undefined;
   if (layout.schema === "unsupported") {
-    throw new BookFolderError("unsupported", `${PROJECT_FILE} in ${repository} cannot be used (${layout.reason === "newer_schema" ? "it is of a newer schema: update Narrarium" : "it cannot be read"}): ${layout.problems.join("; ")}.`);
-  }
-  if (layout.schema === 1) {
-    if (wanted) throw new BookFolderError("not_a_project", `${repository} is a book repository (layout 1), not a project: there is no book folder «${wanted}» to choose.`);
-    return { rootPath: repository, layout: 1, root: "" };
+    throw new BookFolderError(layout.reason === "legacy_layout" ? "legacy_layout" : layout.reason === "not_a_project" || layout.reason === "empty" ? "not_a_project" : "unsupported", layoutRefusal(layout, repository));
   }
   const books = layout.manifest.books;
   if (books.length === 0) throw new BookFolderError("no_books", `The project «${layout.manifest.title}» has no books yet.`);
@@ -293,10 +299,10 @@ export async function resolveBookRoot(rootPath: string, selection: { book?: stri
     throw new BookFolderError("ambiguous", `The project «${layout.manifest.title}» has ${books.length} books: choose one with bookFolder. Its books: ${describeBooks(books)}.`, books);
   }
   const root = `${BOOKS_DIRECTORY}/${item.folder}`;
-  return { rootPath: path.join(repository, BOOKS_DIRECTORY, item.folder), layout: 2, root, folder: item.folder, uid: item.uid, title: item.title };
+  return { rootPath: path.join(repository, BOOKS_DIRECTORY, item.folder), root, folder: item.folder, uid: item.uid, title: item.title };
 }
 
-/** The books a project lists, with the folder to use as `rootPath`; `[]` for layout 1 (the repository is the book). */
+/** The books a project lists, with the folder to use as `rootPath`; `[]` for a repository that is not a project. */
 export async function listProjectBooks(rootPath: string): Promise<Array<ProjectItem & { rootPath: string }>> {
   const repository = path.resolve(rootPath);
   const layout = await detectLayout(repository);
@@ -365,7 +371,7 @@ export async function validateProject(rootPath: string): Promise<ProjectValidati
   const root = path.resolve(rootPath);
   const layout = await detectLayout(root);
   if (layout.schema !== 2) {
-    const message = layout.schema === "unsupported" ? `${PROJECT_FILE} cannot be used: ${layout.problems.join("; ")}` : `${root} is not a project: there is no ${PROJECT_FILE}`;
+    const message = layoutRefusal(layout, root);
     return { valid: false, checked: 0, errors: [{ path: PROJECT_FILE, message }], books: [] };
   }
   const errors: Array<{ path: string; message: string }> = [];
@@ -401,7 +407,7 @@ export async function doctorProject(rootPath: string): Promise<ProjectDoctorRepo
   const issues: DoctorIssue[] = [];
   let checked = 0;
   if (layout.schema !== 2) {
-    issues.push({ severity: "error", code: "project_unreadable", path: PROJECT_FILE, message: layout.schema === "unsupported" ? `${PROJECT_FILE} cannot be used: ${layout.problems.join("; ")}` : `${root} is not a project: there is no ${PROJECT_FILE}` });
+    issues.push({ severity: "error", code: "project_unreadable", path: PROJECT_FILE, message: layoutRefusal(layout, root) });
   } else {
     for (const problem of await projectTreeProblems(root, layout.manifest)) {
       issues.push({ severity: problem.code === "title_stale" || problem.code === "canon_reserved" ? "warning" : "error", code: `project_${problem.code}`, path: PROJECT_FILE, message: problem.message });
@@ -430,7 +436,7 @@ export interface InitializeProjectOptions {
 }
 
 /**
- * A new repository of layout 2: the tooling at the root, `project.md`, and the first book in `books/book_001/`. Files that exist are kept; a root that already has a
+ * A new project repository: the tooling at the root, `project.md`, and the first book in `books/book_001/`. Files that exist are kept; a root that already has a
  * `project.md` gets the book folder missing from it, never a second project.
  */
 export async function initializeProjectRepo(
@@ -440,7 +446,7 @@ export async function initializeProjectRepo(
   const root = path.resolve(rootPath);
   const created: string[] = [];
   if ((await readIfPresent(path.join(root, PROJECT_FILE))) === null && (await readIfPresent(path.join(root, BOOK_FILE))) !== null) {
-    throw new Error(`${root} is a book repository of the older layout (${BOOK_FILE} at the root): a project would be written next to it and leave both layouts in one repository. Create the project in an empty folder.`);
+    throw new Error(`${root} has a book at its root: it was never migrated to a project, and a project would be written next to it. Create the project in an empty folder.`);
   }
   const tooling = await initializeProjectTooling(root, { createSkills: options.createSkills });
   created.push(...tooling.created);
@@ -462,7 +468,7 @@ export async function initializeProjectRepo(
     manifest = { ...manifest, books: [item] };
   }
   const bookRootPath = path.join(root, BOOKS_DIRECTORY, item.folder);
-  const book = await initializeBookRepo(bookRootPath, { title: item.title, author: options.author, language: options.language ?? manifest.language, createSkills: options.createSkills, scope: "book", uid: item.uid });
+  const book = await initializeBookRepo(bookRootPath, { title: item.title, author: options.author, language: options.language ?? manifest.language, createSkills: options.createSkills, uid: item.uid });
   created.push(...book.created.map((file) => `${BOOKS_DIRECTORY}/${item!.folder}/${file}`));
 
   if (existing === null) {
@@ -491,7 +497,7 @@ export async function addBookToProjectRepo(
   const folder = allocateProjectFolder(parsed.manifest, "book", await directoriesOf(path.join(root, BOOKS_DIRECTORY)));
   const item: ProjectItem = { uid: newUid("bk"), folder, title, addedAt: new Date().toISOString() };
   const bookRootPath = path.join(root, BOOKS_DIRECTORY, folder);
-  const book = await initializeBookRepo(bookRootPath, { title, author: options.author, language: options.language ?? parsed.manifest.language, createSkills: options.createSkills, scope: "book", uid: item.uid });
+  const book = await initializeBookRepo(bookRootPath, { title, author: options.author, language: options.language ?? parsed.manifest.language, createSkills: options.createSkills, uid: item.uid });
   await seedDefaultPersonas(bookRootPath, options.language ?? parsed.manifest.language);
   await writeFile(path.join(root, PROJECT_FILE), serializeProjectManifest({ ...parsed.manifest, books: [...parsed.manifest.books, item] }), "utf8");
   return { rootPath: root, bookRootPath, folder, uid: item.uid, created: [...book.created.map((file) => `${BOOKS_DIRECTORY}/${folder}/${file}`), PROJECT_FILE] };
@@ -515,7 +521,7 @@ export async function upgradeProjectRepo(
   for (const item of layout.manifest.books) {
     const folderPath = path.join(root, BOOKS_DIRECTORY, item.folder);
     if ((await readIfPresent(path.join(folderPath, BOOK_FILE))) === null) continue;
-    const result = await upgradeBookRepo(folderPath, { createSkills: options?.createSkills, scope: "book" });
+    const result = await upgradeBookRepo(folderPath, { createSkills: options?.createSkills });
     const prefix = `${BOOKS_DIRECTORY}/${item.folder}/`;
     created.push(...result.created.map((file) => prefix + file));
     updated.push(...result.updated.map((file) => prefix + file));

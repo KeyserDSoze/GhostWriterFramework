@@ -44,13 +44,14 @@ import {
   doctorBook,
 } from "narrarium";
 
-await initializeBookRepo("my-book", {
+// `my-book` is a book folder of a project (`books/book_001`): `initializeProjectRepo` creates the project around it, with its first book.
+await initializeBookRepo("my-project/books/book_001", {
   title: "My Book",
   author: "Author Name",
   language: "en",
 });
 
-await createCharacterProfile("my-book", {
+await createCharacterProfile("my-project/books/book_001", {
   name: "Lyra Vale",
   roleTier: "main",
   speakingStyle: "Measured and observant.",
@@ -58,24 +59,24 @@ await createCharacterProfile("my-book", {
   functionInBook: "Primary viewpoint anchor.",
 });
 
-await createChapter("my-book", {
+await createChapter("my-project/books/book_001", {
   number: 1,
   title: "The Arrival",
 });
 
-await createParagraph("my-book", {
+await createParagraph("my-project/books/book_001", {
   chapter: "chapter:001-the-arrival",
   number: 1,
   title: "At The Gate",
 });
 
-const report = await doctorBook("my-book");
+const report = await doctorBook("my-project/books/book_001");
 console.log(report.ok, report.issues);
 ```
 
-## Projects (layout 2)
+## Projects
 
-A repository can be a project: `project.md` at the root lists its books, each in `books/book_001/…`. Everything that takes a `rootPath` keeps taking a **book folder**, so `validateBook`, `doctorBook`, `createChapter`… work unchanged on `books/book_001`. The project-level helpers: `detectLayout(repo)`, `resolveBookRoot(repo, { book? })`, `listProjectBooks`, `validateProject`, `doctorProject`, `initializeProjectRepo`, `addBookToProjectRepo`, `upgradeProjectRepo`, `initializeProjectTooling`, and the manifest functions (`parseProjectManifest`, `serializeProjectManifest`, `newProjectManifest`, `allocateProjectFolder`). `initializeBookRepo(root, { scope: "book", uid })` writes only the book (no repository tooling), for a book folder. Every new repository is a project; a layout 1 repository (`book.md` at the root) is still read. The agent texts written for a project (`.github/copilot-instructions.md`, the skill, `/resume-book`) say that their paths are inside a book folder and that MCP tools take `bookFolder`. See `docs/repository-spec.md`, «Layout 2: projects».
+A repository is a project: `project.md` at the root lists its books, each in `books/book_001/…`. Everything that takes a `rootPath` keeps taking a **book folder**, so `validateBook`, `doctorBook`, `createChapter`… work unchanged on `books/book_001`. The project-level helpers: `detectLayout(repo)`, `resolveBookRoot(repo, { book? })`, `listProjectBooks`, `validateProject`, `doctorProject`, `initializeProjectRepo`, `addBookToProjectRepo`, `upgradeProjectRepo`, `initializeProjectTooling`, and the manifest functions (`parseProjectManifest`, `serializeProjectManifest`, `newProjectManifest`, `allocateProjectFolder`). `initializeBookRepo(folder, { uid })` writes only the book (no repository tooling: `initializeProjectTooling` writes that once at the project root). A repository with a `book.md` at its root and no `project.md` is not a Narrarium project: `detectLayout` says `unsupported` with the reason `legacy_layout`, and `resolveBookRoot`, `validateProject` and the other project functions refuse it with a clear message. The agent texts written for a project (`.github/copilot-instructions.md`, the skill, `/resume-book`) say that their paths are inside a book folder and that MCP tools take `bookFolder`. See `docs/repository-spec.md`, «Projects».
 
 ## Hidden canon and assets
 
@@ -157,14 +158,14 @@ import {
   updateParagraph,
 } from "narrarium";
 
-await updateParagraph("my-book", {
+await updateParagraph("my-project/books/book_001", {
   chapter: "chapter:001-the-arrival",
   paragraph: "001-at-the-gate",
   body: "# Scene\n\nThe harbor watches before it welcomes.",
 });
 
-await syncAllResumes("my-book");
-await syncStoryState("my-book");
+await syncAllResumes("my-project/books/book_001");
+await syncStoryState("my-project/books/book_001");
 ```
 
 You can also query the repository semantically:
@@ -172,7 +173,7 @@ You can also query the repository semantically:
 ```js
 import { queryCanon } from "narrarium";
 
-const result = await queryCanon("my-book", "What does Lyra know after chapter 4?");
+const result = await queryCanon("my-project/books/book_001", "What does Lyra know after chapter 4?");
 console.log(result.answer);
 console.log(result.sources);
 ```
@@ -199,7 +200,7 @@ You can also run proposal-only editorial passes on a final paragraph:
 ```js
 import { reviseParagraph } from "narrarium";
 
-const revision = await reviseParagraph("my-book", {
+const revision = await reviseParagraph("my-project/books/book_001", {
   chapter: "chapter:001-the-arrival",
   paragraph: "001-at-the-gate",
   mode: "tension",
@@ -218,7 +219,7 @@ For broader chapter-level passes:
 ```js
 import { reviseChapter } from "narrarium";
 
-const revision = await reviseChapter("my-book", {
+const revision = await reviseChapter("my-project/books/book_001", {
   chapter: "chapter:001-the-arrival",
   mode: "pacing",
   intensity: "medium",
