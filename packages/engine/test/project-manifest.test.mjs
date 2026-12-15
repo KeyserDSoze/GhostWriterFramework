@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   PROJECT_SCHEMA_VERSION, addBookToProject, addSagaToProject, allocateFolder, detectLayout, detectStoreLayout, entityRoots, isUid, newProjectManifest, newUid,
-  projectProblems, readProjectManifest, removeFromProject, serializeProjectManifest, ProjectManifestError, UID_PREFIXES,
+  projectProblems, layoutRefusal, readProjectManifest, removeFromProject, serializeProjectManifest, ProjectManifestError, UID_PREFIXES,
 } from "../dist/index.js";
 import { MemoryBookStore } from "../dist/testing/index.js";
 
@@ -121,13 +121,16 @@ test("projectProblems: missing folder, stale title, unlisted folder, saga lists 
   assert.deepEqual(projectProblems(manifest, new Set(["books/book_001/book.md", "books/book_002/book.md", "sagas/saga_001/book.md"])), []);
 });
 
-test("detectLayout: schema 1 book, saga, empty, unknown; schema 2; unreadable", () => {
+test("detectLayout: a book at the root is a legacy layout, never a book; schema 2; unreadable", () => {
   const files = (record) => [(p) => record[p] ?? null, new Set(Object.keys(record))];
-  assert.deepEqual(detectLayout(...files({ "book.md": "---\ntitle: x\n---\n", "chapters/a.md": "" })), { schema: 1, kind: "book" });
-  assert.deepEqual(detectLayout(...files({ "book.md": "---\nkind: saga\n---\n" })), { schema: 1, kind: "saga" });
-  assert.deepEqual(detectLayout(...files({ "saga.md": "x" })), { schema: 1, kind: "saga" });
-  assert.deepEqual(detectLayout(...files({})), { schema: 1, kind: "empty" });
-  assert.deepEqual(detectLayout(...files({ "readme.txt": "x" })), { schema: 1, kind: "unknown" });
+  for (const record of [{ "book.md": "---\ntitle: x\n---\n", "chapters/a.md": "" }, { "book.md": "---\nkind: saga\n---\n" }, { "saga.md": "x" }]) {
+    const layout = detectLayout(...files(record));
+    assert.deepEqual([layout.schema, layout.reason], ["unsupported", "legacy_layout"]);
+    assert.match(layoutRefusal(layout), /book at its root: it was never migrated to a project/);
+    assert.deepEqual(entityRoots(layout), []);
+  }
+  assert.deepEqual(detectLayout(...files({})), { schema: "unsupported", reason: "empty", problems: [] });
+  assert.deepEqual(detectLayout(...files({ "readme.txt": "x" })), { schema: "unsupported", reason: "not_a_project", problems: [] });
   const manifest = sample();
   const two = detectLayout(...files({ "project.md": serializeProjectManifest(manifest) }));
   assert.equal(two.schema, 2);
@@ -136,15 +139,12 @@ test("detectLayout: schema 1 book, saga, empty, unknown; schema 2; unreadable", 
   assert.deepEqual([broken.schema, broken.reason], ["unsupported", "unreadable"]);
 });
 
-test("entityRoots: schema 1 is the degenerate project; schema 2 lists sagas then books", async () => {
-  assert.deepEqual(entityRoots({ schema: 1, kind: "book" }), [{ kind: "book", root: "" }]);
-  assert.deepEqual(entityRoots({ schema: 1, kind: "saga" }), [{ kind: "saga", root: "" }]);
-  assert.deepEqual(entityRoots({ schema: 1, kind: "empty" }), []);
+test("entityRoots: schema 2 lists sagas then books; an unsupported layout has none", async () => {
   const manifest = sample();
   const roots = entityRoots({ schema: 2, manifest, problems: [] });
   assert.deepEqual(roots.map((root) => [root.kind, root.root, root.uid]), [["saga", "sagas/saga_001", "sg-4k2m9q7x1a0b"], ["book", "books/book_001", "bk-1a2b3c4d5e6f"], ["book", "books/book_002", "bk-7g8h9i0j1k2l"]]);
   assert.deepEqual(entityRoots({ schema: "unsupported", reason: "unreadable", problems: [] }), []);
   const store = new MemoryBookStore({ "project.md": serializeProjectManifest(manifest) });
   assert.equal((await detectStoreLayout(store)).schema, 2);
-  assert.deepEqual(await detectStoreLayout(new MemoryBookStore({ "book.md": "---\ntitle: x\n---\n" })), { schema: 1, kind: "book" });
+  assert.equal((await detectStoreLayout(new MemoryBookStore({ "book.md": "---\ntitle: x\n---\n" }))).reason, "legacy_layout");
 });

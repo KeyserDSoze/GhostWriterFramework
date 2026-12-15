@@ -1,26 +1,44 @@
 import { BOOK_FILE } from "../book/paths.js";
 import type { BookStore } from "../book/store.js";
-import { parseMarkdown } from "../markdown/frontmatter.js";
 import { PROJECT_FILE, isNewerProjectSchema, projectRootOf, readProjectManifest, type ProjectManifest } from "../project/manifest.js";
 
 /**
- * The layout of a repository.
- * - schema 1: no `project.md`; the root is the book (or the saga). `empty`: no file at all; `unknown`: files, but no `book.md` and no `saga.md`.
- * - schema 2: `project.md` read whole.
- * - `unsupported`: a `project.md` that cannot be used (`unreadable`: broken; `newer_schema`: written by a newer Narrarium): never treated as schema 1, never rewritten.
+ * The layout of a repository: a project (`project.md` read whole) or `unsupported`, with the reason:
+ * - `unreadable` / `newer_schema`: a `project.md` that cannot be used (broken; written by a newer Narrarium): never rewritten;
+ * - `legacy_layout`: no `project.md` but a `book.md` or `saga.md` at the root. A book at the root of the repository was never part of a release: it is not read;
+ * - `not_a_project`: files, but no `project.md`;
+ * - `empty`: no file at all.
  */
-export type RepositoryLayout =
-  | { schema: 1; kind: "book" | "saga" | "empty" | "unknown" }
-  | { schema: 2; manifest: ProjectManifest; problems: string[] }
-  | { schema: "unsupported"; reason: "unreadable" | "newer_schema"; problems: string[]; schemaVersion?: number };
+export type UnsupportedLayoutReason = "unreadable" | "newer_schema" | "legacy_layout" | "not_a_project" | "empty";
 
-/** Where an entity lives, as a prefix of the repository: `""` for a schema-1 book or saga. */
+export type RepositoryLayout =
+  | { schema: 2; manifest: ProjectManifest; problems: string[] }
+  | { schema: "unsupported"; reason: UnsupportedLayoutReason; problems: string[]; schemaVersion?: number };
+
+/** The message every consumer shows for a repository without a project (`unsupported`), in English; empty for a project. */
+export function layoutRefusal(layout: RepositoryLayout): string {
+  if (layout.schema === 2) return "";
+  switch (layout.reason) {
+    case "legacy_layout":
+      return "This repository has a book at its root: it was never migrated to a project (a project has a project.md at the root and its books in books/book_001/…).";
+    case "newer_schema":
+      return `This repository was written by a newer Narrarium (project schema ${layout.schemaVersion ?? "?"}): update the app.`;
+    case "unreadable":
+      return `The project.md of this repository cannot be read${layout.problems.length ? `: ${layout.problems.join("; ")}` : ""}.`;
+    case "empty":
+      return "This repository is empty: it has no project.md.";
+    default:
+      return "This repository is not a Narrarium project: it has no project.md.";
+  }
+}
+
+/** Where an entity lives, as a prefix of the repository. */
 export interface EntityRoot {
   kind: "book" | "saga";
   uid?: string;
-  /** `books/book_001` | `sagas/saga_001` | `""`. */
+  /** `books/book_001` | `sagas/saga_001`. */
   root: string;
-  /** `book_001`…, absent in schema 1. */
+  /** `book_001`… */
   folder?: string;
   title?: string;
 }
@@ -34,27 +52,22 @@ export function detectLayout(read: (path: string) => string | null, paths: Reado
     const newer = isNewerProjectSchema(raw);
     return newer !== null ? { schema: "unsupported", reason: "newer_schema", problems, schemaVersion: newer } : { schema: "unsupported", reason: "unreadable", problems };
   }
-  if (!paths.size) return { schema: 1, kind: "empty" };
-  if (paths.has(BOOK_FILE)) {
-    const raw = read(BOOK_FILE);
-    const kind = raw === null ? undefined : parseMarkdown(raw).frontmatter.kind;
-    return { schema: 1, kind: typeof kind === "string" && kind.trim().toLowerCase() === "saga" ? "saga" : "book" };
-  }
-  return { schema: 1, kind: paths.has("saga.md") ? "saga" : "unknown" };
+  if (!paths.size) return { schema: "unsupported", reason: "empty", problems: [] };
+  if (paths.has(BOOK_FILE) || paths.has("saga.md")) return { schema: "unsupported", reason: "legacy_layout", problems: [] };
+  return { schema: "unsupported", reason: "not_a_project", problems: [] };
 }
 
-/** Layout of a store: reads `project.md` and `book.md` at most. */
+/** Layout of a store: reads `project.md` at most. */
 export async function detectStoreLayout(store: BookStore): Promise<RepositoryLayout> {
   const entries = await store.list();
   const paths = new Set(entries.map((entry) => entry.path));
   const contents = new Map<string, string | null>();
-  for (const path of [PROJECT_FILE, BOOK_FILE]) if (paths.has(path)) contents.set(path, (await store.read(path))?.content ?? null);
+  for (const path of [PROJECT_FILE]) if (paths.has(path)) contents.set(path, (await store.read(path))?.content ?? null);
   return detectLayout((path) => contents.get(path) ?? null, paths);
 }
 
-/** The entities of a layout, saga folders first, then books, each in manifest order; schema 1 is the degenerate project: one entity at root `""`. */
+/** The entities of a layout, saga folders first, then books, each in manifest order; none for an unsupported layout. */
 export function entityRoots(layout: RepositoryLayout): EntityRoot[] {
-  if (layout.schema === 1) return layout.kind === "book" || layout.kind === "saga" ? [{ kind: layout.kind, root: "" }] : [];
   if (layout.schema !== 2) return [];
   return [
     ...layout.manifest.sagas.map((item): EntityRoot => ({ kind: "saga", uid: item.uid, root: projectRootOf("saga", item.folder), folder: item.folder, title: item.title })),

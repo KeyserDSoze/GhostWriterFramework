@@ -271,93 +271,94 @@ test("WP4: a root that is not a safe folder is refused; two books never live at 
   });
 });
 
-test("WP4: a book at the root of a repository without project.md is as it always was, and a root asked of it is refused", async () => {
-  await scenario(seedBookFilesWithChapters(1), async ({ client, server, folder }) => {
-    const error = await refusal(client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN, root: ONE }));
-    assert.equal(error.code, "project_required");
-    const summary = await client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN });
-    assert.equal(summary.root, undefined);
-    assert.equal(summary.projectId, undefined);
-    assert.equal(summary.bookUid, undefined);
-    const stored = (await server.data.books())[0];
-    assert.deepEqual(Object.keys(stored).sort(), ["bookId", "createdAt", "storage", "title", "updatedAt"], "the entry of a book at the root has no new field");
-    assert.equal(server.books.get("old").store.root, folder("old"));
-    await client.commitFiles("old", [{ path: "notes/a.md", content: "a\n" }], "old: note");
-    assert.deepEqual(git(folder("old"), "show", "--name-only", "--format=", "HEAD").split("\n"), ["notes/a.md"]);
+test("a repository without project.md is refused for a GitHub book: a book at its root was never migrated to a project", async () => {
+  await scenario(seedBookFilesWithChapters(1), async ({ client, server }) => {
+    for (const request of [{}, { root: ONE }, { root: ONE, bookUid: UIDS[0] }]) {
+      const error = await refusal(client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN, ...request }));
+      assert.equal(error.code, "legacy_layout", JSON.stringify(request));
+      assert.match(error.message, /book at its root: it was never migrated to a project/);
+    }
+    assert.deepEqual(await server.data.books(), [], "nothing is registered");
+    assert.deepEqual(await client.listBooks(), []);
   });
 });
 
-test("WP4: a repository that becomes a project under a book registered at its root is told, and nothing is written at its root", async () => {
+test("a book stored on the server itself has no project: a root asked of it is refused, and its entry has no layout field", async () => {
+  await withServer(async (server, client) => {
+    const error = await refusal(client.registerBook("here", { title: "Here", storage: { kind: "local" }, root: ONE }));
+    assert.equal(error.code, "project_required");
+    const summary = await client.registerBook("here", { title: "Here", storage: { kind: "local" } });
+    assert.equal(summary.root, undefined);
+    assert.deepEqual(Object.keys((await server.data.books())[0]).sort(), ["bookId", "createdAt", "storage", "title", "updatedAt"]);
+  });
+});
+
+/** The state of a book that an older server registered at the root of its repository, once the author turned the repository into a project: the stored entry has no root, the copy is the old one, GitHub has the project. */
+async function registeredAtTheRoot(server, client, seeded) {
+  const legacyHead = git(seeded.seed, "rev-parse", "HEAD");
+  for (const file of git(seeded.seed, "ls-files").split("\n")) {
+    await mkdir(path.dirname(path.join(seeded.seed, ONE, file)), { recursive: true });
+    git(seeded.seed, "mv", file, `${ONE}/${file}`);
+  }
+  await writeFile(path.join(seeded.seed, "project.md"), projectFile({ books: 1 }));
+  git(seeded.seed, "add", "-A");
+  git(seeded.seed, "commit", "--quiet", "-m", "migrate to layout 2");
+  git(seeded.seed, "push", "--quiet", seeded.origin, "main");
+  await client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN, root: ONE });
+  const { root: _root, bookUid: _uid, projectId: _project, ...atTheRoot } = (await server.data.books()).find((book) => book.bookId === "old");
+  await server.data.saveBook(atTheRoot);
+  const folder = server.data.bookDirectory("old");
+  git(folder, "reset", "--hard", "--quiet", legacyHead);
+  await server.books.load();
+  return folder;
+}
+
+test("a book registered at the root whose repository is now a project is refused, nothing is written at its root, and the first registration heals it", async () => {
   const seeded = await seedOrigin(seedBookFilesWithChapters(1));
   try {
     await withServer(async (server, client) => {
-      await client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN });
-      // The author migrates the repository on GitHub: the book moves under books/book_001, and project.md appears.
-      for (const file of git(seeded.seed, "ls-files").split("\n")) {
-        await mkdir(path.dirname(path.join(seeded.seed, ONE, file)), { recursive: true });
-        git(seeded.seed, "mv", file, `${ONE}/${file}`);
-      }
-      await writeFile(path.join(seeded.seed, "project.md"), projectFile({ books: 1 }));
-      git(seeded.seed, "add", "-A");
-      git(seeded.seed, "commit", "--quiet", "-m", "migrate to layout 2");
-      git(seeded.seed, "push", "--quiet", seeded.origin, "main");
-      await client.syncGitHub("old");
+      const folder = await registeredAtTheRoot(server, client, seeded);
       const summary = (await client.listBooks())[0];
-      assert.match(summary.error, /project\.md/);
+      assert.match(summary.error, /book at its root: it was never migrated to a project/);
+      assert.equal(summary.root, undefined);
       const write = await refusal(client.commitFiles("old", [{ path: "notes/a.md", content: "a\n" }], "stray"));
-      assert.equal(write.code, "layout_changed");
-      assert.equal(await exists(path.join(server.data.bookDirectory("old"), "notes", "a.md")), false, "nothing is written at the repository root");
-      assert.equal((await refusal(client.startAutopilot("old", startOf(1)))).code, "layout_changed");
+      assert.equal(write.code, "legacy_layout");
+      assert.equal(await exists(path.join(folder, "notes", "a.md")), false, "nothing is written at the repository root");
+      assert.equal((await refusal(client.startAutopilot("old", startOf(1)))).code, "legacy_layout");
       // Registered again, the book is found where the project keeps it.
       const again = await client.registerBook("old", { title: "Old", storage: GITHUB });
       assert.equal(again.root, ONE);
       assert.equal(again.error, undefined);
       await client.commitFiles("old", [{ path: "notes/a.md", content: "a\n" }], "fine now");
-      assert.equal(git(server.data.bookDirectory("old"), "show", "--name-only", "--format=", "HEAD"), `${ONE}/notes/a.md`);
+      assert.equal(git(folder, "show", "--name-only", "--format=", "HEAD"), `${ONE}/notes/a.md`);
     }, { githubRemoteUrl: () => seeded.origin, autopilot: { retryDelayMs: 0 } });
   } finally {
     await remove(seeded.origin, seeded.seed);
   }
 });
 
-test("WP4 audit: a migrated repository is found by the first registration that sends no root, without a sync before it", async () => {
+test("WP4 audit: a book registered at the root is found by the first registration that sends no root, without a sync before it", async () => {
   const seeded = await seedOrigin(seedBookFilesWithChapters(1));
   try {
     await withServer(async (server, client) => {
-      await client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN });
-      for (const file of git(seeded.seed, "ls-files").split("\n")) {
-        await mkdir(path.dirname(path.join(seeded.seed, ONE, file)), { recursive: true });
-        git(seeded.seed, "mv", file, `${ONE}/${file}`);
-      }
-      await writeFile(path.join(seeded.seed, "project.md"), projectFile({ books: 1 }));
-      git(seeded.seed, "add", "-A");
-      git(seeded.seed, "commit", "--quiet", "-m", "migrate to layout 2");
-      git(seeded.seed, "push", "--quiet", seeded.origin, "main");
+      const folder = await registeredAtTheRoot(server, client, seeded);
       // The site's registerBook sends neither root nor projectId nor bookUid, and the server has not pulled yet.
       const again = await client.registerBook("old", { title: "Old", storage: GITHUB });
       assert.equal(again.error, undefined);
       assert.equal(again.root, ONE);
       await client.commitFiles("old", [{ path: "notes/a.md", content: "a\n" }], "fine now");
-      assert.equal(git(server.data.bookDirectory("old"), "show", "--name-only", "--format=", "HEAD"), `${ONE}/notes/a.md`);
+      assert.equal(git(folder, "show", "--name-only", "--format=", "HEAD"), `${ONE}/notes/a.md`);
     }, { githubRemoteUrl: () => seeded.origin, autopilot: { retryDelayMs: 0 } });
   } finally {
     await remove(seeded.origin, seeded.seed);
   }
 });
 
-test("WP4 audit: a book registered at the root, registered again with the root the migrated repository gives it, before the server pulled", async () => {
+test("WP4 audit: a book registered at the root, registered again with the root the project gives it, before the server pulled", async () => {
   const seeded = await seedOrigin(seedBookFilesWithChapters(1));
   try {
     await withServer(async (server, client) => {
-      await client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN });
-      for (const file of git(seeded.seed, "ls-files").split("\n")) {
-        await mkdir(path.dirname(path.join(seeded.seed, ONE, file)), { recursive: true });
-        git(seeded.seed, "mv", file, `${ONE}/${file}`);
-      }
-      await writeFile(path.join(seeded.seed, "project.md"), projectFile({ books: 1 }));
-      git(seeded.seed, "add", "-A");
-      git(seeded.seed, "commit", "--quiet", "-m", "migrate to layout 2");
-      git(seeded.seed, "push", "--quiet", seeded.origin, "main");
+      await registeredAtTheRoot(server, client, seeded);
       const again = await client.registerBook("old", { title: "Old", storage: GITHUB, root: ONE, bookUid: UIDS[0] });
       assert.equal(again.error, undefined);
       assert.equal(again.root, ONE);

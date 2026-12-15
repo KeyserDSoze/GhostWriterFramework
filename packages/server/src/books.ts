@@ -20,7 +20,9 @@ import {
   type GithubConflictsResponse,
   GITHUB_AUTH_MODES,
   GITHUB_CONNECTION_ERROR_CODES,
+  BOOK_FILE,
   PROJECT_FILE,
+  layoutRefusal,
   RootedStorePathError,
   detectLayout,
   entityRoots,
@@ -48,7 +50,7 @@ import { spendSettingsOf, type SpendLedger, type SpendScope, type SpendSettings 
 export { HttpError };
 
 /**
- * One working copy of one repository, shared by every book of it that this server hosts (layout schema 2: several books under roots). A book of schema 1 is alone in its checkout: its
+ * One working copy of one repository, shared by every book of it that this server hosts (several books under roots). A book stored on this server itself is alone in its checkout: its
  * directory is the book's, its turn-taking is the book's, nothing is shared. The books of one checkout take turns on one mutex, so that no commit, pull or push of one overlaps one of another.
  */
 export interface ProjectCheckout {
@@ -64,8 +66,11 @@ export interface ProjectCheckout {
   readonly members: Set<string>;
 }
 
-/** Layout schema 2 as the server needs it: the repository has no `project.md` (the book is at the root), or it has and these are its entities. */
-type ResolvedLayout = { schema: 1 } | { schema: 2; entities: EntityRoot[] };
+/**
+ * The layout of a working copy as the server needs it. A book stored on this server itself (`local`) is a folder of its own: its files are the book, there is no repository to be a project. A repository
+ * (GitHub) is a project, with these entities; one without `project.md` is `legacy`: a book at its root was never migrated to a project, and the server does not host it.
+ */
+type ResolvedLayout = { kind: "folder" } | { kind: "project"; entities: EntityRoot[] } | { kind: "legacy"; refusal: string };
 
 export interface BookRuntime {
   book: StoredBook;
@@ -179,14 +184,19 @@ class Transaction {
 /** The book that owns the working copy of a book's repository: its own id unless it shares one. */
 const projectOf = (book: StoredBook): string => book.projectId ?? book.bookId;
 
-/** `project.md` is a layout marker of the repository, not a file of a book: a book registered at the root refuses it, and the books of a project are looked up in it. */
-async function readLayout(directory: string): Promise<ResolvedLayout> {
+/** `project.md` is a layout marker of the repository, not a file of a book: a book stored here refuses it, and the books of a repository are looked up in it. */
+async function readLayout(directory: string, storage: StoredBook["storage"]): Promise<ResolvedLayout> {
   const file = path.join(directory, PROJECT_FILE);
   const present = await lstat(file).then(() => true, (error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT" || error.code === "ENOTDIR") return false;
     throw error;
   });
-  if (!present) return { schema: 1 };
+  if (!present) {
+    if (storage.kind !== "github") return { kind: "folder" };
+    const atRoot = await Promise.all([BOOK_FILE, "saga.md"].map((name) => lstat(path.join(directory, name)).then(() => true, () => false)));
+    const files = new Set(atRoot.some(Boolean) ? [BOOK_FILE] : ["unknown"]);
+    return { kind: "legacy", refusal: layoutRefusal(detectLayout(() => null, files)) };
+  }
   const content = (await new FileBookStore(directory).read(PROJECT_FILE))?.content ?? null;
   const layout = detectLayout((name) => (name === PROJECT_FILE ? content : null), new Set([PROJECT_FILE]));
   if (layout.schema === "unsupported") {
@@ -195,17 +205,17 @@ async function readLayout(directory: string): Promise<ResolvedLayout> {
       : `project.md cannot be read (${layout.problems[0] ?? "it is not valid"}): fix it in the repository.`;
     throw new HttpError(422, "layout_unsupported", `This repository has a layout this server does not know: ${why}`);
   }
-  if (layout.schema !== 2) return { schema: 1 };
-  return { schema: 2, entities: entityRoots(layout) };
+  return storage.kind === "github" ? { kind: "project", entities: entityRoots(layout) } : { kind: "folder" };
 }
 
 /**
- * Where a registered book lives in its repository. A repository without `project.md` holds one book at its root (`root` must be empty). A project holds its books under roots: the book is
- * the one `bookUid` names (the manifest is the truth, `root` a cache of it), else the one at `root`, else the only one. A project that has no entry for the book is `404 book_not_in_project`.
+ * Where a registered book lives in its repository: a project holds its books under roots, and the book is the one `bookUid` names (the manifest is the truth, `root` a cache of it), else the one at
+ * `root`, else the only one. A project that has no entry for the book is `404 book_not_in_project`. A repository without `project.md` is `422 legacy_layout`. A book stored on this server has no root.
  */
 function resolveBookRoot(layout: ResolvedLayout, wanted: { root: string; bookUid?: string }): { root: string; bookUid?: string } {
-  if (layout.schema === 1) {
-    if (wanted.root) throw new HttpError(409, "project_required", `This repository has no project.md: its book is at the repository root, not at \`${wanted.root}\`.`);
+  if (layout.kind === "legacy") throw new HttpError(422, "legacy_layout", layout.refusal);
+  if (layout.kind === "folder") {
+    if (wanted.root) throw new HttpError(409, "project_required", `A book stored on this server has no project: it cannot be at \`${wanted.root}\`.`);
     return { root: "" };
   }
   const { entities } = layout;
@@ -246,7 +256,7 @@ export class BookRegistry {
   private readonly locks = new KeyedMutex();
   /** The registrations and removals of the books of one repository never overlap either: they put the working copy they share in place, or take it away. */
   private readonly projectLocks = new KeyedMutex();
-  /** The working copies, by the id of the book that owns each: a book of schema 1 is alone in its own. */
+  /** The working copies, by the id of the book that owns each: a book stored here is alone in its own. */
   private readonly checkouts = new Map<string, ProjectCheckout>();
   /** Set once an update is accepted: the server only finishes what it is doing and then restarts. */
   private maintenance = false;
@@ -342,7 +352,7 @@ export class BookRegistry {
     return { runActive: active, runActiveIn: (root) => (root === (runtime.book.root ?? "") ? active : roots().get(root) ?? false) };
   }
 
-  /** Whether any book that shares this book's working copy has a run going (a book of schema 1 shares it with none). */
+  /** Whether any book that shares this book's working copy has a run going (a book stored here shares it with none). */
   private checkoutRunning(runtime: BookRuntime): boolean {
     return [...runtime.checkout.members].some((bookId) => this.runtimes.get(bookId)?.session.running);
   }
@@ -353,11 +363,11 @@ export class BookRegistry {
    */
   async verifyLayout(runtime: BookRuntime): Promise<void> {
     try {
-      const layout = await readLayout(runtime.checkout.directory);
+      const layout = await readLayout(runtime.checkout.directory, runtime.book.storage);
       const root = runtime.book.root ?? "";
-      if (layout.schema === 1 && root) throw new HttpError(409, "layout_changed", `The repository has no project.md any more, and the book is registered at \`${root}\`: register it again.`);
-      if (layout.schema === 2 && !root) throw new HttpError(409, "layout_changed", "The repository now has a project.md (layout 2) and the book is registered at the repository root: register it again with its root.");
-      if (layout.schema === 2 && !layout.entities.some((entity) => entity.root === root)) throw new HttpError(404, "book_not_in_project", `project.md has no entry for the book at \`${root}\` any more.`);
+      if (layout.kind === "legacy") throw new HttpError(422, "legacy_layout", layout.refusal);
+      if (layout.kind === "project" && !root) throw new HttpError(409, "layout_changed", "The repository now has a project.md and the book is registered at the repository root: register it again with its root.");
+      if (layout.kind === "project" && !layout.entities.some((entity) => entity.root === root)) throw new HttpError(404, "book_not_in_project", `project.md has no entry for the book at \`${root}\` any more.`);
       runtime.layoutError = undefined;
     } catch (error) {
       runtime.layoutError = error instanceof HttpError ? error : new HttpError(409, "layout_unreadable", error instanceof Error ? error.message : String(error));
@@ -680,12 +690,12 @@ export class BookRegistry {
    * book as it is stored, with its root and uid when it is not at the repository root. Two books never live at the same place.
    */
   private async place(book: StoredBook, directory: string, wish: { root: string; bookUid?: string }, refresh?: () => Promise<void>): Promise<StoredBook> {
-    let layout = await readLayout(directory);
+    let layout = await readLayout(directory, book.storage);
     // A book that the project of the working copy does not list yet may be one that GitHub lists: the copy is brought up to date once, and the book looked for again.
-    // A copy that is still schema 1 for a book that is asked at a root is one that GitHub may have migrated since.
-    if (refresh && (layout.schema === 1 ? Boolean(wish.root || wish.bookUid) : !layout.entities.some((entity) => (wish.bookUid ? entity.uid === wish.bookUid : entity.root === wish.root)))) {
+    // A copy that has no project.md is one that GitHub may have migrated since (a book registered at the root of its repository, before the repository became a project): it is healed here or refused.
+    if (refresh && (layout.kind === "legacy" || (layout.kind === "project" && !layout.entities.some((entity) => (wish.bookUid ? entity.uid === wish.bookUid : entity.root === wish.root))))) {
       await refresh().catch(() => undefined);
-      layout = await readLayout(directory);
+      layout = await readLayout(directory, book.storage);
     }
     const where = resolveBookRoot(layout, wish);
     const taken = [...this.runtimes.values()].find((other) => other.book.bookId !== book.bookId && projectOf(other.book) === projectOf(book) && (other.book.root ?? "") === where.root);
@@ -755,6 +765,7 @@ export class BookRegistry {
       runtime.error = undefined;
     } catch (error) {
       runtime.error = error instanceof Error ? error.message : String(error);
+      if (error instanceof HttpError && error.code === "legacy_layout") throw error;
       throw new HttpError(502, "repository_unavailable", runtime.error);
     } finally {
       this.options.onBookChanged(bookId);

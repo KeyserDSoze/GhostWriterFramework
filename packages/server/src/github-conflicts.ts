@@ -30,7 +30,7 @@ import { HttpError, badRequest } from "./errors.js";
 /** The autopilot's own files: one record (its state, its log, its plan), never asked about. */
 export const AUTOPILOT_FILES: readonly string[] = [AUTOPILOT_STATE_FILE, AUTOPILOT_ACTIVITY_FILE, AUTOPILOT_PLAN_FILE];
 
-/** A path of a book that lives at `root` of the repository (`""`: the repository root, a schema-1 book). */
+/** A path of a book that lives at `root` of the repository (`""`: the folder of a book stored on the server itself). */
 const under = (root: string, file: string): string => (root ? `${root}/${file}` : file);
 
 /** The autopilot's three files in every book root of the repository (the roots of a checkout; `[""]` for a book at the root). */
@@ -111,7 +111,7 @@ export interface GitExecOptions {
 /** What this needs of a working copy: run git in it, as `GitRepository` runs it. */
 export interface GitRunner {
   readonly dir: string;
-  /** Where the book this runner works for lives in the repository (`""`: at the root, as every book of schema 1 does). */
+  /** Where the book this runner works for lives in the repository (`""`: a book stored on the server itself, whose folder is its repository). */
   readonly pathPrefix?: string;
   /** The roots of every book that shares the working copy (default `[""]`): the autopilot's own files are looked for in each. */
   readonly roots?: readonly string[];

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import http from "node:http";
-import { AutopilotSession, NarrariumServerClient, remoteBookStore, syncBookStores } from "narrarium-engine";
+import { AutopilotSession, NarrariumServerClient, addBookToProject, newProjectManifest, remoteBookStore, serializeProjectManifest, syncBookStores } from "narrarium-engine";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
 import { SERVER_VERSION, startNarrariumServer } from "../dist/testing.mjs";
 import { adminLogin, waitForStream, withServer } from "./helpers.mjs";
@@ -137,7 +137,9 @@ test("a GitHub book is cloned, written step by step and pushed; its token stays 
   try {
     execFileSync("git", ["init", "--quiet", "--bare", origin]);
     execFileSync("git", ["init", "--quiet", "-b", "dev-author", seed]);
-    for (const [file, content] of Object.entries(seedBookFilesWithChapters())) {
+    // A repository is a project: the book lives in `books/book_001`.
+    const project = addBookToProject(newProjectManifest({ title: "Remote", language: "en", uid: "pj-000000000001" }), { title: "Remote", uid: "bk-000000000001" }, new Date("2026-12-14T10:00:00.000Z")).manifest;
+    for (const [file, content] of Object.entries({ "project.md": serializeProjectManifest(project), ...Object.fromEntries(Object.entries(seedBookFilesWithChapters()).map(([name, text]) => [`books/book_001/${name}`, text])) })) {
       await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
       await writeFile(path.join(seed, file), content);
     }

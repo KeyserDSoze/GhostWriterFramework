@@ -119,7 +119,7 @@ export interface StoredBook {
   /** `connection`: the book uses the server's own GitHub connection and keeps no token (absent: a token copy, as before). */
   githubAuth?: "connection";
   /**
-   * Layout schema 2 (`SERVER_FEATURE_LAYOUT_2`), written only for a book that is not alone at the root of its repository, so that the file of every other book stays as it always was: the id of
+   * Written only for a book of a repository (a project), never for a book stored on the server itself: the id of
    * the book that owns the working copy this book shares (`bookDirectory(projectId)`; absent: the book's own id), where the book lives in the repository (`books/book_001`; absent: the root) and its uid.
    */
   projectId?: string;

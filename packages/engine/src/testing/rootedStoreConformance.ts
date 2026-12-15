@@ -57,10 +57,16 @@ export function rootedStoreConformanceCases(factory: ConformanceFactory): Confor
   };
   return [
     {
-      name: "root \"\" is the store itself",
+      name: "an empty root is refused: a book is a folder of the project, never the repository",
       async run() {
         const { inner } = await open();
-        check(rootedStore(inner.store, "") === inner.store, "an empty root returns the same store");
+        let thrown = false;
+        try {
+          rootedStore(inner.store, "");
+        } catch {
+          thrown = true;
+        }
+        check(thrown, "an empty root is refused");
       },
     },
     {

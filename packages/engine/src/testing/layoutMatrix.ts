@@ -1,7 +1,7 @@
-import type { LayoutPlanInput } from "../layout/migrate.js";
+import { addBookToProject, newProjectManifest, serializeProjectManifest } from "../project/manifest.js";
 
 /**
- * Shared trees of the layout tests (schema 1: the repository root is the book or the saga). Text files by path, plus the binary files a tree has (path → size),
+ * Shared trees of the layout tests: the content of a book (or saga) folder as a flat tree; `projectTreeOf` lays it into a project. Text files by path, plus the binary files a tree has (path → size),
  * which a planner sees in a git tree and a `BookStore` does not list.
  */
 export interface LayoutFixture {
@@ -34,7 +34,7 @@ function bookScaffold(): Record<string, string> {
   };
 }
 
-/** What a new book repository has: the book at the root, the tooling (`.github`, `reader/`, `scripts/*.py`), a binary cover. */
+/** What a new book has: the book content at the root of the tree, the tooling (`.github`, `reader/`, `scripts/*.py`), a binary cover. */
 export function templateTree(): LayoutFixture {
   return {
     name: "template",
@@ -78,76 +78,22 @@ export function sagaTree(): LayoutFixture {
   };
 }
 
-/** A book with files the layout does not know (`LICENSE`, `notes-private/`, `canon/`) and an author's `.gitattributes`. */
-export function unknownFilesTree(): LayoutFixture {
-  return {
-    name: "unknown-files",
-    files: {
-      ...bookScaffold(),
-      "README.md": "# x\n",
-      "LICENSE": "MIT\n",
-      "notes-private/todo.txt": "secret todo\n",
-      "canon/world.md": "A world.\n",
-      ".gitattributes": "* text=auto\n",
-    },
-    binaries: { "misc/photo.jpg": 2_000_000 },
-  };
-}
-
-/** Two spellings that collide on a case-insensitive file system, and a `Project.md` that would collide with the manifest. */
-export function caseCollisionTree(): LayoutFixture {
-  return {
-    name: "case-collision",
-    files: {
-      ...bookScaffold(),
-      "characters/Alice.md": "---\nname: Alice\n---\n",
-      "characters/alice.md": "---\nname: alice\n---\n",
-      "Project.md": "Notes about the project.\n",
-    },
-  };
-}
-
-/** A `book.md` whose YAML cannot be read. */
-export function unreadableBookMdTree(): LayoutFixture {
-  return {
-    name: "unreadable-book-md",
-    files: { ...bookScaffold(), "book.md": "---\ntitle: [unclosed\nlanguage: it\n---\n\nBody.\n" },
-  };
-}
-
-/** A book that already has a uid and is tracked with Git LFS. */
-export function lfsTree(): LayoutFixture {
-  return {
-    name: "lfs",
-    files: { ...bookScaffold(), "book.md": `---\ntitle: Alessandro\nuid: ${FIXTURE_BOOK_UID}\n---\n`, ".gitattributes": "assets/** filter=lfs diff=lfs merge=lfs -text\n" },
-  };
-}
-
-/** Every fixture of the matrix. */
-export function layoutMatrix(): LayoutFixture[] {
-  return [templateTree(), sagaTree(), unknownFilesTree(), caseCollisionTree(), unreadableBookMdTree(), lfsTree()];
-}
-
-/** A deterministic uid source for goldens: `bk-` / `sg-` / `pj-` and twelve characters, in the order asked. */
-export function fixedUids(): LayoutPlanInput["newUid"] {
-  const next = { book: 0, saga: 0, project: 0 };
-  return (kind) => {
-    next[kind] += 1;
-    const prefix = { book: "bk", saga: "sg", project: "pj" }[kind];
-    return `${prefix}-${String(next[kind]).padStart(12, "0")}`;
-  };
-}
-
-/** The planner's input for a fixture: all its paths (binaries included), the sizes of the binaries, a fixed clock and uids. */
-export function layoutPlanInputOf(fixture: LayoutFixture, overrides: Partial<LayoutPlanInput> = {}): LayoutPlanInput {
-  const sizes = new Map<string, number>(Object.entries(fixture.binaries ?? {}));
-  for (const [path, content] of Object.entries(fixture.files)) sizes.set(path, new TextEncoder().encode(content).length);
-  return {
-    paths: [...Object.keys(fixture.files), ...Object.keys(fixture.binaries ?? {})],
-    sizes,
-    read: (path) => fixture.files[path] ?? null,
-    now: FIXTURE_NOW,
-    newUid: fixedUids(),
-    ...overrides,
-  };
+/** The tree of a project that holds `book` in `books/book_001/`: its `project.md`, the book's `book.md` with a uid, the repository tooling at the root, the rest in the folder. */
+export function projectTreeOf(fixture: LayoutFixture = templateTree(), options: { bookUid?: string; projectUid?: string; folder?: string; now?: Date } = {}): LayoutFixture {
+  const folder = options.folder ?? "book_001";
+  const bookUid = options.bookUid ?? FIXTURE_BOOK_UID;
+  const root = `books/${folder}`;
+  const TOOLING = /^(?:README\.md|\.gitignore|\.gitattributes|package(?:-lock)?\.json|opencode\.jsonc|\.github\/|\.opencode\/|\.claude\/|\.vscode\/|reader\/|scripts\/[^/]+\.(?!md$)[^/]+$)/;
+  const files: Record<string, string> = {};
+  for (const [path, content] of Object.entries(fixture.files)) {
+    if (TOOLING.test(path)) files[path] = content;
+    else if (path === "book.md") files[`${root}/${path}`] = /^uid:/m.test(content) ? content : content.replace(/^---\n/, `---\nuid: ${bookUid}\n`);
+    else files[`${root}/${path}`] = content;
+  }
+  const title = /^title:\s*(.+)$/m.exec(fixture.files["book.md"] ?? "")?.[1]?.trim() ?? "Book";
+  const manifest = newProjectManifest({ title, language: "it", uid: options.projectUid ?? "pj-000000000001" });
+  const added = addBookToProject(manifest, { title, uid: bookUid }, options.now ?? FIXTURE_NOW);
+  files["project.md"] = serializeProjectManifest(added.manifest);
+  const binaries = Object.fromEntries(Object.entries(fixture.binaries ?? {}).map(([path, size]) => [`${root}/${path}`, size]));
+  return { name: `${fixture.name}-project`, files, binaries };
 }

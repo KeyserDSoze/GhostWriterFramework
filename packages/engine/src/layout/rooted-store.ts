@@ -14,7 +14,7 @@ export class RootedStorePathError extends Error {
 }
 
 /**
- * The root of a rooted store: `""` (the repository itself) or a safe relative folder path without a trailing slash (`books/book_001`).
+ * The root of a path of the repository: `""` (a file of the project itself: `project.md`) or a safe relative folder path without a trailing slash (`books/book_001`).
  * Throws `RootedStorePathError` for anything else (`..`, an absolute path, a backslash, `.git`, an empty segment).
  */
 export function normalizeRoot(root: string): string {
@@ -35,7 +35,7 @@ export function joinRoot(root: string, path: string): string {
   return base ? `${base}/${relative}` : relative;
 }
 
-/** The path relative to `root` of a repository path, or `null` when it is outside (the prefix is `root + "/"`, so `books/book_0011/x` is not in `books/book_001`). */
+/** The path relative to `root` of a repository path (`""` is the project itself: the path is its own), or `null` when it is outside (the prefix is `root + "/"`, so `books/book_0011/x` is not in `books/book_001`). */
 export function stripRoot(root: string, path: string): string | null {
   if (!root) return path;
   return path.startsWith(`${root}/`) && path.length > root.length + 1 ? path.slice(root.length + 1) : null;
@@ -53,11 +53,12 @@ function unprefixed(root: string, error: unknown): unknown {
  * The same store seen from a folder: every path is relative to `root`. `list` returns only what is under `root/` with the prefix stripped, `read`,
  * `readMany` and `commit` map `path → root/path`, a path that is not a safe relative path is refused before it is mapped (so a view cannot reach a
  * sibling folder or a file of the project), the commit stays one inner commit (atomic across files) and keeps the compare-and-swap of `expectedHash`.
- * `readMany` exists iff the inner store has it. `root = ""` returns the store itself.
+ * `readMany` exists iff the inner store has it. The root is a book or saga folder of the project (`books/book_001`): an empty root is refused, a
+ * book is never the whole repository.
  */
 export function rootedStore(store: BookStore, root: string): BookStore {
   const base = normalizeRoot(root);
-  if (!base) return store;
+  if (!base) throw new RootedStorePathError(String(root), "A book is a folder of the project: the root cannot be empty");
   const rootedContent = (file: BookFileContent): BookFileContent => ({ ...file, path: stripRoot(base, file.path) ?? file.path });
   const view: BookStore = {
     async list(): Promise<BookFileEntry[]> {

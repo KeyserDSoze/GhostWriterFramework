@@ -179,9 +179,9 @@ export interface RegisterBookRequest {
    */
   githubAuth?: GitHubAuthMode;
   /**
-   * Layout schema 2 (`SERVER_FEATURE_LAYOUT_2`). The id of the book that owns the repository's working copy: books that name the same `projectId` (and the same storage) share one working copy
-   * (absent: the book's own id, a repository of one book at its root as ever). `root` is where the book lives in the repository (`books/book_001`; absent or `""`: the repository root, schema 1);
-   * `bookUid` is its uid in `project.md`, from which the server re-resolves `root` when it says none. A schema-1 book never sends them.
+   * A book of a GitHub repository, which is a project (`SERVER_FEATURE_LAYOUT_2`). The id of the book that owns the repository's working copy: books that name the same `projectId` (and the same storage) share one
+   * working copy (absent: the book's own id). `root` is where the book lives in the repository (`books/book_001`; absent: the only book of the project); `bookUid` is its uid in `project.md`, from which the
+   * server re-resolves `root` when it says none. A repository without `project.md` is refused (`legacy_layout`); a book stored on the server itself (`local`) sends none of them.
    */
   projectId?: string;
   root?: string;
@@ -205,7 +205,7 @@ export interface ServerBookSummary {
   hasGithubToken: boolean;
   /** For a book on GitHub, how it proves itself (`GitHubAuthMode`); absent from a book that is not on GitHub. */
   githubAuth?: GitHubAuthMode;
-  /** Only for a book that is not alone at the root of its repository (see `RegisterBookRequest`): the owner of the working copy it shares, where it lives in the repository, and its uid. */
+  /** Only for a book of a repository (see `RegisterBookRequest`): the owner of the working copy it shares, where it lives in the repository, and its uid. */
   projectId?: string;
   root?: string;
   bookUid?: string;

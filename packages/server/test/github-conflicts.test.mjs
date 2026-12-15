@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { NarrariumServerClient } from "narrarium-engine";
+import { NarrariumServerClient, addBookToProject, newProjectManifest, serializeProjectManifest } from "narrarium-engine";
 import { createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import * as testing from "../dist/testing.mjs";
 import { noRelease, until, withServer } from "./helpers.mjs";
@@ -19,10 +19,17 @@ import { HELD, STEPS, holdingAi, startOf } from "./hold.mjs";
 const { GitRepository } = testing;
 const GITHUB = { kind: "github", owner: "me", repo: "remote", branch: "main" };
 const TOKEN = "ghp_conflictsTestToken0123456789abcdef";
-const ONE = "chapters/001-one/001-scene.md";
-const TWO = "chapters/001-one/002-scene.md";
-const THREE = "chapters/002-two/001-scene.md";
-const NOTES = "notes.md";
+// The repository is a project: the book lives in `books/book_001`. Every path of these tests is a path of the repository (what the conflicts and their resolutions speak of); a path without the folder
+// is the book's and gets it (`inBook`).
+const BOOK = "books/book_001/";
+const at = (folder, file) => path.join(folder, inBook(file));
+const inBook = (file) => (file.startsWith(BOOK) ? file : `${BOOK}${file}`);
+const ONE = inBook("chapters/001-one/001-scene.md");
+const TWO = inBook("chapters/001-one/002-scene.md");
+const THREE = inBook("chapters/002-two/001-scene.md");
+const NOTES = inBook("notes.md");
+const NEW = inBook("chapters/003-new/001-scene.md");
+const projectFile = () => serializeProjectManifest(addBookToProject(newProjectManifest({ title: "Remote", language: "en", uid: "pj-000000000001" }), { title: "Remote", uid: "bk-000000000001" }, new Date("2026-12-14T10:00:00.000Z")).manifest);
 
 const remove = (...directories) => Promise.all(directories.map((directory) => rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })));
 const temporary = (prefix) => mkdtemp(path.join(os.tmpdir(), prefix));
@@ -36,8 +43,8 @@ const bytes = (text) => Buffer.byteLength(text, "utf8");
 const BASE_FILES = { [ONE]: "The first scene.\n", [TWO]: "The second scene.\n", [THREE]: "The third scene.\n", [NOTES]: "Notes.\n" };
 
 async function writeChanges(directory, changes) {
-  for (const [file, content] of Object.entries(changes)) {
-    const full = path.join(directory, file);
+  for (const [rawFile, content] of Object.entries(changes)) {
+    const full = path.join(directory, inBook(rawFile));
     if (content === null) await rm(full, { force: true });
     else {
       await mkdir(path.dirname(full), { recursive: true });
@@ -53,6 +60,7 @@ async function seedOrigin(files) {
   execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", origin], { env: ENV });
   execFileSync("git", ["init", "--quiet", "-b", "main", seed], { env: ENV });
   await writeChanges(seed, files);
+  await writeFile(path.join(seed, "project.md"), projectFile());
   git(seed, "add", "-A");
   git(seed, "commit", "--quiet", "-m", "seed");
   git(seed, "push", "--quiet", origin, "main");
@@ -79,7 +87,7 @@ async function onServer(folder, changes, message = "Autopilot: a step") {
 }
 
 const parents = (directory, revision = "HEAD") => git(directory, "rev-list", "--parents", "-n", "1", revision).split(" ").slice(1);
-const onOrigin = (seeded, file) => gitRaw(seeded.origin, ["show", `main:${file}`]);
+const onOrigin = (seeded, file) => gitRaw(seeded.origin, ["show", `main:${inBook(file)}`]);
 const merging = (folder) => exists(path.join(folder, ".git", "MERGE_HEAD"));
 
 /** One book `gh` cloned from a fresh remote, with `files` on it (the seed of a book and four small scenes, unless said otherwise). */
@@ -128,7 +136,7 @@ test("J2: the list says which files changed on both sides, with what happened on
     assert.equal(git(folder, "rev-parse", "HEAD"), serverHead, "the trial merge moved nothing");
     assert.equal(git(folder, "status", "--porcelain"), "");
     assert.equal(await merging(folder), false);
-    assert.equal(await readFile(path.join(folder, ONE), "utf8"), serverText);
+    assert.equal(await readFile(at(folder, ONE), "utf8"), serverText);
     assert.equal(git(seeded.origin, "rev-parse", "main"), githubHead, "and pushed nothing");
     assert.equal((await client.listGithubConflicts("gh")).fingerprint, listed.fingerprint, "the same conflicts have the same fingerprint");
   });
@@ -136,13 +144,13 @@ test("J2: the list says which files changed on both sides, with what happened on
 
 test("J2: a file modified on one side and deleted on the other, and the same path added on both with different words, are conflicts of their own kind", async () => {
   await scenario(async ({ client, seeded, folder }) => {
-    await onServer(folder, { [ONE]: "server edit\n", [TWO]: null, "chapters/003-new/001-scene.md": "The server's new scene.\n", "server-only.md": "only here\n" });
-    await onGithub(seeded, { [ONE]: null, [TWO]: "github edit\n", "chapters/003-new/001-scene.md": "GitHub's new scene, another one.\n", "github-only.md": "only there\n" });
+    await onServer(folder, { [ONE]: "server edit\n", [TWO]: null, [NEW]: "The server's new scene.\n", "server-only.md": "only here\n" });
+    await onGithub(seeded, { [ONE]: null, [TWO]: "github edit\n", [NEW]: "GitHub's new scene, another one.\n", "github-only.md": "only there\n" });
     const listed = await client.listGithubConflicts("gh");
     assert.deepEqual(listed.conflicts.map(({ path: file, server, github, resolvable }) => [file, server, github, resolvable]), [
       [ONE, "modified", "deleted", true],
       [TWO, "deleted", "modified", true],
-      ["chapters/003-new/001-scene.md", "added", "added", true],
+      [NEW, "added", "added", true],
     ].sort((left, right) => (left[0] < right[0] ? -1 : 1)));
     const one = listed.conflicts.find((entry) => entry.path === ONE);
     assert.equal(one.githubBytes, undefined, "a deleted version has no size");
@@ -164,7 +172,7 @@ test("J2: a book that parted from GitHub without touching the same files is no c
     assert.doesNotThrow(() => git(folder, "merge-base", "--is-ancestor", githubHead, "HEAD"));
     assert.notEqual(git(folder, "rev-parse", "HEAD"), serverHead);
     assert.equal(git(seeded.origin, "rev-parse", "main"), git(folder, "rev-parse", "HEAD"));
-    assert.equal(await readFile(path.join(folder, THREE), "utf8"), "github edit\n");
+    assert.equal(await readFile(at(folder, THREE), "utf8"), "github edit\n");
   });
 });
 
@@ -174,8 +182,8 @@ test("J2: a book that parted from GitHub without touching the same files is no c
 
 /** Three conflicts: a scene changed on both sides, a scene the server changed and GitHub deleted, a scene both added. Answers the heads. */
 async function threeConflicts(seeded, folder) {
-  const serverHead = await onServer(folder, { [ONE]: "server one\n", [TWO]: "server two\n", "chapters/003-new/001-scene.md": "server new\n", "server-note.md": "kept\n" });
-  const githubHead = await onGithub(seeded, { [ONE]: "github one\n", [TWO]: null, "chapters/003-new/001-scene.md": "github new\n", "github-note.md": "kept too\n" });
+  const serverHead = await onServer(folder, { [ONE]: "server one\n", [TWO]: "server two\n", [NEW]: "server new\n", "server-note.md": "kept\n" });
+  const githubHead = await onGithub(seeded, { [ONE]: "github one\n", [TWO]: null, [NEW]: "github new\n", "github-note.md": "kept too\n" });
   return { serverHead, githubHead };
 }
 
@@ -194,15 +202,15 @@ test("J2: a resolution is one merge commit with both histories, pushed: each fil
     assert.deepEqual(answer.resolved, [
       { path: ONE, choice: "github" },
       { path: TWO, choice: "server" },
-      { path: "chapters/003-new/001-scene.md", choice: "server" },
+      { path: NEW, choice: "server" },
     ].sort((left, right) => (left.path < right.path ? -1 : 1)));
     assert.deepEqual(answer.counts, { total: 3, server: 2, github: 1, ignored: 0, unresolvable: 0 });
     assert.deepEqual([answer.ignored, answer.unresolvable], [[], []]);
-    assert.equal(await readFile(path.join(folder, ONE), "utf8"), "github one\n");
-    assert.equal(await readFile(path.join(folder, TWO), "utf8"), "server two\n", "the server kept the scene GitHub had deleted");
-    assert.equal(await readFile(path.join(folder, "chapters/003-new/001-scene.md"), "utf8"), "server new\n");
-    assert.equal(await readFile(path.join(folder, "server-note.md"), "utf8"), "kept\n", "what did not conflict is merged as git merges it");
-    assert.equal(await readFile(path.join(folder, "github-note.md"), "utf8"), "kept too\n");
+    assert.equal(await readFile(at(folder, ONE), "utf8"), "github one\n");
+    assert.equal(await readFile(at(folder, TWO), "utf8"), "server two\n", "the server kept the scene GitHub had deleted");
+    assert.equal(await readFile(at(folder, NEW), "utf8"), "server new\n");
+    assert.equal(await readFile(at(folder, "server-note.md"), "utf8"), "kept\n", "what did not conflict is merged as git merges it");
+    assert.equal(await readFile(at(folder, "github-note.md"), "utf8"), "kept too\n");
     assert.equal(onOrigin(seeded, ONE), "github one\n");
     assert.equal(git(folder, "status", "--porcelain"), "");
     assert.equal(await merging(folder), false);
@@ -221,9 +229,9 @@ test("J2: «take GitHub's» for everything follows GitHub also where it deleted 
       const listed = await client.listGithubConflicts("gh");
       const answer = await client.resolveGithubConflicts("gh", { default: side, fingerprint: listed.fingerprint });
       assert.deepEqual(answer.counts, { total: 3, server: side === "server" ? 3 : 0, github: side === "github" ? 3 : 0, ignored: 0, unresolvable: 0 }, side);
-      assert.equal(await readFile(path.join(folder, ONE), "utf8"), `${side} one\n`);
-      assert.equal(await exists(path.join(folder, TWO)), side === "server", `${side}: the deleted scene follows the choice`);
-      assert.equal(await readFile(path.join(folder, "chapters/003-new/001-scene.md"), "utf8"), `${side} new\n`);
+      assert.equal(await readFile(at(folder, ONE), "utf8"), `${side} one\n`);
+      assert.equal(await exists(at(folder, TWO)), side === "server", `${side}: the deleted scene follows the choice`);
+      assert.equal(await readFile(at(folder, NEW), "utf8"), `${side} new\n`);
       assert.match(git(folder, "log", "-1", "--format=%s"), /conflicts with GitHub/, "a message of its own when the author gave none");
       assert.equal(git(seeded.origin, "rev-parse", "main"), answer.head);
     });
@@ -236,7 +244,7 @@ test("J2: a file without a choice and no default is refused with the paths (noth
     const { fingerprint } = await client.listGithubConflicts("gh");
     const missing = await client.resolveGithubConflicts("gh", { choices: { [ONE]: "server" }, fingerprint }).then(() => null, (error) => error);
     assert.deepEqual([missing.status, missing.code], [400, "choice_missing"]);
-    assert.deepEqual(missing.details.paths, [TWO, "chapters/003-new/001-scene.md"].sort());
+    assert.deepEqual(missing.details.paths, [TWO, NEW].sort());
     assert.equal(missing.details.missing, 2);
     assert.deepEqual([git(folder, "rev-parse", "HEAD"), git(seeded.origin, "rev-parse", "main")], [serverHead, githubHead], "nothing was written");
     const api = await rawApi(server);
@@ -244,10 +252,10 @@ test("J2: a file without a choice and no default is refused with the paths (noth
       const answer = await api("POST", "/api/v1/books/gh/github-conflicts/resolve", body);
       assert.deepEqual([answer.status, answer.json?.code], [400, "invalid_request"], JSON.stringify(body).slice(0, 80));
     }
-    const answer = await client.resolveGithubConflicts("gh", { choices: { [ONE]: "server", [TWO]: "github", "chapters/003-new/001-scene.md": "github", [NOTES]: "github", "nowhere.md": "server" }, fingerprint });
-    assert.deepEqual(answer.ignored, ["notes.md", "nowhere.md"], "the choices for files that do not conflict");
+    const answer = await client.resolveGithubConflicts("gh", { choices: { [ONE]: "server", [TWO]: "github", [NEW]: "github", [NOTES]: "github", "nowhere.md": "server" }, fingerprint });
+    assert.deepEqual(answer.ignored, [NOTES, "nowhere.md"], "the choices for files that do not conflict");
     assert.deepEqual(answer.counts, { total: 3, server: 1, github: 2, ignored: 2, unresolvable: 0 });
-    assert.equal(await readFile(path.join(folder, NOTES), "utf8"), BASE_FILES[NOTES], "and they changed nothing");
+    assert.equal(await readFile(at(folder, NOTES), "utf8"), BASE_FILES[NOTES], "and they changed nothing");
   });
 });
 
@@ -267,8 +275,8 @@ test("J2: when the conflicts changed after the author chose (GitHub moved again 
     const elsewhere = await onGithub(seeded, { [THREE]: "github three\n" });
     const answer = await client.resolveGithubConflicts("gh", { default: "github", fingerprint: changed.details.fingerprint });
     assert.deepEqual(parents(folder), [serverHead, elsewhere]);
-    assert.equal(await readFile(path.join(folder, ONE), "utf8"), "github one, rewritten again\n");
-    assert.equal(await readFile(path.join(folder, THREE), "utf8"), "github three\n");
+    assert.equal(await readFile(at(folder, ONE), "utf8"), "github one, rewritten again\n");
+    assert.equal(await readFile(at(folder, THREE), "utf8"), "github three\n");
     assert.equal(git(seeded.origin, "rev-parse", "main"), answer.head);
   });
 });
@@ -324,7 +332,7 @@ test("J2: a push that GitHub refuses because it moved meanwhile is tried once mo
       assert.equal(answer.pushed, true);
       assert.deepEqual(parents(folder), [serverHead, moved], "merged with GitHub as it is now");
       assert.equal(git(seeded.origin, "rev-parse", "main"), answer.head);
-      assert.equal(await readFile(path.join(folder, NOTES), "utf8"), "a note pushed meanwhile\n");
+      assert.equal(await readFile(at(folder, NOTES), "utf8"), "a note pushed meanwhile\n");
     } finally {
       GitRepository.prototype.pushCommit = original;
     }
@@ -387,7 +395,7 @@ const MANY = 1000;
 // A thousand conflicts is a thousand git operations: a Windows runner takes minutes for them and a macOS runner has stopped git merge-tree with «unable to create temporary file»
 // more than once. What is under test (the paging, the default, the exceptions) is the same JavaScript everywhere, so Linux runs it.
 test("J2: many conflicts are listed a page at a time, and resolved with a default and a few exceptions; no answer grows with them", { skip: process.platform !== "linux" && "a thousand git operations: run on Linux, where the logic is the same" }, async () => {
-  const name = (index) => `notes/n${String(index).padStart(4, "0")}.md`;
+  const name = (index) => inBook(`notes/n${String(index).padStart(4, "0")}.md`);
   const many = Object.fromEntries(Array.from({ length: MANY }, (_, index) => [name(index), `base ${index}\n`]));
   const middle = Math.floor(MANY / 2);
   await scenario(async ({ server, client, seeded, folder }) => {
@@ -409,8 +417,8 @@ test("J2: many conflicts are listed a page at a time, and resolved with a defaul
     assert.deepEqual(answer.counts, { total: MANY, server: 3, github: MANY - 3, ignored: 0, unresolvable: 0 });
     assert.ok(answer.resolved.length <= 100, `the answer lists the first files only: ${answer.resolved.length}`);
     assert.ok(JSON.stringify(answer).length < 32 * 1024);
-    assert.equal(await readFile(path.join(folder, name(middle)), "utf8"), `server ${middle}\n`);
-    assert.equal(await readFile(path.join(folder, name(middle + 1)), "utf8"), `github ${middle + 1}\n`);
+    assert.equal(await readFile(at(folder, name(middle)), "utf8"), `server ${middle}\n`);
+    assert.equal(await readFile(at(folder, name(middle + 1)), "utf8"), `github ${middle + 1}\n`);
     assert.equal(git(seeded.origin, "rev-parse", "main"), answer.head);
   }, { files: { ...seedBookFilesWithChapters(), ...many } });
 });
@@ -433,10 +441,10 @@ test("J3: the autopilot's files are never asked about: with no run on the server
       assert.equal(listed.autopilotFiles, newer);
       const answer = await client.resolveGithubConflicts("gh", { default: "github", fingerprint: listed.fingerprint });
       assert.equal(answer.autopilotFiles, newer);
-      assert.equal(await readFile(path.join(folder, ONE), "utf8"), "github one\n");
-      const state = await readFile(path.join(folder, "autopilot/state.json"), "utf8");
-      const activity = await readFile(path.join(folder, "autopilot/activity.json"), "utf8");
-      const plan = await readFile(path.join(folder, "autopilot/plan.md"), "utf8");
+      assert.equal(await readFile(at(folder, ONE), "utf8"), "github one\n");
+      const state = await readFile(at(folder, "autopilot/state.json"), "utf8");
+      const activity = await readFile(at(folder, "autopilot/activity.json"), "utf8");
+      const plan = await readFile(at(folder, "autopilot/plan.md"), "utf8");
       if (newer === "server") {
         assert.deepEqual([state, activity, plan], [serverState, "{\"schemaVersion\":1,\"activities\":[\"server\"]}\n", AUTOPILOT["autopilot/plan.md"]], "the server's three files");
       } else {
@@ -456,7 +464,7 @@ test("J3: a book whose only conflict is in the autopilot's files has nothing to 
     assert.equal((await attempt(() => client.resolveGithubConflicts("gh", { default: "github", fingerprint: listed.fingerprint }))).code, "not_conflicted");
     const synced = await client.syncGitHub("gh");
     assert.equal(synced.lastSync.ok, true);
-    assert.equal(await readFile(path.join(folder, "autopilot/state.json"), "utf8"), serverState);
+    assert.equal(await readFile(at(folder, "autopilot/state.json"), "utf8"), serverState);
     assert.equal(parents(folder).length, 2, "merged, not rebased: the state is taken whole");
     assert.doesNotThrow(() => git(folder, "merge-base", "--is-ancestor", githubHead, "HEAD"));
     assert.equal(git(seeded.origin, "rev-parse", "main"), git(folder, "rev-parse", "HEAD"));
@@ -481,8 +489,8 @@ test("J3: the saved replies of the autopilot and of an editorial run are the aut
       assert.equal(listed.autopilotFiles, newer);
       const answer = await client.resolveGithubConflicts("gh", { default: "github", fingerprint: listed.fingerprint });
       assert.equal(answer.autopilotFiles, newer);
-      assert.equal(await readFile(path.join(folder, ONE), "utf8"), "github one\n", "the author's choice");
-      for (const [file, content] of Object.entries(replies(newer))) assert.equal(await readFile(path.join(folder, file), "utf8"), content, `${newer}: ${file} comes whole from the side whose autopilot files are kept, never with conflict markers`);
+      assert.equal(await readFile(at(folder, ONE), "utf8"), "github one\n", "the author's choice");
+      for (const [file, content] of Object.entries(replies(newer))) assert.equal(await readFile(at(folder, file), "utf8"), content, `${newer}: ${file} comes whole from the side whose autopilot files are kept, never with conflict markers`);
       assert.equal(git(folder, "status", "--porcelain"), "");
     }, { files: { ...seedBookFilesWithChapters(), ...BASE_FILES, ...AUTOPILOT } });
   }
@@ -495,8 +503,8 @@ test("J3: the saved replies of the autopilot and of an editorial run are the aut
     assert.equal((await attempt(() => client.resolveGithubConflicts("gh", { default: "github", fingerprint: listed.fingerprint }))).code, "not_conflicted");
     const synced = await client.syncGitHub("gh");
     assert.equal(synced.lastSync.ok, true);
-    assert.equal(await readFile(path.join(folder, AUTOPILOT_REPLY), "utf8"), replyFile("req_0123456789abcdef", "server"), "the reply of the side whose state is newer");
-    assert.equal(await readFile(path.join(folder, EDITORIAL_REPLY), "utf8"), replyFile("req_fedcba9876543210", "github"), "a reply only one side saved is merged as any file");
+    assert.equal(await readFile(at(folder, AUTOPILOT_REPLY), "utf8"), replyFile("req_0123456789abcdef", "server"), "the reply of the side whose state is newer");
+    assert.equal(await readFile(at(folder, EDITORIAL_REPLY), "utf8"), replyFile("req_fedcba9876543210", "github"), "a reply only one side saved is merged as any file");
     assert.equal(git(seeded.origin, "rev-parse", "main"), git(folder, "rev-parse", "HEAD"));
   }, { files: { ...seedBookFilesWithChapters(), ...BASE_FILES, ...AUTOPILOT } });
 });
@@ -530,7 +538,7 @@ test("J1+J4: a run whose step conflicts with GitHub stops with a conflict that s
     const summary = (await client.listBooks()).find((book) => book.bookId === "gh");
     assert.deepEqual([summary.lastSync.ok, summary.lastSync.conflicts], [false, 1]);
     const listed = await client.listGithubConflicts("gh");
-    assert.deepEqual(listed.conflicts.map((entry) => entry.path), ["story-design.md"]);
+    assert.deepEqual(listed.conflicts.map((entry) => entry.path), [inBook("story-design.md")]);
     const answer = await client.resolveGithubConflicts("gh", { default: "server", fingerprint: listed.fingerprint });
     assert.equal(answer.pushed, false, "the book is not published (publishEvery: off), and neither is the resolution");
     assert.equal(answer.pushError, undefined);
@@ -556,8 +564,8 @@ test("J3: during a run the server's autopilot files win without asking: a state 
     const done = await finished(client, "gh", 90_000);
     assert.equal(done.state.status, "completed", done.state.message ?? "");
     assert.doesNotThrow(() => git(folder, "merge-base", "--is-ancestor", other, "HEAD"), "GitHub's commit is in the server's history");
-    assert.doesNotMatch(await readFile(path.join(folder, "autopilot/plan.md"), "utf8"), /Another device/, "the server's plan, not the other device's");
-    assert.notEqual(JSON.parse(await readFile(path.join(folder, "autopilot/state.json"), "utf8")).brief.idea, "another device");
+    assert.doesNotMatch(await readFile(at(folder, "autopilot/plan.md"), "utf8"), /Another device/, "the server's plan, not the other device's");
+    assert.notEqual(JSON.parse(await readFile(at(folder, "autopilot/state.json"), "utf8")).brief.idea, "another device");
     assert.equal(git(folder, "status", "--porcelain"), "");
   }, { files: seedBookFilesWithChapters(), options: { ai, autopilot: { retryDelayMs: 0 } } });
 });
@@ -575,17 +583,17 @@ test("J6: a file whose name the server does not read or write is listed as not r
     assert.equal(listed.total, 4);
     const byPath = Object.fromEntries(listed.conflicts.map((entry) => [entry.path, entry]));
     assert.equal(byPath[ONE].resolvable, true);
-    for (const name of ["notes/aux.md", "a?b.md"]) assert.deepEqual([byPath[name].resolvable, byPath[name].reason], [false, "unsafe-path"], name);
-    const cleaned = listed.conflicts.find((entry) => entry.path.startsWith("bad"));
+    for (const name of [inBook("notes/aux.md"), inBook("a?b.md")]) assert.deepEqual([byPath[name].resolvable, byPath[name].reason], [false, "unsafe-path"], name);
+    const cleaned = listed.conflicts.find((entry) => entry.path.includes("bad"));
     assert.ok(cleaned && !/[\n\r]/.test(cleaned.path), JSON.stringify(cleaned?.path));
     assert.deepEqual([cleaned.resolvable, cleaned.reason], [false, "unsafe-path"]);
-    const answer = await client.resolveGithubConflicts("gh", { default: "github", choices: { "notes/aux.md": "github" }, fingerprint: listed.fingerprint });
+    const answer = await client.resolveGithubConflicts("gh", { default: "github", choices: { [inBook("notes/aux.md")]: "github" }, fingerprint: listed.fingerprint });
     assert.deepEqual(answer.counts, { total: 4, server: 0, github: 1, ignored: 1, unresolvable: 3 });
-    assert.deepEqual(answer.ignored, ["notes/aux.md"], "a choice for a file that cannot be chosen for is left aside");
-    assert.equal(await readFile(path.join(folder, ONE), "utf8"), "github one\n");
-    assert.equal(await readFile(path.join(folder, "notes/aux.md"), "utf8"), "server aux\n");
-    assert.equal(await readFile(path.join(folder, "a?b.md"), "utf8"), "server ab\n");
-    assert.equal(await readFile(path.join(folder, "bad\nname.md"), "utf8"), "server bad\n");
+    assert.deepEqual(answer.ignored, [inBook("notes/aux.md")], "a choice for a file that cannot be chosen for is left aside");
+    assert.equal(await readFile(at(folder, ONE), "utf8"), "github one\n");
+    assert.equal(await readFile(at(folder, "notes/aux.md"), "utf8"), "server aux\n");
+    assert.equal(await readFile(at(folder, "a?b.md"), "utf8"), "server ab\n");
+    assert.equal(await readFile(at(folder, "bad\nname.md"), "utf8"), "server bad\n");
     assert.equal(git(seeded.origin, "rev-parse", "main"), answer.head);
   }, { files: { ...seedBookFilesWithChapters(), ...BASE_FILES, ...odd } });
 });
@@ -637,9 +645,9 @@ test("J6: a hostile repository runs nothing: attributes that name filters and me
         }
       }
       assert.equal(answer.pushed, true);
-      assert.equal(await readFile(path.join(folder, ONE), "utf8"), "github one\n");
+      assert.equal(await readFile(at(folder, ONE), "utf8"), "github one\n");
       assert.deepEqual(await readdir(markers), [], "nothing ran");
-      assert.equal(await exists(path.join(folder, "evil", ".git")), false, "no submodule was fetched");
+      assert.equal(await exists(at(folder, "evil", ".git")), false, "no submodule was fetched");
     }, { files: { ...seedBookFilesWithChapters(), ...BASE_FILES, ...hostile } });
   } finally {
     await remove(markers, evil);
@@ -698,7 +706,7 @@ test("J6: a server that stopped in the middle of a trial merge finds its copy as
       assert.equal(await exists(path.join(folder, ".git", testing.GIT_OPERATION_MARKER)), false);
       assert.equal(git(folder, "rev-parse", "HEAD"), serverHead);
       assert.equal(git(folder, "status", "--porcelain"), "", "the copy is as the server left it");
-      assert.equal(await readFile(path.join(folder, ONE), "utf8"), "server one\n");
+      assert.equal(await readFile(at(folder, ONE), "utf8"), "server one\n");
       const listed = await client.listGithubConflicts("gh");
       assert.equal(listed.total, 1);
       await client.resolveGithubConflicts("gh", { default: "github", fingerprint: listed.fingerprint });
@@ -800,16 +808,16 @@ test("J2: with git's merge-tree and without it, the conflicts and their resoluti
       assert.deepEqual(listed.conflicts.map(({ path: file, server, github, resolvable, reason }) => [file, server, github, resolvable, reason]), [
         [ONE, "modified", "modified", true, undefined],
         [TWO, "deleted", "modified", true, undefined],
-        ["notes", "deleted", "modified", false, "file-directory"],
+        [inBook("notes"), "deleted", "modified", false, "file-directory"],
       ].sort((left, right) => (left[0] < right[0] ? -1 : 1)), `merge-tree: ${mergeTree}`);
       assert.equal(git(folder, "status", "--porcelain"), "", `merge-tree: ${mergeTree}: the trial left the copy clean`);
       assert.equal(await merging(folder), false);
       const answer = await repository.resolveGithubConflicts({ default: "github", fingerprint: listed.fingerprint }, { runActive: false, push: true });
       assert.deepEqual(answer.counts, { total: 3, server: 0, github: 2, ignored: 0, unresolvable: 1 });
       assert.deepEqual(parents(folder), [serverHead, githubHead]);
-      assert.equal(await readFile(path.join(folder, ONE), "utf8"), "github one\n");
-      assert.equal(await readFile(path.join(folder, TWO), "utf8"), "github two\n");
-      assert.equal(await readFile(path.join(folder, "notes", "inside.md"), "utf8"), "a folder now\n", "the folder is the server's");
+      assert.equal(await readFile(at(folder, ONE), "utf8"), "github one\n");
+      assert.equal(await readFile(at(folder, TWO), "utf8"), "github two\n");
+      assert.equal(await readFile(at(folder, "notes/inside.md"), "utf8"), "a folder now\n", "the folder is the server's");
       assert.ok(!(await readdir(folder)).some((name) => name.includes("~")), "and no file moved aside by git is left");
       assert.equal(git(folder, "status", "--porcelain"), "");
       assert.equal(git(seeded.origin, "rev-parse", "main"), answer.head);
