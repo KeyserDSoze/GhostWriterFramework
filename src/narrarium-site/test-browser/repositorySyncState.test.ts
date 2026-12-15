@@ -84,6 +84,13 @@ test("each operation has words for the pill, in English and Italian", async () =
   }
 });
 
+test("a sync of the working copy that a book of a project shares clears the state of that book's own entry too", () => {
+  useBranchSyncStore.setState({ books: { book: { status: "done", failures: 0, branches: { main: { outcome: "diverged", at: 1 } } }, member: { status: "done", failures: 0, branches: { main: { outcome: "diverged", at: 1 } } } } });
+  markRepositoryInSync(target, ["member"]);
+  expect(useBranchSyncStore.getState().books.member.branches.main.outcome).toBe("synced");
+  expect(useBranchSyncStore.getState().books.book.branches.main.outcome).toBe("synced");
+});
+
 test("an operation shows its steps to every surface and clears itself, whatever ends it", async () => {
   const seen: Array<string | undefined> = [];
   const unsubscribe = useRepositorySyncStore.subscribe((state) => seen.push(state.operation?.step ?? (state.operation ? "start" : "none")));

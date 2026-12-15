@@ -126,15 +126,18 @@ export async function runRepositoryOperation<T>(operation: Omit<RepositorySyncOp
 }
 
 /** The repository of this target is whole again (a sync or a recovery ended well): the conflict, the failure, the check and the branch's «diverged» go away together. */
-export function markRepositoryInSync(target: ExactRepositoryTarget): void {
+export function markRepositoryInSync(target: ExactRepositoryTarget, entryIds: readonly string[] = []): void {
   useRepositorySyncStore.setState((state) => ({
     conflict: state.conflict && sameRepositorySyncTarget(state.conflict.target, target) ? null : state.conflict,
     failure: state.failure && sameRepositorySyncTarget(state.failure.target, target) ? null : state.failure,
     divergenceCheck: state.divergenceCheck && sameRepositorySyncTarget(state.divergenceCheck.target, target) ? null : state.divergenceCheck,
   }));
-  const branches = useBranchSyncStore.getState().books[target.bookId]?.branches;
-  const known = branches?.[target.branch];
-  if (known && known.outcome !== "synced") useBranchSyncStore.getState().patchBook(target.bookId, { branches: { ...branches, [target.branch]: { ...known, outcome: "synced", at: Date.now() } } });
+  // The branch state is kept per library entry; `target.bookId` is the owner of the working copy, and a book of a project that shares it has its own entry.
+  for (const id of new Set([target.bookId, ...entryIds])) {
+    const branches = useBranchSyncStore.getState().books[id]?.branches;
+    const known = branches?.[target.branch];
+    if (known && known.outcome !== "synced") useBranchSyncStore.getState().patchBook(id, { branches: { ...branches, [target.branch]: { ...known, outcome: "synced", at: Date.now() } } });
+  }
 }
 
 export function sameRepositorySyncTarget(a: ExactRepositoryTarget, b: ExactRepositoryTarget): boolean {

@@ -382,7 +382,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       // While the server's autopilot writes this book, the server is the one that publishes it: a batch of this browser would push over its work. The person's own Sync still goes.
       if (!visible && useAutopilotStore.getState().views[target.bookId]?.server?.running === true) return false;
       const result = await runRepositoryOperation({ kind: "sync", reason, target }, (report) => syncFullRepository({ ...target, token: currentToken, onProgress: report }));
-      markRepositoryInSync(target);
+      markRepositoryInSync(target, currentBook ? [currentBook.id] : []);
       if (visible) toast({
         title: t("repoStatus.syncDone", { pulled: result.pulled, kept: result.keptLocal, pushed: result.pushed }),
         description: result.unpublished > 0 ? t("repoStatus.syncUnpublished", { count: result.unpublished }) : undefined,
@@ -433,7 +433,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       control.signal.addEventListener("abort", stop, { once: true });
       const answer = (error: unknown) => error instanceof RepositorySyncConflictError || error instanceof RepositorySyncChoiceStaleError;
       const result = await runRepositoryOperation({ kind: "apply", target }, (report) => run.execute((context) => syncFullRepository({ ...target, token: currentToken, conflictResolutions: boundResolutions, fetchImpl: recoveryFetch(context), onProgress: (progress) => { report(progress); control.onProgress(progress); reportSyncProgress(context, progress); }, signal: context.signal }), answer)).finally(() => control.signal.removeEventListener("abort", stop));
-      markRepositoryInSync(target);
+      markRepositoryInSync(target, currentBook ? [currentBook.id] : []);
       // A version taken from GitHub replaces what the open pages hold: the page reloads (from the resolver, once the author has read what happened).
       const reload = Object.values(resolutions).includes("remote");
       if (!reload) await triggerCurrentSave();
@@ -476,7 +476,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     setRepoActionBusy("recover-github");
     try {
       const result = await runRepositoryOperation({ kind: "recover-github", target }, () => run.execute((context) => recloneLocalWorkingCopy({
-        bookId: currentBook.id,
+        bookId: workingCopyOwnerId(currentBook),
         book: currentBook,
         token: currentToken,
         accountIdentity: currentAccountIdentity,
@@ -488,7 +488,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         },
       })));
       setStructure(currentBook.id, result.structure);
-      markRepositoryInSync(target);
+      markRepositoryInSync(target, currentBook ? [currentBook.id] : []);
       return { kind: "done", reload: true };
     } catch (error) {
       if (error instanceof RecoveryCancelledError) return { kind: "cancelled" };
@@ -511,7 +511,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
     setRepoActionBusy("recover-local");
     try {
       await runRepositoryOperation({ kind: "recover-local", target }, () => run.execute((context) => overwriteRemoteWithLocal({ ...target, token: currentToken, confirmed: true, recovery: context })));
-      markRepositoryInSync(target);
+      markRepositoryInSync(target, currentBook ? [currentBook.id] : []);
       await triggerCurrentSave();
       return { kind: "done", reload: false };
     } catch (error) {
