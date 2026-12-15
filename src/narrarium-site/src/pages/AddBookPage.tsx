@@ -142,7 +142,6 @@ export function AddBookPage() {
     try {
       const outcome: ProjectOutcome = await addBookToProject(browserProjectPorts({ save }), project.owner, {
         title,
-        language: settings.ui.language,
         ...(sagaChoice !== "none" && project.sagas.some((saga) => saga.bookUid === sagaChoice) ? { sagaUid: sagaChoice } : {}),
         ...(startSize ? { startPreset: startSize, startFiles: presetOutlineFiles(startSize) } : {}),
       });

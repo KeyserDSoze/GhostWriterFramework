@@ -21,6 +21,7 @@ export default {
     removeLocalConfirm: "Removing the local working copy deletes this book's IndexedDB data from this device. GitHub is not touched. Continue?",
     removeLocalDone: "Local working copy removed.",
     removePermanently: "Remove permanently",
+    removeShared: "This working copy is shared: removing it applies to ALL the books and sagas of the project ({{names}}).",
     resumeRemoval: "Resume removal",
     removalPending: "A previously confirmed removal was interrupted. Resume it to complete the crash-safe cleanup; no new backup receipt is required.",
     retryRecovery: "Retry / recover local clone",

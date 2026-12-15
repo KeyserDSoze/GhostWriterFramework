@@ -46,7 +46,7 @@ export function NewSagaForm() {
       // The operations of the sagas (and the engine's manifest) load when a saga is created, not with the page.
       if (target) {
         const { addSagaToProject, browserProjectPorts } = await import("@/project/projectActions");
-        const outcome = await addSagaToProject(browserProjectPorts({ save }), target.owner, { title, description, language });
+        const outcome = await addSagaToProject(browserProjectPorts({ save }), target.owner, { title, description });
         if (outcome.status !== "done") {
           setError(t("saga.create.failed", { reason: outcome.status === "refused" ? (outcome.reason === "working-copy-missing" ? t("project.page.noWorkingCopy") : outcome.detail ?? outcome.reason) : outcome.status === "failed" ? outcome.detail : t("project.page.result.conflict") }));
           setBusy(false);
@@ -81,7 +81,7 @@ export function NewSagaForm() {
               <Label htmlFor={`${id}-title`}>{t("saga.create.name")}</Label>
               <Input id={`${id}-title`} className="[@media(pointer:coarse)]:h-11" value={title} placeholder={t("saga.create.namePlaceholder")} required onChange={(event) => setTitle(event.target.value)} />
             </div>
-            <div className="grid gap-2 sm:max-w-xs">
+            {!target && <div className="grid gap-2 sm:max-w-xs">
               <Label htmlFor={`${id}-language`}>{t("saga.create.language")}</Label>
               <Select value={language} onValueChange={setLanguage}>
                 <SelectTrigger id={`${id}-language`} className="[@media(pointer:coarse)]:h-11"><SelectValue /></SelectTrigger>
@@ -90,7 +90,7 @@ export function NewSagaForm() {
                   <SelectItem value="it">{t("saga.create.languages.it")}</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
             <div className="grid gap-2">
               <Label htmlFor={`${id}-description`}>{t("saga.create.description")}</Label>
               <Textarea id={`${id}-description`} rows={4} value={description} placeholder={t("saga.create.descriptionPlaceholder")} onChange={(event) => setDescription(event.target.value)} />

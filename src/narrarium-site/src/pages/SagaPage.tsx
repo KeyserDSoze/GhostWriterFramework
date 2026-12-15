@@ -114,8 +114,8 @@ export function SagaPage() {
   }
 
   /** A new book in the saga's project, joined to the saga in the same commit. */
-  async function createVolume(title: string) {
-    if (!view?.project.manifest || !projectPorts || !entry) return;
+  async function createVolume(title: string): Promise<boolean> {
+    if (!view?.project.manifest || !projectPorts || !entry) return false;
     setBusy(true);
     setMessage(null);
     try {
@@ -124,8 +124,10 @@ export function SagaPage() {
       else if (outcome.status === "conflict") setMessage({ tone: "error", text: t("saga.page.result.conflict"), reload: true });
       else if (outcome.status === "failed") setMessage({ tone: "error", text: t("saga.page.result.failed", { reason: outcome.detail }) });
       else setMessage({ tone: "error", text: t("saga.page.result.failed", { reason: outcome.detail ?? outcome.reason }) });
+      return outcome.status === "done";
     } catch (cause) {
       setMessage(sagaErrorMessage(t, cause));
+      return false;
     } finally {
       setBusy(false);
       setGeneration((value) => value + 1);
@@ -270,7 +272,7 @@ export function SagaPage() {
           candidates={view.candidates}
           busy={busy}
           onAdd={(book) => void run("add", (project) => addExistingBookToSaga(ports!, project, book))}
-          onCreate={(title) => void createVolume(title)}
+          onCreate={(title) => createVolume(title)}
         />
       )}
 

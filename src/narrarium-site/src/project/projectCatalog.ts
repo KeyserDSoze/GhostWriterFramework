@@ -85,6 +85,16 @@ export function addSagaToProjectHref(projectId: string): string {
   return `/app/books/add?kind=saga&project=${encodeURIComponent(projectId)}`;
 }
 
+/**
+ * The entries that share the working copy of this entry, itself included, when there is more than one (a project with several books or a saga): what a removal
+ * of the working copy, or of the project from the library, applies to. None for an entry that is alone in its repository.
+ */
+export function sharedProjectEntries(books: readonly BookEntry[], entry: Pick<BookEntry, "id" | "projectId" | "root">): BookEntry[] {
+  if (!isProjectMember(entry)) return [];
+  const members = entriesOfProject(books, projectKeyOf(entry));
+  return members.length > 1 ? members : [];
+}
+
 /** Whether two entries are in one project: the same repository, so the same working copy (a saga and a book that can be joined in one commit). */
 export function sameProject(left: Pick<BookEntry, "id" | "projectId" | "root">, right: Pick<BookEntry, "id" | "projectId" | "root">): boolean {
   return Boolean(left.root) && Boolean(right.root) && projectKeyOf(left) === projectKeyOf(right);

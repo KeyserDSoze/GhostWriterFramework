@@ -471,6 +471,7 @@ const it = {
     added: "Aggiunto",
     removeBook: "Rimuovere il libro?",
     removeBookDescription: "{{name}} sarà rimosso dalla lista. Questa azione non cancella la working copy locale né l'eventuale repository GitHub.",
+    removeProjectDescription: "{{name}} è un progetto: questo rimuove dalla lista TUTTI i suoi libri e le sue saghe ({{names}}). La loro working copy locale e l'eventuale repository GitHub non vengono cancellati da questa azione.",
     remove: "Rimuovi",
     removing: "Rimozione…",
     removeAria: "Rimuovi {{name}}",

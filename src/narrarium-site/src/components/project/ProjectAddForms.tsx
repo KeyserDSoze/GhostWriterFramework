@@ -14,18 +14,18 @@ export interface ProjectSagaChoice {
 }
 
 /** Adds a book to the project right where the project is shown: its title and, when the project has sagas, the saga it joins. */
-export function AddBookToProjectForm({ sagas, busy, onSubmit }: { sagas: ProjectSagaChoice[]; busy: boolean; onSubmit: (input: { title: string; sagaUid: string | null }) => void }) {
+export function AddBookToProjectForm({ sagas, busy, onSubmit }: { sagas: ProjectSagaChoice[]; busy: boolean; onSubmit: (input: { title: string; sagaUid: string | null }) => Promise<boolean> }) {
   const { t } = useTranslation();
   const id = useId();
   const [title, setTitle] = useState("");
   const [saga, setSaga] = useState("none");
 
-  function submit(event: FormEvent) {
+  /** What was typed is cleared only when the book was added: a conflict or a failure keeps it, with the error on the page. */
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const value = title.trim();
     if (!value || busy) return;
-    onSubmit({ title: value, sagaUid: saga === "none" ? null : saga });
-    setTitle("");
+    if (await onSubmit({ title: value, sagaUid: saga === "none" ? null : saga })) setTitle("");
   }
 
   return (
@@ -58,17 +58,17 @@ export function AddBookToProjectForm({ sagas, busy, onSubmit }: { sagas: Project
 }
 
 /** Adds a saga to the project: its title. */
-export function AddSagaToProjectForm({ busy, onSubmit }: { busy: boolean; onSubmit: (title: string) => void }) {
+export function AddSagaToProjectForm({ busy, onSubmit }: { busy: boolean; onSubmit: (title: string) => Promise<boolean> }) {
   const { t } = useTranslation();
   const id = useId();
   const [title, setTitle] = useState("");
 
-  function submit(event: FormEvent) {
+  /** Cleared only when the saga was added. */
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const value = title.trim();
     if (!value || busy) return;
-    onSubmit(value);
-    setTitle("");
+    if (await onSubmit(value)) setTitle("");
   }
 
   return (

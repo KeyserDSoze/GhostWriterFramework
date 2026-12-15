@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/use-toast";
 import type { BookEntry, AppSettings } from "@/types/settings";
 import { isRepositoryLayoutError } from "@/repository/repositoryLayoutError";
 import { useSettingsStore } from "@/store/settingsStore";
+import { sharedProjectEntries } from "@/project/projectCatalog";
 import { bookStorageMode, resolveBookToken } from "@/types/settings";
 import { buildLocalBookStructure, deleteLocalRecoverySnapshot, effectiveRemoteStatus, type LocalRepoLogEntry, type LocalRepoLogKind, type LocalRepositoryDiagnostic, type LocalRepositoryFile, type LocalRepositoryMeta, type LocalRepositoryRecovery, type LocalRepoStatus } from "@/repository/localRepository";
 import { commitLocalChanges, ensureLocalBookStructure, fetchRemoteStatus, forceRecloneLocalWorkingCopy, overwriteRemoteWithLocal, pullRemoteChanges, recloneLocalWorkingCopy, removeLocalWorkingCopy, restoreLocalFilesToBase, restoreRepositoryRecovery, checkRepositoryTokenHealth } from "@/repository/repositoryService";
@@ -82,6 +83,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
   const setCloneProgress = useBooksStore((s) => s.setCloneProgress);
   const cloneProgress = useBooksStore((s) => (book ? s.cloneProgress[book.id] : undefined));
   const currentAccountIdentity = localWorkspaceScope();
+  const sharedEntries = book ? sharedProjectEntries(settings.books, book) : [];
   const [status, setStatus] = useState<LocalRepoStatus | null>(null);
   const [repoMeta, setRepoMeta] = useState<LocalRepositoryMeta | null>(null);
   const [dirtyFiles, setDirtyFiles] = useState<LocalRepositoryFile[]>([]);
@@ -428,6 +430,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
             </div>}
             {maintenance && (maintenance.repository || maintenance.removalPending) && <div className="space-y-2 rounded-xl border border-destructive/30 p-3 text-xs">
               <p className="font-medium">{t("repoStatus.removeSummary", { modified: maintenance.status.modified, new: maintenance.status.new, deleted: maintenance.status.deleted, commits: maintenance.unpushedCommits.length, recoveries: maintenance.recoveries.length, rewrites: maintenance.rewriteOperationCount, lifecycle: t(`repoStatus.lifecycleStates.${maintenance.lifecycle}`) })}</p>
+              {sharedEntries.length > 0 && <p role="note" className="font-medium text-destructive">{t("repoStatus.removeShared", { names: sharedEntries.map((entry) => entry.name).join(", ") })}</p>}
               <p className="text-muted-foreground">{t("repoStatus.recoveryPreserved")}</p>
               {!backupReceipt && !maintenance.removalPending && <p className="font-medium text-amber-800 dark:text-amber-300">{t("repoStatus.backupRequired")}</p>}
               {maintenance.removalPending && <p className="font-medium text-amber-800 dark:text-amber-300">{t("repoStatus.removalPending")}</p>}

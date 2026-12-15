@@ -471,6 +471,7 @@ const en = {
     added: "Added",
     removeBook: "Remove book?",
     removeBookDescription: "{{name}} will be removed from your list. Its local working copy and any GitHub repository are not deleted by this action.",
+    removeProjectDescription: "{{name}} is a project: this removes ALL its books and sagas from your list ({{names}}). Their local working copy and any GitHub repository are not deleted by this action.",
     remove: "Remove",
     removing: "Removing…",
     removeAria: "Remove {{name}}",

@@ -66,26 +66,31 @@ export function ProjectPage() {
     };
   }, [ports, owner, generation]);
 
-  function say(outcome: ProjectOutcome, doneText: string) {
+  function say(outcome: ProjectOutcome, doneText: string): boolean {
     switch (outcome.status) {
       case "done":
-        return setMessage(outcome.warning ? { tone: "warning", text: t("project.page.result.libraryNotSaved", { reason: outcome.warning }) } : { tone: "success", text: doneText });
+        setMessage(outcome.warning ? { tone: "warning", text: t("project.page.result.libraryNotSaved", { reason: outcome.warning }) } : { tone: "success", text: doneText });
+        return true;
       case "conflict":
-        return setMessage({ tone: "error", text: t("project.page.result.conflict"), reload: true });
+        setMessage({ tone: "error", text: t("project.page.result.conflict"), reload: true });
+        return false;
       case "refused":
-        return setMessage({ tone: "error", text: outcome.reason === "working-copy-missing" ? t("project.page.noWorkingCopy") : t("project.page.result.refused", { reason: outcome.detail ?? outcome.reason }) });
+        setMessage({ tone: "error", text: outcome.reason === "working-copy-missing" ? t("project.page.noWorkingCopy") : t("project.page.result.refused", { reason: outcome.detail ?? outcome.reason }) });
+        return false;
       case "failed":
-        return setMessage({ tone: "error", text: t("project.page.result.failed", { reason: outcome.detail }) });
+        setMessage({ tone: "error", text: t("project.page.result.failed", { reason: outcome.detail }) });
+        return false;
     }
   }
 
-  async function run(action: () => Promise<ProjectOutcome>, doneText: string) {
+  async function run(action: () => Promise<ProjectOutcome>, doneText: string): Promise<boolean> {
     setBusy(true);
     setMessage(null);
     try {
-      say(await action(), doneText);
+      return say(await action(), doneText);
     } catch (cause) {
       setMessage({ tone: "error", text: t("project.page.result.failed", { reason: reasonOf(cause) }) });
+      return false;
     } finally {
       setBusy(false);
       setGeneration((value) => value + 1);
@@ -202,9 +207,9 @@ export function ProjectPage() {
           <AddBookToProjectForm
             sagas={sagas.filter((saga) => saga.bookUid).map((saga) => ({ uid: saga.bookUid as string, name: saga.name }))}
             busy={busy}
-            onSubmit={(input) => void run(() => addBookToProject(ports, owner, { title: input.title, ...(input.sagaUid ? { sagaUid: input.sagaUid } : {}) }), t("project.page.result.bookAdded", { book: input.title }))}
+            onSubmit={(input) => run(() => addBookToProject(ports, owner, { title: input.title, ...(input.sagaUid ? { sagaUid: input.sagaUid } : {}) }), t("project.page.result.bookAdded", { book: input.title }))}
           />
-          <AddSagaToProjectForm busy={busy} onSubmit={(sagaTitle) => void run(() => addSagaToProject(ports, owner, { title: sagaTitle }), t("project.page.result.sagaAdded", { saga: sagaTitle }))} />
+          <AddSagaToProjectForm busy={busy} onSubmit={(sagaTitle) => run(() => addSagaToProject(ports, owner, { title: sagaTitle }), t("project.page.result.sagaAdded", { saga: sagaTitle }))} />
         </div>
       )}
     </div>

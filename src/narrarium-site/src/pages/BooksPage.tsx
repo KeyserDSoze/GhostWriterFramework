@@ -34,6 +34,8 @@ const ProjectShelf = lazy(() => import("@/components/project/ProjectShelf").then
 interface Removal {
   name: string;
   ids: string[];
+  /** The names of every entry a project's removal applies to (absent for one book or one saga). */
+  names?: string[];
 }
 
 export function BooksPage() {
@@ -101,7 +103,7 @@ export function BooksPage() {
         )}
         {projects.length > 0 && (
           <Suspense fallback={null}>
-            <ProjectShelf projects={projects} onRemove={(project: LibraryProject) => setToDelete({ name: project.title, ids: [...project.sagas, ...project.books].map((entry) => entry.id) })} />
+            <ProjectShelf projects={projects} onRemove={(project: LibraryProject) => setToDelete({ name: project.title, ids: [...project.sagas, ...project.books].map((entry) => entry.id), names: [...project.sagas, ...project.books].map((entry) => entry.name) })} />
           </Suspense>
         )}
         <div className="space-y-3">
@@ -175,7 +177,7 @@ export function BooksPage() {
             <DialogTitle>{t("books.removeBook")}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            {t("books.removeBookDescription", { name: toDelete?.name })}
+            {toDelete?.names ? t("books.removeProjectDescription", { name: toDelete.name, names: toDelete.names.join(", ") }) : t("books.removeBookDescription", { name: toDelete?.name })}
           </p>
           <DialogFooter>
             <DialogClose asChild>

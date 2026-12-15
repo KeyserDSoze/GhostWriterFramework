@@ -16,7 +16,7 @@ export interface SagaAddVolumeProps {
   busy: boolean;
   onAdd: (book: BookEntry) => void;
   /** Creates a new book in the project and adds it to the saga, in one commit. */
-  onCreate: (title: string) => void;
+  onCreate: (title: string) => Promise<boolean>;
 }
 
 /** Adds a book of the project to the saga, or creates a new book in it (inline: nothing to navigate to). */
@@ -30,12 +30,12 @@ export function SagaAddVolume({ inProject, candidates, busy, onAdd, onCreate }: 
   }, [candidates, selected]);
   const chosen = candidates.find((book) => book.id === selected);
 
-  function submit(event: FormEvent) {
+  /** Cleared only when the book was created: a conflict or a failure keeps what was typed, with the error on the page. */
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const value = title.trim();
     if (!value || busy) return;
-    onCreate(value);
-    setTitle("");
+    if (await onCreate(value)) setTitle("");
   }
 
   return (
