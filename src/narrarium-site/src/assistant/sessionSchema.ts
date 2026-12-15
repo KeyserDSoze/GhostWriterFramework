@@ -2,7 +2,7 @@ import type { AssistantAction, AssistantFileUpdate, ContextCompaction, ContextLa
 import { emptyAssistantArchiveRollup, emptyAssistantSessionArchive, normalizeAssistantSession } from "./store.ts";
 import { hasAssistantActionProvenance, isDeletableProposalPath } from "./actionValidation.ts";
 import { isEnvironmentActionShape } from "./environment/ids.ts";
-import { isCreateSagaShape, isPilotEditShape, isRouteChangeShape } from "./settingsActions.ts";
+import { isCreateSagaShape, isPilotEditShape, isProjectActionShape, isRouteChangeShape } from "./settingsActions.ts";
 
 export const ASSISTANT_SESSION_SCHEMA_VERSION = 1 as const;
 export const MAX_ASSISTANT_SESSION_BYTES = 8 * 1024 * 1024;
@@ -192,6 +192,12 @@ function action(value: unknown, label: string): AssistantAction {
       // A saga proposal keeps what the «New saga» form asks and the card the author read: nothing else (no repository, no token) is part of it.
       const kept = { kind, title: raw.title, language: raw.language, description: raw.description, preview: raw.preview, ...(raw.outcome === undefined ? {} : { outcome: raw.outcome }) };
       if (!isCreateSagaShape(kept)) throw new AssistantSessionValidationError(`${label} is not a new saga.`);
+      return { ...common, ...kept } as AssistantAction;
+    }
+    case "confirm-project-action": {
+      // An operation on a project keeps the operation and the card the author read: nothing else (no repository, no token, no path) is part of it.
+      const kept = { kind, op: raw.op, language: raw.language, preview: raw.preview, ...(raw.outcome === undefined ? {} : { outcome: raw.outcome }) };
+      if (!isProjectActionShape(kept)) throw new AssistantSessionValidationError(`${label} is not an operation on a project.`);
       return { ...common, ...kept } as AssistantAction;
     }
     default: throw new AssistantSessionValidationError(`${label}.kind is unknown.`);

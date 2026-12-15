@@ -2,6 +2,7 @@
 const settingsCopilotIt = {
   settingsCopilot: {
     sagaCard: { label: "Una nuova saga proposta dal Copilot" },
+    projectCard: { label: "Un cambiamento a un progetto o a una saga proposto dal Copilot" },
     card: {
       label: "Una modifica delle tue impostazioni proposta dal Copilot",
       warnings: "Prima di confermare",

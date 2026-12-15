@@ -12,7 +12,7 @@ export { normalizeUtterance, type NavigationTarget };
 export type CommandKind = "approve" | "reject" | "approve-all" | "confirm-destructive" | "navigate" | "read" | "repeat" | "none";
 
 /** What a card that is confirmed in two steps does to the book: it names the verbs that count as an explicit second confirmation. */
-export type DestructiveKind = "delete" | "switch" | "stop";
+export type DestructiveKind = "delete" | "switch" | "stop" | "remove";
 
 /** The card whose second, explicit confirmation is awaited. */
 export interface PendingConfirmation {
@@ -283,6 +283,7 @@ const DESTRUCTIVE_VERBS: Record<DestructiveKind, readonly string[]> = {
   delete: ["elimina", "eliminalo", "eliminala", "eliminare", "cancella", "cancellalo", "cancellala", "cancellare", "rimuovi", "rimuovilo", "rimuovere", "delete", "remove", "erase"],
   switch: ["cambia", "cambiare", "passa", "passare", "switch", "change"],
   stop: ["interrompi", "interrompilo", "ferma", "fermalo", "stop", "halt"],
+  remove: ["togli", "toglilo", "toglila", "togliere", "rimuovi", "rimuovilo", "rimuovila", "rimuovere", "remove", "take", "out"],
 };
 const CONFIRM_FILLER = new Set(["va", "i", "io", "it", "lo", "la", "il", "l", "the", "this", "that", "questo", "questa", "ramo", "branch", "file", "files", "e", "and", "yes", "si"]);
 const MAX_CONFIRMATION_WORDS = 6;

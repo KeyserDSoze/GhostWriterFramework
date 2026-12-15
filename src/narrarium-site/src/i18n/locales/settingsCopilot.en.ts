@@ -5,6 +5,7 @@
 const settingsCopilotEn = {
   settingsCopilot: {
     sagaCard: { label: "A new saga the Copilot proposes" },
+    projectCard: { label: "A change to a project or a saga the Copilot proposes" },
     card: {
       label: "A change of your settings the Copilot proposes",
       warnings: "Before you confirm",

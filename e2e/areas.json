@@ -19,6 +19,7 @@
   "e2e/copilot-director.spec.ts": ["copilot"],
   "e2e/copilot-panel-flows.spec.ts": ["copilot"],
   "e2e/copilot-squads.spec.ts": ["copilot", "design"],
+  "e2e/copilot-projects.spec.ts": ["copilot", "books", "storage"],
   "e2e/copilot-scope.spec.ts": ["copilot"],
   "e2e/copilot-environments.spec.ts": ["copilot", "design"],
   "e2e/costs-budgets.spec.ts": ["costs"],

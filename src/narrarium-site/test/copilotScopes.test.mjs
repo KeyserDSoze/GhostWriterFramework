@@ -60,7 +60,7 @@ const routesOfKind = (kind) => {
 };
 
 test("the list of route kinds is the union the app parses, and every kind has a scope", () => {
-  assert.equal(unionKinds.length, 40);
+  assert.equal(unionKinds.length, 41);
   assert.deepEqual([...tableKinds].sort(), [...unionKinds].sort(), "ROUTE_KINDS lists every kind of AppRouteContext");
   for (const kind of unionKinds) {
     for (const route of routesOfKind(kind)) assert.ok(scopeForRoute(route), `${JSON.stringify(route)} has a scope`);
@@ -149,7 +149,9 @@ const PACK_FILES = new Map([...registry.matchAll(/"?([\w-]+)"?: \(\) => import\(
 const packTools = (pack) => {
   const file = PACK_FILES.get(pack);
   const path = file && `src/assistant/pages/${file}.ts`;
-  return path && existsSync(new URL(`../${path}`, import.meta.url)) ? [...read(path).matchAll(/^\s*id: "((?:read|propose)_[a-z_]+)"/gm)].map((match) => match[1]) : null;
+  // The saga pack keeps its project tools in `projectTools.ts` (the tools of one pack may live in more than one file).
+  const files = pack === "saga" ? [path, "src/assistant/pages/projectTools.ts"] : [path];
+  return path && existsSync(new URL(`../${path}`, import.meta.url)) ? files.flatMap((file) => [...read(file).matchAll(/^\s*id: "((?:read|propose)_[a-z_]+)"/gm)].map((match) => match[1])) : null;
 };
 
 test("the tool descriptors and the packs are found", () => {
@@ -221,8 +223,8 @@ test("the pages that hold keys, money, sync, the plan of the pilot or secrets ne
   for (const id of /** @type {import("../src/assistant/scopes/types.ts").ScopeId[]} */ (["app", "books", "settings", "costs", "autopilot-hub", "autopilot", "autopilot-settings", "memory", "secrets", "timeline", "planning-memory"])) {
     const scope = scopeById(id);
     assert.ok(scope, id);
-    // The two proposals of the author's own configuration (WP-F): the route of one task (settings, costs) and the pilot's plan (autopilot), each a confirm card and nothing else. The library adds one: a new saga, a card that costs nothing (the same creation as the «New saga» form).
-    const allowed = { settings: ["propose_route_change"], costs: ["propose_route_change"], autopilot: ["propose_pilot_edit"], "planning-memory": ["propose-memory-change"], books: ["propose_create_saga"] }[id] ?? [];
+    // The two proposals of the author's own configuration (WP-F): the route of one task (settings, costs) and the pilot's plan (autopilot), each a confirm card and nothing else. The library adds two: a new project, and a new saga with its first volumes (ONE creation each, a card that costs nothing).
+    const allowed = { settings: ["propose_route_change"], costs: ["propose_route_change"], autopilot: ["propose_pilot_edit"], "planning-memory": ["propose-memory-change"], books: ["propose_create_project", "propose_create_saga"] }[id] ?? [];
     const writing = capabilitiesOf(scope).filter((capability) => capability.kind === "propose" || capability.kind === "run");
     assert.deepEqual(writing.flatMap((capability) => capability.tools), allowed, `${id} proposes only ${allowed.join(", ") || "nothing"}`);
     assert.equal(writing.some((capability) => capability.kind === "run"), false, `${id} runs nothing`);

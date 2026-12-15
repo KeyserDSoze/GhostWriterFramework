@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { DecisionConflict } from "narrarium-engine";
 import type { EntityKind } from "@/narrarium/canon";
 import type { EnvironmentActionOutcome, EnvironmentActionPreview, EnvironmentWriteToolId } from "@/assistant/environment/ids";
-import type { CreateSagaFields, ProposedPilotEdit, RouteShape, RouteTargetShape, SettingsActionOutcome, SettingsActionPreview } from "@/assistant/settingsActions";
+import type { CreateSagaFields, ProjectActionFields, ProposedPilotEdit, RouteShape, RouteTargetShape, SettingsActionOutcome, SettingsActionPreview } from "@/assistant/settingsActions";
 
 export interface AssistantAttachment {
   id: string;
@@ -231,6 +231,10 @@ export type AssistantAction = (
       /** A new saga of the library, created through `createSagaProject` (what the «New saga» form runs) once the author confirms it: nothing is created before, and it costs nothing. */
       kind: "confirm-create-saga";
     } & CreateSagaFields)
+  | ({
+      /** One operation on a project of the library (a new project with a saga and its first books, a book or a saga added, a volume added, removed or reordered, a title changed), through the functions the pages run, once the author confirms it: nothing is written before, and it costs nothing. */
+      kind: "confirm-project-action";
+    } & ProjectActionFields)
 ) & Partial<AssistantActionProvenance>;
 
 export interface AssistantMessage {

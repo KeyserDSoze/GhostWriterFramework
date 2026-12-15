@@ -16,6 +16,7 @@ export type AppRouteContext =
   | { kind: "book"; bookId: string }
   | { kind: "book-dashboard"; bookId: string }
   | { kind: "book-saga"; bookId: string }
+  | { kind: "project"; projectId: string }
   | { kind: "book-auditors"; bookId: string }
   | { kind: "book-researchers"; bookId: string }
   | { kind: "book-memory"; bookId: string }
@@ -59,7 +60,7 @@ export type AppRouteContext =
 
 /** Every route kind the app parses: the scopes of the Copilot cover each (`test/copilotScopes.test.mjs` reads this list and the union above). */
 export const ROUTE_KINDS = {
-  "app-home": true, book: true, "book-dashboard": true, "book-saga": true, "book-auditors": true, "book-researchers": true, "book-memory": true, "book-annotations": true,
+  "app-home": true, book: true, "book-dashboard": true, "book-saga": true, project: true, "book-auditors": true, "book-researchers": true, "book-memory": true, "book-annotations": true,
   "book-outline": true, "book-scripting": true, "book-writing": true, "book-autopilot": true, "book-autopilot-settings": true, "book-director": true, "book-brainstormer": true,
   "book-assets": true, "book-ghostwriters": true, "book-evaluation-style": true, "book-simulated-readers": true, "book-team": true, "book-squads": true, "book-provocateurs": true,
   "book-guardians": true, reader: true, "book-export": true, "book-settings": true, "book-audit": true, research: true, "research-detail": true, canon: true, chapter: true,
@@ -117,6 +118,9 @@ export function parseAppRoute(pathname: string): AppRouteContext {
 
   match = /^\/app\/books\/([^/]+)\/dashboard$/.exec(clean);
   if (match) return { kind: "book-dashboard", bookId: decodeURIComponent(match[1]) };
+
+  match = /^\/app\/projects\/([^/]+)$/.exec(clean);
+  if (match) return { kind: "project", projectId: decodeURIComponent(match[1]) };
 
   match = /^\/app\/books\/([^/]+)\/saga$/.exec(clean);
   if (match) return { kind: "book-saga", bookId: decodeURIComponent(match[1]) };
@@ -515,6 +519,7 @@ export function buildContextTitle(
     case "book": return structure?.title ?? "Book";
     case "book-dashboard": return "Book dashboard";
     case "book-saga": return "Saga";
+    case "project": return "Project";
     case "book-auditors": return "Auditors";
     case "book-researchers": return "Researchers";
     case "book-memory": return "Book memory";
@@ -647,6 +652,8 @@ export function buildContextSummary(
       return `Settings for ${book?.name ?? route.bookId}.`;
     case "app-home":
       return "Narrarium library.";
+    case "project":
+      return `A project of the library (its repository holds books and sagas): the page that lists them and adds a book or a saga.`;
     case "app-page":
       return `Narrarium application page: ${route.page}.`;
     default:

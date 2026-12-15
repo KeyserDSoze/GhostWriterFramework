@@ -1,6 +1,6 @@
 # Repository structure: one shape for a book, a saga and more (design spec)
 
-Status: **design approved by the author; §I (WP1 as built) is the frozen contract**. It is the contract the implementers code against; where a decision is the author's, it is in [§H](#h-open-questions-for-the-author) with a recommendation.
+Status: **design approved by the author and built; §I (WP1 as built) is the frozen contract**. **Cleanup done (package C1):** a book at the repository root (schema 1) is no longer a layout anywhere in the packages: `detectLayout` of a repository without `project.md` is `unsupported` (reason `legacy_layout`, `not_a_project` or `empty`), `rootedStore` needs a folder, and the migration of §D ran once on the author's three repositories and was **removed** (see §D). Where this text still describes schema 1 as «readable» or «staged», it records the design history, not the code. It is the contract the implementers code against; where a decision is the author's, it is in [§H](#h-open-questions-for-the-author) with a recommendation.
 
 Verified against: site 0.178.1, engine/server 0.2.3, `main` at `0b38c6fe`. Every claim cites the file and lines it was read from. «Counts» are `grep` counts of literal paths and call sites: they size the work, they are not a proof that nothing else assumes the root.
 
@@ -189,16 +189,16 @@ export function projectProblems(m: ProjectManifest, tree: ReadonlySet<string>, t
 
 ```ts
 export type RepositoryLayout =
-  | { schema: 1; kind: "book" | "saga" | "empty" | "unknown" }           // no project.md; book.md at the root says which
-  | { schema: 2; manifest: ProjectManifest; problems: string[] };       // project.md present
+  | { schema: 2; manifest: ProjectManifest; problems: string[] }                                                    // project.md present
+  | { schema: "unsupported"; reason: "unreadable" | "newer_schema" | "legacy_layout" | "not_a_project" | "empty"; problems: string[] };
 export function detectLayout(read: (path: string) => string | null, paths: ReadonlySet<string>): RepositoryLayout;
 
-/** Where an entity lives, as a prefix of the repository; "" for a schema-1 book or saga. */
-export interface EntityRoot { kind: "book" | "saga"; uid?: string; root: string }   // "books/book_001" | "sagas/saga_001" | ""
-export function entityRoots(layout: RepositoryLayout): EntityRoot[];                  // schema 1 → [{ kind, root: "" }]
+/** Where an entity lives, as a prefix of the repository. */
+export interface EntityRoot { kind: "book" | "saga"; uid?: string; root: string }   // "books/book_001" | "sagas/saga_001"
+export function entityRoots(layout: RepositoryLayout): EntityRoot[];                  // unsupported → []
 ```
 
-**A schema-1 repository is the degenerate project: one entity, root `""`.** This is what makes staging safe and cheap (§F): the same code path serves both layouts, and nothing ever has to «convert in silence».
+**A repository without `project.md` is not a project** (it was once read as the degenerate project with one entity at root `""`; that reading was removed with the migration, see §D).
 
 ### A.5 How a book refers to saga canon (unchanged)
 
@@ -247,7 +247,7 @@ export function rootedStore(store: BookStore, root: string): BookStore;
 Semantics (conformance suite in `engine/src/testing/`, run against the memory store, the `FileBookStore` and the browser store):
 
 - `list()` returns only entries under `root + "/"` (non-text and `.git` as the inner store does), with the prefix stripped; `read(p)`, `readMany(ps)`, `commit(changes)` map `p → root/p`; the returned `BookFileContent.path`, `BookFileEntry.path` are relative; `expectedHash` is passed through; a path that is not a safe relative path (`isSafeBookPath`, `../`, absolute, `.git`) is refused **before** mapping, so a rooted store cannot reach a sibling folder or the project-level files; `commit` stays atomic across files because it is **one** inner commit; `readMany` is exposed iff the inner has it; a `root` that is not `""` or a safe relative path throws at construction.
-- `root = ""` returns the store itself (zero overhead; schema 1).
+- An empty `root` is refused: a book is a folder of the project, never the repository (the identity case of schema 1 was removed). The project-level paths (`project.md`) are addressed with root `""` in `projectCommit` only.
 - **Project-level reads and cross-entity writes use the unrooted store** (`ProjectStore` = `BookStore` at root `""`, a type alias for readability): reading `project.md`, listing the folders, and **one commit that touches several roots** (a new book + `project.md` + `saga.md` of its saga): `projectCommit(store, changes: Array<{ root: string; change: BookFileChange }>, message)` just prefixes and calls `store.commit` once.
 - Not rooted: `loadSagaScopeFiles` is called twice (saga root, book root); `sagaContextProvider` takes both.
 
@@ -275,117 +275,16 @@ Duplicated constants: `core/src/constants.ts` and `engine/src/book/paths.ts` eac
 
 ---
 
-## D. Migration of existing repositories (required, safe, explicit)
+## D. Migration of existing repositories — DONE and REMOVED
 
-### D.1 Principles
+Nothing was ever released on schema 1 (a book at the repository root), so the product never shipped a migration. The author's three repositories (`jesus`, `grande-libro-della-giungla`, `book.b`) were converted once by a one-off tool run from outside the product (a backup tag first, a pure rename of trees and blobs in two commits, a checker that compared the books before and after). That tool and the engine code it used (`planLayoutMigration`, `verifyLayoutMigration`, `applyLayoutPlanToFiles`, `layoutPlanInputFromStore`, `classifyPath`, the plan's goldens in `packages/engine/test/fixtures/layout-plan.*.json`, `test/layout-migrate.test.mjs`) were **deleted** after it ran; git history keeps them (`packages/engine/src/layout/{migrate,verify}.ts` at the commit before «cleanup(engine,server)»). What remains of §D in the code:
 
-1. **Explicit** (D10): nothing migrates because a file was opened. The author presses **Migrate** per repository, after a **dry-run** report.
-2. **One ref move, history kept**: the migration is a pure *rename* of trees and blobs (blob and subtree shas are reused, nothing re-uploaded), so Git sees 100 % renames: `git log --follow`, GitHub's «History» of a file with rename following, and blame follow. (Plain `git log -- <new path>` stops at the move, as for any rename: said honestly in the report.)
-3. **Idempotent**: on a schema-2 repository the plan is empty; a second run writes nothing.
-4. **Reversible**: a backup tag **before**, the move is two commits on top of the old head, so rollback is `updateRef` to the tag (§D.5).
-5. **Verified**: before and after, the book's snapshot must be equal modulo paths and the one `uid` line (§D.4).
-6. **Never lose a byte**: unknown files stay where they are and are listed.
+- `detectLayout` says `unsupported` / `legacy_layout` for a repository with a `book.md` or `saga.md` and no `project.md` (message `layoutRefusal`: «this repository has a book at its root: it was never migrated to a project»); every consumer (engine, core, MCP, scaffolder, server, reader, SDKs) refuses it with that reason and writes nothing.
+- The one place that still heals: a book **registered at the root on the personal server by an older version** whose repository is a project now is refused (`422 legacy_layout`) until it is registered again; the first registration (with or without `root`/`bookUid`) pulls, finds the book where `project.md` keeps it and heals it (§J, audit F1/F4).
+- The classification table (`BOOK_LEVEL_FILES`, `BOOK_LEVEL_FOLDERS`, `PROJECT_LEVEL_ENTRIES`, `packages/engine/src/layout/classify.ts`) stays: `scripts/check-layout-paths.mjs` reads it to find literal book paths written against the repository root.
+- Sagas stay in the project (§D.9 below in the history): the cross-repository saga (volumes in other repositories) has no creation or linking any more (§K); the code that still reads it is the site's, removed by the site cleanup.
 
-### D.2 The plan (pure, in the engine, used by every host)
-
-```ts
-// packages/engine/src/layout/migrate.ts
-export interface LayoutPlan {
-  schema: 1; target: 2;
-  entity: { kind: "book" | "saga"; folder: "book_001" | "saga_001" };
-  /** Top-level entries of the root tree and where they go. */
-  moves: Array<{ from: string; to: string; type: "blob" | "tree" }>;
-  /** Mixed folder: only `scripts/` today. Per-file decision inside the folder. */
-  splits: Array<{ folder: string; toBook: string[]; stay: string[] }>;
-  /** Kept at the root as they are (repository-level). */
-  stay: string[];
-  /** Unknown to the layout: kept at the root, listed, never moved. */
-  unknown: string[];
-  /** Files edited (not just moved): project.md (new), book.md (uid), reader config. */
-  writes: Array<{ path: string; reason: string }>;
-  warnings: LayoutWarning[];   // collisions, a book.md that cannot be read whole, a reader whose config is edited, truncated trees, protected branch…
-  refusals: LayoutRefusal[];   // a plan that must not run: unreadable book.md, `project.md` already exists, a path under `books/` or `sagas/` already used, case-insensitive collision
-}
-export function planLayoutMigration(input: { paths: readonly string[]; read(path: string): string | null; now: Date; newUid(kind: "book" | "saga" | "project"): string }): LayoutPlan;
-```
-
-Classification rule (`classify.ts`, one table): **a top-level entry is moved iff its name is in `BOOK_LEVEL_ENTRIES`** (A.1); in `PROJECT_LEVEL_ENTRIES` it stays; the folder `scripts/` is split by file (`*.md` or any subfolder ⇒ book; a non-Markdown file directly in `scripts/` ⇒ stays); every other name is `unknown`. For a repository whose `book.md` says `kind: saga` the entity is `sagas/saga_001` and the book-level list is the saga's (it is the same list: a saga repository has the same folders). The dry-run report prints the plan as a table (what moves, what stays, what is unknown, what is edited, what blocks) and the counts (files, bytes, top-level entries, branches).
-
-### D.3 The execution on GitHub (Git Data API; one atomic ref update)
-
-Executor `executeLayoutMigrationOnGitHub(octokit, { owner, repo, branch, plan, confirm })`:
-
-1. **Preconditions** (any failure ⇒ nothing written, reason shown): the branch head equals the head the dry-run saw; the working copy of **this device** is clean and fully pushed (`listDirtyLocalFiles`, `listUnpushedLocalCommits`); no autopilot/editorial run is active for the book (`autopilot/state.json`, `editorial/runs/*/run.json`; for `autopilotHost: "server"` the server is asked to `pause("now")` and must report `features ⊇ layout-2` — §D.7); the tree is not truncated; the branch is not protected (else step 4b).
-2. **Backup**: `git.createRef('refs/tags/narrarium/pre-layout-2-<UTC>')` at the head (a light tag the author can see on GitHub, and a branch `narrarium/pre-layout-2` as the same sha for discoverability).
-3. **Trees without moving a blob**: let `T` be the root tree (non-recursive `getTree`). For each moved top-level entry keep its `(mode, type, sha)`; for each split folder read its tree and build two. Then
-   - `B = createTree({ tree: [moved entries…] })` (no `base_tree`; entries are existing shas);
-   - `BOOKS = createTree({ tree: [{ path: "book_001", mode: "040000", type: "tree", sha: B }] })`;
-   - `ROOT = createTree({ tree: [stay entries (same shas)…, { path: "books", mode: "040000", type: "tree", sha: BOOKS }, { path: "project.md", mode: "100644", type: "blob", sha: createBlob(project.md) }] })` — **no `base_tree`**, so every moved entry is removed by omission. Payload size = number of top-level entries (≈ 40), independent of the 37 chapters or the number of files.
-4. **Commit 1 «Narrarium: move the book into books/book_001 (layout 2)»**, parent = head, tree = `ROOT`: a pure move + the new `project.md`.
-   **Commit 2 «Narrarium: give the book its identity and the reader its root»**: tree = `ROOT` with `books/book_001/book.md` re-written by `linkBookToSaga/unlinkBookFromSaga` (adds `uid: bk-…`, keeps every other byte, comments and body — the trick `sagaActions.ts:221-232` already uses) and the reader's four author-owned files patched (`reader/.env`, `reader/scripts/book-config.mjs`, `reader/src/lib/book-config.ts`, `.github/workflows/deploy-reader-pages.yml` / `reader/.github/workflows/deploy-pages.yml`: `NARRARIUM_BOOK_ROOT=../books/book_001`) — only when present. Two commits so that commit 1 is a **100 % rename** and a reviewer can see exactly that.
-   **4b. Protected branch or PR-only**: push the commits to `narrarium/layout-2` and open a pull request (`createPullRequest`, `githubClient.ts:2056`); the migration is then done when it is merged.
-5. **`updateRef` fast-forward only** (`force: false`) to commit 2. If the head moved meanwhile it fails: nothing changed except an unreferenced commit; the dry-run is redone.
-6. **Other branches** (the personal dev branch `emailToBranchName`, working branches): the report lists every branch with commits not in the migrated branch (`compareBranches`, `githubClient.ts:1896`). The default is: **migrate the default branch only and refuse to leave an active branch of this device behind**: the author chooses per branch «migrate it too» (same executor on that branch; every branch maps independently and merges between migrated branches follow the renames) or «I will discard it». A branch not migrated keeps working as schema 1 and is shown as such.
-7. **After**: the site re-reads `project.md`, runs the checker (D.4) on the **new** head against the **backup** tag head, and shows the verification result; the entry is updated (D.6). The result is a card with «What changed», the backup tag name, and the rollback instruction.
-
-### D.4 The checker (the proof that nothing was lost)
-
-```ts
-export interface LayoutVerification { ok: boolean; problems: string[]; moved: number; edited: string[]; unknown: string[]; digestBefore: string; digestAfter: string }
-export async function verifyLayoutMigration(input: { before: BookStore; after: BookStore /* unrooted */; plan: LayoutPlan }): Promise<LayoutVerification>;
-```
-
-- Every path of `before` is accounted for exactly once: moved to `<root>/<path>` with the **same content hash**, or listed in `stay`/`unknown` at the same path with the same hash, or listed in `edited` (≤ `project.md`, `book.md`, the four reader files). No path in `after` is unexplained. Binary assets: compared by blob sha in the tree (no download).
-- `loadBookSnapshot(before)` and `loadBookSnapshot(rootedStore(after, root))` are **deep-equal** after normalising `book.uid` (a SHA-256 `snapshotDigest` over the canonical JSON of both: chapters, paragraphs, canon, decisions, outline, plan, autopilot state). The checker runs in the site (a Settings card shows «Verified: 1,842 files moved, 6 edited, 2 left in place») and as `scripts/verify-layout.mjs <owner/repo> <before-ref> <after-ref>` for the lead.
-
-### D.5 Rollback
-
-`updateRef(branch, sha = backup tag, force: true)` — **only** with an explicit confirmation naming the commits that would be dropped; `rollbackLayoutMigration` refuses when the branch has commits after the migration unless the author chooses «Rollback and keep my newer work as a branch» (creates `narrarium/after-layout-2` at the current head first). The entry is set back to `root: ""`. After a rollback the local working copy is recloned by the existing safe path (`forceRecloneLocalWorkingCopy`, `removeLocalWorkingCopy` with its backup receipt). A repository the checker rejects is **not** left half-migrated: if the verification fails the site offers the rollback first.
-
-### D.6 The app side: working copies, settings, other devices, server
-
-- **This device's working copy**: after step 5 the local rows are at the old paths while the remote has the new ones. The pull machinery treats it as a remote change, but a generic pull of «every path deleted and re-added» is wasteful and conflicts on any edit. Spec: `pullAfterLayoutMigration` — if the remote tree equals `f(local tree)` for the plan (same blob shas under the new paths), **re-key the rows** with `rekeyLocalFiles(repoId, mapping)` and set `remoteHeadSha` (one transaction, no download, `baseSha` preserved); otherwise fall back to a normal pull/reclone (`reusableLocalBlobs` avoids re-downloading blobs, `repositoryService.ts:367`).
-- **Local-only books** (IndexedDB, no remote): the same `LayoutPlan` over the local file list; the executor is `rekeyLocalFiles` + a local commit «Move into books/book_001», preceded by a **backup receipt** (the existing `backupReceiptId` machinery, `removeLocalWorkingCopy`, and a downloadable zip of the book); the checker runs over the two stores.
-- **Settings** (`settings.books`, replicated to Drive/OneDrive/`narrarium.settings`): the migrated entry gets `root: "books/book_001"`, `bookUid`, and keeps its `id` (so every route, the server's `bookId`, chats and costs stay valid). Any device that still has `root: ""` for an entry whose repository now has `project.md` **self-heals**: on open it reads `project.md`, finds the book by `bookUid` (or, when the entry has none, the only book of the project) and updates `root`. This is why the **site must read both layouts before anything is migrated** (§F stage 1). Settings written by a stage-1 app are readable by older apps (unknown fields are kept), but an **older app opening a migrated repository sees no `book.md` at the root and shows «not a Narrarium book»; it must never initialise one**: the add-book «connect existing» path already tests for `book.md` (`github/repositoryPickerModel.ts`, `connect-book`); stage 1 adds the explicit refusal «this repository uses layout 2; update the app».
-- **Other devices with unpushed work** on the old layout: the precondition is only checkable on this device. The card therefore asks the author to confirm «every other device is synced and has this app version» (listing the devices from the account's device list), and the pull path refuses to apply a layout-2 head over local edits at old paths (it routes them to the existing recovery flow: `recoveryRun.ts`).
-- **Personal server**: a server below the feature (`SERVER_FEATURE_LAYOUT_2`, server ≥ 0.3.0) must not receive a migrated book: the **Migrate card is disabled for a book with `autopilotHost: "server"`** until the server is updated (message: «Update your personal server first», using the existing `serverUpdateRequired` UX); the server must also refuse to open a checkout whose head has `project.md` when it does not know the layout. After migration the server re-clones/pulls the book (its checkout has no local-only work by construction: it publishes after every step by default, `books.ts` `DEFAULT_PUBLISH`); in-flight runs are paused first (the executor calls `pause("now")` and waits for `idle`).
-- **Drive / OneDrive**: nothing to migrate (they hold settings and exports, not books). Exports and DOCX/EPUB are generated from the structure, not from paths.
-
-### D.7 Where it runs
-
-| Where | What |
-|---|---|
-| **Engine** (`narrarium-engine`) | `planLayoutMigration`, `verifyLayoutMigration`, `rootedStore`, the manifest — the single source of truth; no I/O. |
-| **Site** | the **Migrate** card (book settings «Repository layout», and the Books page for a repository), the GitHub executor, the local-only executor, the verification card, rollback; i18n EN+IT; a11y (`role="status"`, no colour-only states, keyboard). |
-| **Lead's script** | `scripts/migrate-layout.mjs --repo owner/name [--dry-run] [--branch b]` (Octokit with a token, the same engine plan and the same executor) and `scripts/verify-layout.mjs`; for the author's repositories the lead drives it from here. `scripts/` is a **full-lane** path (`AGENTS.md`). |
-| **Server CLI** | `narrarium-server migrate-layout <checkout>` for a checkout on the server host (rewrites the working tree with `git mv` and commits); optional, stage 4. |
-
-A `narrarium migrate-layout` binary in `packages/core` is **not** recommended: core has no CLI (`bin` only in `astro-reader`, `create-narrarium-book`, `mcp-server`, `server`) and the plan lives in the engine.
-
-### D.8 The author's repositories: the procedure (he and the lead, from here)
-
-1. **Inventory** (read-only): he tells which repositories (GitHub through the site's account/token, local-only books on which device). For each: `owner/repo`, default branch, branches, number of files, size, whether it is a saga, whether a server runs it, the last commit, open runs.
-2. **Dry-run on all of them** (`--dry-run`): a report per repository; resolve `unknown` files and warnings with him. Nothing is written.
-3. **Make sure each repository is quiet**: autopilot paused, working copies pushed, other devices synced and updated.
-4. **Migrate the smallest/least precious first** (a test or short book): backup tag, execute, verify, open in the app, run a real operation (edit a paragraph, run a short editorial pass), check the reader build. Decide go/no-go.
-5. **Migrate the 37-chapter book next**, alone, in a quiet moment: same steps; he keeps the old backup tag for at least a week.
-6. **The rest**, one at a time, never two in parallel.
-7. **Rollback** at any point: §D.5; the backup tags stay until he deletes them.
-8. After all are migrated: stage 5 cleanup (remove the «Migrate» card's default prominence; the schema-1 reader stays as a read path).
-
-### D.9 The saga migration is a different operation (decision)
-
-Existing sagas are **one repository per saga plus one per volume**. Two separate things:
-
-- **A saga repository → saga folder** is just the per-entity layout migration above (`entity.kind = "saga"`, folder `saga_001`): same executor, same checker. His «La storia dei nomi» is most likely a saga with **no volumes yet** (he could not create one; the feature is recent), so this is the whole migration for it.
-- **Volume repositories → into the saga's project** is an **import**, not a migration: `importBookIntoProject({ from: owner/repo@sha, into: project, as: folder })`: it copies the source tree under `books/book_00N/` (blobs copied across repositories with `getBlob`/`createBlob`, a **snapshot, no history**), adds the manifest entries and the saga link in one commit, records `imported: { from, sha, at }` in `project.md`, and **never touches or deletes the source repository** (the author archives it when he wants). Git history of the volume stays in its old repository. Recommended over a `git subtree`-style history import because (1) the GitHub API cannot create a commit whose parent lives in another repository (objects do not cross repositories outside a fork network), so history import needs a local `git` clone+merge with `--allow-unrelated-histories`, which the site cannot do; (2) the author is the only tester and his priority is «no loss», which a snapshot plus the untouched source guarantees; (3) if he later wants the history merged, the lead can do it once, by hand, with git on this machine, for the few repositories that matter (a documented optional recipe, outside the product).
-- **«Linked repositories» stay supported in the engine/site** (the current cross-repository path: uid refs, `addExistingBookToSaga`) **as long as one such saga exists**; they are removed in the cleanup stage once none is left. The author said no legacy; the cost of leaving the code is zero until then, and removing it earlier risks making a real saga unreadable.
-
-### D.10 `schema_version`, and how old apps refuse
-
-- New repositories are written as schema 2 only (stage 2 onward). A repository migrated by the tool is schema 2. A repository the author does not migrate stays schema 1 **and fully works** (root `""`).
-- A **reader of project.md at a higher `schema_version` than it knows** refuses to write (D10 «a file of a later schema is never rewritten») and says so.
-- Old apps: see D.6 (explicit refusal, no initialisation); the personal server: `MIN_SERVER_VERSION` is raised only when the site starts to **write** schema 2 (stage 2), as the existing UX (`serverUpdateRequired`) handles; `SERVER_FEATURE_LAYOUT_2` gates the Migrate card.
+The sections D.1–D.10 of the earlier versions of this document (the plan, the Git Data API executor, the checker, rollback, the app side, the author's procedure) are not repeated here: they described a feature that was never needed in the product.
 
 ---
 
@@ -569,3 +468,15 @@ Decision of the author (supersedes §D/§F where they differ): nothing is releas
 - **One commit.** Every write is one `projectCommit` over the roots (`project.md`, the book's folder, the saga's folder), expecting the hashes it read. The engine adds `saga/project-membership.ts` (`projectAddVolume`, `projectRemoveVolume`, `projectReorderVolumes`, `readProjectSagaState`, `resolveProjectSagaScope`): `sagaMembershipProblems` is empty by construction in a project, and the scope over two rooted views is `resolveSagaScope`'s.
 - **Library and routes.** A project with several books or a saga is one card (`ProjectShelf`, lazy); a single-book project shows as the book. `/app/projects/:projectId` (the id of the entry that owns the working copy) lists its sagas and books and adds a book or a saga; it heals the library from `project.md` (a renamed folder is corrected, what is missing is listed and added on request). `/app/books/add?project=<id>[&saga=<entry id>]` adds a book to a project, `?kind=saga[&project=<id>]` a saga. Connecting an existing repository reads `project.md` and adds every book and saga.
 - **Remains schema 1** (for the cleanup package): `createLocalOnlyBookRepository`, `removeVolumeFromLinkedSaga` and the legacy `SagaShelf`/`loadSagaView` reading of volumes by uid across repositories, `readOtherSagas`, the legacy branch of `addExistingBookToSaga`'s refusal (`other-repository`), `inspectRepository`'s `book.md` check, `sagaRepositoryFiles`, `BookEntry.sagaId` as a stored cache. Removed: `SagaJoin`, `bringWorkingCopy`, the cross-repository add of a volume.
+
+## L. WP8 (the Copilot manages projects, sagas and volumes) as built — deviations from §E
+
+The author's complaint («the Copilot cannot create the first volume») is fixed: the Copilot does every creation and management of §E.2 through the SAME functions the pages run, each as a card the author confirms. The Brainstormer is unchanged (it works on the book only); the saga and the project are containers. What differs from §E.1–E.2:
+
+- **No reviewed batch for a project operation.** §E.2 proposed `propose_create_book` as an `AssistantFileUpdate[]` batch with `scope: "project"`. Built instead: ONE **confirm card** per operation (`confirm-project-action`, the pattern of `confirm-create-saga`, `confirm-route-change`), whose confirm runs the page's own function (`createProject`, `addBookToProject`, `addSagaToProject`, `addExistingBookToSaga`, `removeVolumeFromSaga`, `renameSaga`, `renameBookInProject`): every one is already ONE `projectCommit` that expects the files as read (a changed file is a refusal «ask me again», never an overwrite). The card says what will be written (folder, language, files) from a dry-run of the same planner (`planBookInProject`/`planSagaInProject`), so what the card shows is what the commit does. Reason: the planners already return a complete change set with its conflict rule, the library entry must be written in the same step (a file batch cannot), and a project-level file batch would need a second review table for repository paths.
+- **Tools** (pack `saga`, ids kept; the pack is the library's, the project page's and the saga page's; loaded lazily; reachable from a book page through `tools_of` and the words «progetto/project/volume/saga»): `read_projects {project?}`, `read_sagas {saga?}` (both read `project.md`/`saga.md` through `openProject`: ids, folders, language, reading order), `propose_create_project {title, language?, description?, saga?: {title?, description?}, books?: [titles]}`, `propose_create_saga {title, language?, description?, audience?, rules?, books?: [titles created now], volumes?: [titles only planned]}` (**both are ONE card = ONE `createProject`**, so «una saga con il primo volume Alessandro» is `propose_create_saga({books:["Alessandro"]})`, never two calls), `propose_add_book {title, project?, saga?}` (a new book; with `saga`, or on a saga's page, a volume), `propose_add_saga {title, description?, project?}`, `propose_add_volume {book, saga?, project?}` (a book that exists joins the saga), `propose_remove_volume {volume, saga?, project?}`, `propose_rename {target, title, project?}`. Reordering, status, role and description of a saga stay in `propose_saga_changes` (the existing reviewed batch; it already writes `saga.md` through the project-aware reader), not a second path.
+- **Language.** No tool of a project has a language argument except the one that creates a NEW project: a book or a saga added to a project takes `project.md`'s language (`planBookInProject`), and the card says so.
+- **Destructive.** `propose_remove_volume` is a destructive card for the voice (`DestructiveKind` `remove`: a first «yes» only reads it back, «confermo»/«I confirm»/«yes, take it out» applies it). The book and every file stay (the engine's `projectRemoveVolume`). Nothing in the Copilot deletes a book or a file. Undo: none is built (the inverse is another card: `propose_add_volume`, `propose_rename`), said on the card.
+- **Route and scope.** Route kind `project` (`/app/projects/:id`) and scope `project` (pack `saga`); the scopes `books`, `add-book` and `saga` name the new tools; the saga pack's prompt and the texts of `sagaConfirm.ts` that said «a volume is a book with a repository of its own: you cannot create one» are rewritten (EN+IT), as are the `copilot-tools` guides.
+- **Legacy kept for the cleanup package (C2):** `confirm-create-saga` (`sagaConfirm.ts`) is no longer produced by any tool; it stays validatable so that a saved chat still opens. `read_sagas` says a saga of an older layout is «not a project».
+- **Not built:** renaming a PROJECT (its title cache in every entry), reordering by a card (the batch does it), removing an entry from the library (the library's own dialog), `propose_create_book` as a name (`propose_add_book` / `propose_create_project`).

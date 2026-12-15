@@ -46,6 +46,8 @@ export const E2E_SECONDS = {
   // Estimated before its first run: two requests across pages, two and one rounds of the stub.
   "e2e/copilot-panel-flows.spec.ts": 5,
   "e2e/copilot-squads.spec.ts": 12,
+  // Estimated before its first run: a saga with its first volume in one card, a volume added and taken out, offline.
+  "e2e/copilot-projects.spec.ts": 20,
   "e2e/copilot-book.spec.ts": 5,
   "e2e/copilot-environments.spec.ts": 8,
   "e2e/costs-ledger.spec.ts": 5,

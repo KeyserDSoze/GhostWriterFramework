@@ -75,6 +75,7 @@ export function canonicalAssistantActionToolIds(action: AssistantAction): string
     case "confirm-route-change":
     case "confirm-pilot-edit":
     case "confirm-create-saga":
+    case "confirm-project-action":
       // A change of the author's own configuration the Copilot proposed: it follows the switch of «Change This Page», the one of the pages' proposing tool.
       return ["edit-page"];
     case "confirm-environment-action":

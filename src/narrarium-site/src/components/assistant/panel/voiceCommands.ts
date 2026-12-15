@@ -27,6 +27,8 @@ export function destructiveKindOf(message: AssistantMessage): DestructiveKind | 
     case "confirm-delete": return "delete";
     case "switch-book-branch": return "switch";
     case "confirm-cancel-feedback-rewrite": return "stop";
+    // Taking a volume out of a saga changes what the book inherits: the first «yes» only asks, the explicit one applies it (the book and its files stay).
+    case "confirm-project-action": return message.action.op.type === "remove-volume" && !message.action.outcome ? "remove" : null;
     default: return null;
   }
 }
@@ -44,7 +46,8 @@ export function isVoiceAppliable(message: AssistantMessage): boolean {
     case "confirm-environment-action":
     case "confirm-route-change":
     case "confirm-pilot-edit":
-    case "confirm-create-saga": return !action.outcome;
+    case "confirm-create-saga":
+    case "confirm-project-action": return !action.outcome;
     default: return false;
   }
 }
@@ -76,6 +79,7 @@ function outcomeOf(before: AssistantMessage, after: AssistantMessage | undefined
     case "confirm-route-change":
     case "confirm-pilot-edit":
     case "confirm-create-saga":
+    case "confirm-project-action":
       return action?.kind === before.action.kind && (action as { outcome?: { status: string } }).outcome?.status === "done" ? "applied" : "failed";
     case "confirm-delete":
     case "confirm-cancel-feedback-rewrite":
@@ -112,6 +116,12 @@ async function applyCard(c: PanelCtx, index: number, message: AssistantMessage):
       await confirmCreateSaga(message as AssistantMessage & { action: Extract<NonNullable<AssistantMessage["action"]>, { kind: "confirm-create-saga" }> });
       return undefined;
     }
+    case "confirm-project-action": {
+      if (!c.isAssistantActionEnabled(message.action)) return undefined;
+      const { confirmProjectAction } = await import("@/assistant/pages/projectConfirm");
+      await confirmProjectAction(message as AssistantMessage & { action: Extract<NonNullable<AssistantMessage["action"]>, { kind: "confirm-project-action" }> });
+      return undefined;
+    }
     case "confirm-delete": return c.confirmDeleteAction(index);
     case "switch-book-branch": return c.applyBranchSwitch(index);
     case "confirm-cancel-feedback-rewrite": return c.confirmFeedbackRewriteCancellation(index);
@@ -120,7 +130,7 @@ async function applyCard(c: PanelCtx, index: number, message: AssistantMessage):
 }
 
 /** A card the author's button cannot run (its tool is switched off): said, not forced. */
-const isSwitchedOff = (c: PanelCtx, message: AssistantMessage): boolean => (message.action?.kind === "confirm-route-change" || message.action?.kind === "confirm-pilot-edit" || message.action?.kind === "confirm-create-saga") && !c.isAssistantActionEnabled(message.action);
+const isSwitchedOff = (c: PanelCtx, message: AssistantMessage): boolean => (message.action?.kind === "confirm-route-change" || message.action?.kind === "confirm-pilot-edit" || message.action?.kind === "confirm-create-saga" || message.action?.kind === "confirm-project-action") && !c.isAssistantActionEnabled(message.action);
 
 // ─── The two steps of a destructive card ─────────────────────────────────────────
 
@@ -152,6 +162,7 @@ function describeDestructive(message: AssistantMessage, say: TFunction): string 
     case "confirm-delete": return say("voice.command.confirmDelete", { title: action.title, path: action.path });
     case "switch-book-branch": return action.createIfMissing ? say("voice.command.confirmSwitchNew", { branch: action.branchName, base: action.baseBranch ?? "main" }) : say("voice.command.confirmSwitch", { branch: action.branchName });
     case "confirm-cancel-feedback-rewrite": return say("voice.command.confirmStop", { operation: action.operationId });
+    case "confirm-project-action": return action.op.type === "remove-volume" ? say("voice.command.confirmRemoveVolume", { title: action.op.title }) : "";
     default: return "";
   }
 }
@@ -227,7 +238,7 @@ export async function runVoiceCommand(c: PanelCtx, transcript: string, signal: A
       } else {
         await applyCard(c, found.index, found.message);
         const done = !signal.aborted && outcomeOf(found.message, messageOf(ids[0])?.message) === "applied";
-        text = say(done ? (kind === "delete" ? "voice.command.deleted" : "voice.command.stopped") : "voice.command.failed");
+        text = say(done ? (kind === "delete" ? "voice.command.deleted" : kind === "remove" ? "voice.command.removed" : "voice.command.stopped") : "voice.command.failed");
       }
     } else {
       // A destructive card is never applied by the first «yes»: it is read back and asked about (the explicit second confirmation applies it).

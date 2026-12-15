@@ -4,49 +4,94 @@ const copilotScopesAppEn = {
     scopes: {
       books: {
         title: "Your books",
-        summary: "Your list of books and sagas: I can explain how to open, add or connect a book, tell what your sagas hold, and plan a new saga with you: you confirm it and it is created at no cost.",
+        summary: "Your library of projects, books and sagas: I list them with their ids and language, explain how to open, add or connect a book, and create with you a new project (a book, or a saga with its first volumes, in ONE step you confirm). Nothing is created before you confirm and no AI credits are used.",
         cap: {
           "explain-books": "Explain how to open a book, add a new one or connect one from GitHub.",
+          "read-projects": "Tell which projects you have, with their books and sagas (names, folders, language, reading order).",
           "read-sagas": "Tell which sagas you have and their volumes in reading order.",
-          "create-saga": "Plan a new saga with you (what it is, its first volume, its audience, what the volumes share) and propose it: you see what will be created and confirm; nothing is created before, and no AI credits are used."
+          "create-project": "Create a new project with a book, or several, as ONE card you confirm; nothing is created before, and no AI credits are used.",
+          "create-saga": "Plan a new saga with you (what it is, its first volumes, its audience, what the volumes share) and propose the saga WITH its first volume(s) as ONE card: you see what will be created and confirm."
         },
         ex: {
           "explain-books": "How do I add a book from GitHub?",
+          "read-projects": "Which projects do I have, and what is in them?",
           "read-sagas": "Which sagas do I have, and what is in them?",
-          "create-saga": "Create a saga about people's names, one book per name, first volume Alessandro, for readers aged 8 to 13."
+          "create-project": "Create a new book called Alessandro, in Italian.",
+          "create-saga": "Create a saga The Story of Names with the first volume Alessandro, for readers aged 8 to 13."
         },
         starter: {
           createSaga: {
-            label: "Plan a new saga",
-            prompt: "I want to create a new saga. Help me plan it: what is it about, who is it for, what is its first volume?"
+            label: "Create a saga with its first volume",
+            prompt: "I want to create a new saga with its first volume. Help me plan it: what is it about, who is it for, what is the first volume called?"
           },
-          listSagas: {
-            label: "My sagas",
-            prompt: "Which sagas do I have, and what is in them?"
+          listProjects: {
+            label: "My projects",
+            prompt: "Which projects do I have, and what is in them?"
           }
         }
       },
       "add-book": {
         title: "Add a book or a saga",
-        summary: "The page that adds a book or a saga: I explain the choices and, for a saga, plan it with you and propose it: you confirm and it is created at no cost. A book (a volume) is made with this page's form: I guide you to it.",
+        summary: "The page that adds a book or a saga: I explain the choices and create with you a new project (a book, or a saga with its first volumes) as ONE card you confirm, at no cost. To add a book or a volume to a project that exists, open the project or the saga and ask me there.",
         cap: {
           "explain-add-book": "Explain how to create a book, connect one from GitHub or start a saga.",
+          "read-projects": "Tell which projects you have, with their books and sagas (names, folders, language, reading order).",
           "read-sagas": "Tell which sagas you have and their volumes in reading order.",
-          "create-saga": "Plan a new saga with you (what it is, its first volume, its audience, what the volumes share) and propose it: you see what will be created and confirm; nothing is created before, and no AI credits are used."
+          "create-project": "Create a new project with a book, or several, as ONE card you confirm; nothing is created before, and no AI credits are used.",
+          "create-saga": "Plan a new saga with you (what it is, its first volumes, its audience, what the volumes share) and propose the saga WITH its first volume(s) as ONE card: you see what will be created and confirm."
         },
         ex: {
           "explain-add-book": "What is the difference between a local book and one on GitHub?",
+          "read-projects": "Which projects do I have, and what is in them?",
           "read-sagas": "Which sagas do I have, and what is in them?",
-          "create-saga": "Create a saga about people's names, one book per name, first volume Alessandro, for readers aged 8 to 13."
+          "create-project": "Create a new book called Alessandro, in Italian.",
+          "create-saga": "Create a saga The Story of Names with the first volume Alessandro, for readers aged 8 to 13."
         },
         starter: {
           createSaga: {
-            label: "Plan a new saga",
-            prompt: "I want to create a new saga. Help me plan it: what is it about, who is it for, what is its first volume?"
+            label: "Create a saga with its first volume",
+            prompt: "I want to create a new saga with its first volume. Help me plan it: what is it about, who is it for, what is the first volume called?"
           },
           howBook: {
             label: "How do I add a book?",
             prompt: "How do I add a new book?"
+          }
+        }
+      },
+      project: {
+        title: "Project",
+        summary: "A project is one repository that holds books and sagas. Here I read it (names, ids, folders, language, reading order) and, in one step you confirm, add a book or a saga to it, add a book to a saga, take a volume out of a saga (the book stays) or rename a book or a saga. What I add uses the project's language.",
+        cap: {
+          "explain-project": "Explain what a project is and what its books and sagas are.",
+          "read-projects": "Tell the books and sagas of this project with their folders, language and reading order.",
+          "add-book": "Add a new book to the project (or a new volume to a saga) as a card you confirm: its folder, its files and the project's list change in one change, in the project's language.",
+          "add-saga": "Add a new saga to the project as a card you confirm.",
+          "add-volume": "Make a book of the project that is in no saga a volume of a saga.",
+          "remove-volume": "Take a volume out of a saga: the book and its files stay. You confirm; by voice I ask twice.",
+          rename: "Change the title of a book or a saga: its file, the project's list and your library change together; the folder keeps its name.",
+          "open-pages": "Open a page of the project, a book or a saga."
+        },
+        ex: {
+          "explain-project": "What is a project?",
+          "read-projects": "What books and sagas does this project have?",
+          "add-book": "Add a book called Marta to this project.",
+          "add-saga": "Add a saga called Places to this project.",
+          "add-volume": "Make the book Marta the next volume of the saga.",
+          "remove-volume": "Take the volume Marta out of the saga.",
+          rename: "Rename the book Marta to Marta and the River."
+        },
+        starter: {
+          whatIn: {
+            label: "What is in this project?",
+            prompt: "What books and sagas does this project have, and in what order?"
+          },
+          addBook: {
+            label: "Add a book",
+            prompt: "I want to add a new book to this project. Help me: what is it called, and is it a volume of a saga?"
+          },
+          addSaga: {
+            label: "Add a saga",
+            prompt: "I want to add a new saga to this project."
           }
         }
       },
@@ -136,7 +181,7 @@ const copilotScopesAppEn = {
       },
       overview: {
         title: "Book overview",
-        summary: "The overview of this book: where it stands and what waits for you. I answer from your files and the pilot, and point you to the page where each thing is done.",
+        summary: "The overview of this book: where it stands and what waits for you. I answer from your files and the pilot, and point you to the page where each thing is done. I can also add a book or a saga to this book's project, or a volume to a saga, as a card you confirm (ask me).",
         cap: {
           "explain-overview": "Tell where the book stands and which page to open next.",
           "read-pilot": "Tell what the autopilot is doing: its stages, progress and what is left.",
@@ -165,19 +210,27 @@ const copilotScopesAppEn = {
       },
       saga: {
         title: "Saga",
-        summary: "The saga's page: I explain how its books relate, read its volumes and propose changes to it (its description, the status or role of a volume, the reading order, its Constitution) that you review and apply. A volume is a book with its own repository: you add or create it with the page's buttons, I guide you.",
+        summary: "The saga's page: I read its volumes, add a new volume or an existing book to it, take a volume out (the book stays), rename it, and propose changes to the saga itself (its description, the status or role of a volume, the reading order, its Constitution) that you review and apply. A volume is a book of the saga's project, in the project's language.",
         cap: {
           "explain-saga": "Explain how the books of a saga are linked and what the saga page shows.",
           "read-sagas": "Tell the volumes of this saga in reading order, and its description.",
           "change-saga": "Change the saga: its description, the status or role of a volume, the reading order, new items of its Constitution. You review the changes and apply them; nothing is written before.",
-          "create-saga": "Plan another new saga and propose it: you confirm and it is created at no cost.",
+          "add-book": "Add a new volume: a new book in this saga's project, as a card you confirm (its folder, its files and the lists change in one change).",
+          "add-volume": "Make a book of the project that is in no saga a volume of this saga.",
+          "remove-volume": "Take a volume out of the saga: the book and its files stay. You confirm; by voice I ask twice.",
+          rename: "Change the title of the saga or of a volume.",
+          "create-saga": "Plan another new saga (with its first volume) and propose it as one card: you confirm and it is created at no cost.",
           "open-pages": "Open a page of the book."
         },
         ex: {
           "explain-saga": "How are the books of my saga linked?",
           "read-sagas": "What are the volumes of this saga?",
           "change-saga": "Add to the Constitution that the protagonist is always the namesake of the volume.",
-          "create-saga": "Plan a second saga about places."
+          "add-book": "Add a second volume called Marta.",
+          "add-volume": "Add the book Giulia, which is already in the project, as a volume of this saga.",
+          "remove-volume": "Take the volume Marta out of this saga.",
+          rename: "Rename the saga to The Story of Names.",
+          "create-saga": "Plan a second saga about places, with the first volume Roma."
         },
         starter: {
           volumes: {
@@ -189,8 +242,8 @@ const copilotScopesAppEn = {
             prompt: "Help me write the rules that all the volumes of this saga share, and propose them for its Constitution."
           },
           firstVolume: {
-            label: "Create a volume",
-            prompt: "How do I create the next volume of this saga?"
+            label: "Add a volume",
+            prompt: "Add a new volume to this saga. Ask me its title."
           }
         }
       },

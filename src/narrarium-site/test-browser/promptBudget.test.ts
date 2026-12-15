@@ -25,7 +25,8 @@ import { DEFAULT_SETTINGS } from "@/types/settings";
  */
 
 // Brainstorm: 12 500 -> 13 500 (measured 13 265) for the nine read-only tools of the book it now runs (search, reads, navigate): about 1 000 chars, once per request.
-const BUDGET: Record<string, number> = { chapter: 4_500, squads: 5_200, "planning-studio": 4_700, settings: 3_000, brainstorm: 13_500 };
+// The saga pack (the library, a project's page, a saga's page): 7 200 each (measured 6 533 / 6 497 / 6 486; new in WP8: the projects' tools, 10 tools with their arguments and the page's paragraph that says what a project, a saga and a volume are).
+const BUDGET: Record<string, number> = { chapter: 4_500, squads: 5_200, "planning-studio": 4_700, settings: 3_000, brainstorm: 13_500, saga: 7_200, project: 7_200, books: 7_200 };
 
 function catalogue() {
   ensureBuiltinCopilotToolsRegistered();
@@ -48,7 +49,7 @@ async function directory(): Promise<ToolDirectory> {
 describe("what every request of the Copilot carries", () => {
   const sizes: Record<string, number> = {};
 
-  it.each(["chapter", "squads", "planning-studio", "settings"] as const)("stays within its budget on %s", async (id) => {
+  it.each(["chapter", "squads", "planning-studio", "settings", "saga", "project", "books"] as const)("stays within its budget on %s", async (id) => {
     const system = await systemOf(id);
     sizes[id] = system.length;
     expect(system.length, system).toBeLessThanOrEqual(BUDGET[id]);
@@ -78,7 +79,7 @@ describe("what every request of the Copilot carries", () => {
 
   it("reports the sizes", async () => {
     const rows: string[] = [];
-    for (const id of ["chapter", "squads", "planning-studio", "settings"] as const) rows.push(`${id}: ${(await systemOf(id)).length}`);
+    for (const id of ["chapter", "squads", "planning-studio", "settings", "saga", "project", "books"] as const) rows.push(`${id}: ${(await systemOf(id)).length}`);
     const studio = scopeById("planning-studio")!;
     const design = designEnvironmentTools(toolsOfScope(studio).catalogue, DEFAULT_SETTINGS);
     rows.push(`brainstorm now: ${brainstormSystemPrompt("en", compactToolLines(design)).length + scopeBrief(studio, i18n.getFixedT("en")).length}; before: ${brainstormSystemPrompt("en", scopedToolLines(design)).length + scopeInstruction(studio, i18n.getFixedT("en")).length}`);

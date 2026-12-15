@@ -3,10 +3,9 @@ import { MemoryBookStore } from "narrarium-engine/testing";
 import { addBookToSaga, newSagaManifest, renderMarkdown, serializeSagaManifest } from "narrarium-engine";
 
 // The Copilot with sagas: the author's own request on the library (Italian, a long brief that ends in «come faccio?»), the new saga as a card that creates nothing before the
-// author confirms (and then through the SAME function the «New saga» form runs), and the changes to a saga proposed as the usual reviewed batch.
+// author confirms (the confirm, and everything it runs, is `projectCopilot.test.ts`), and the changes to a saga proposed as the usual reviewed batch.
 
 const files = vi.hoisted(() => ({ store: null as unknown as InstanceType<typeof import("narrarium-engine/testing").MemoryBookStore> }));
-const created = vi.hoisted(() => ({ calls: [] as Array<{ title: string; language: string; description?: string }> }));
 vi.mock("@/github/githubClient", async (importOriginal) => {
   const { RepositoryError } = await import("@/repository/repositoryError");
   return {
@@ -18,20 +17,13 @@ vi.mock("@/github/githubClient", async (importOriginal) => {
     }),
   };
 });
-vi.mock("@/saga/sagaActions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/saga/sagaActions")>()),
-  createSagaProject: vi.fn(async (_ports: unknown, input: { title: string; language: string; description?: string }) => {
-    created.calls.push(input);
-    return { entry: { id: "saga-entry-1", kind: "saga", name: input.title }, manifest: {} };
-  }),
-}));
 
 import { runAssistantPrompt } from "@/assistant/service";
 import { parseAppRoute, type LoadedWriterContext } from "@/assistant/context";
 import { loadPage, pageIdForRoute } from "@/assistant/pages/registry";
 import { runScopedTool } from "@/assistant/scopedTools";
 import { sagaPage, type SagaEnv } from "@/assistant/pages/saga";
-import { executeCreateSaga, liveCreateSagaDeps, type CreateSagaAction } from "@/assistant/pages/sagaConfirm";
+import type { ProjectAction } from "@/assistant/pages/projectConfirm";
 import { isValidAssistantActionShape } from "@/assistant/actionValidation";
 import { assistantActionToolId } from "@/assistant/toolPolicy";
 import { scopeForRoute } from "@/assistant/scopes";
@@ -76,7 +68,6 @@ function ask(prompt: string, path: string, settings: AppSettings) {
 beforeEach(() => {
   provider.turns = [];
   provider.requests = [];
-  created.calls.length = 0;
   stubProvider();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -121,69 +112,37 @@ describe("the author's own request on the library", () => {
 });
 
 describe("a new saga, from the Copilot", () => {
-  const ARGS = { title: "Nomi", language: "it", description: "Una saga in cui ogni libro racconta la nascita di un nome.", audience: "lettori dagli 8 ai 13 anni", rules: ["Il protagonista è sempre l'omonimo del volume", "Può incontrare i personaggi degli altri volumi"], volumes: ["Alessandro"] };
+  const ARGS = { title: "Nomi", language: "it", description: "Una saga in cui ogni libro racconta la nascita di un nome.", audience: "lettori dagli 8 ai 13 anni", rules: ["Il protagonista è sempre l'omonimo del volume", "Può incontrare i personaggi degli altri volumi"], books: ["Alessandro"], volumes: ["Beatrice"] };
 
-  it("answers in Italian with the plan and a confirm card that shows what will be created; nothing is created before", async () => {
+  it("answers in Italian with the plan and ONE confirm card that creates the project, the saga and its first volume; nothing is created before", async () => {
     provider.turns = [{ reply: "Ecco il piano: una saga «Nomi» per lettori dagli 8 ai 13 anni; il primo volume si chiamerà «Alessandro».", calls: [{ tool: "propose_create_saga", args: ARGS }] }];
     const before = useSettingsStore.getState().settings.books.length;
     const message = await ask("Crea una saga sui nomi delle persone, un libro per nome, primo volume Alessandro, lettori 8-13 anni: il protagonista è sempre l'omonimo e incontra i personaggi degli altri volumi.", "/app", settingsOf("it", true));
-    const action = message.action as CreateSagaAction;
-    expect(action.kind).toBe("confirm-create-saga");
-    expect(action).toMatchObject({ title: "Nomi", language: "it" });
-    expect(action.description).toContain("Alessandro");
-    expect(action.description).toContain("Pubblico: lettori dagli 8 ai 13 anni");
-    expect(action.description).toContain("Regole condivise tra i volumi");
+    const action = message.action as ProjectAction;
+    expect(action.kind).toBe("confirm-project-action");
+    expect(action.op).toMatchObject({ type: "create-project", title: "Nomi", language: "it", books: [{ title: "Alessandro" }], saga: { title: "Nomi" } });
+    if (action.op.type !== "create-project") throw new Error("create-project expected");
+    expect(action.op.saga?.description).toContain("Pubblico: lettori dagli 8 ai 13 anni");
+    expect(action.op.saga?.description).toContain("Regole condivise tra i volumi");
+    expect(action.op.saga?.description).toContain("1. Beatrice");
     const card = action.preview.lines.join("\n");
     expect(card).toContain("Lingua: italiano");
     expect(card).toContain("saga.md");
-    expect(card).toContain("bible/decisions.md");
-    expect(card).toContain("Alessandro");
+    expect(card).toContain("Volume 1: «Alessandro» (books/book_001)");
+    expect(card).toContain("Volumi previsti (scritti solo nella descrizione della saga, non creati): Beatrice");
     expect(card).toContain("Non costa nulla");
-    expect(message.text).toContain("Non viene creato nulla finché non confermi");
+    expect(message.text).toContain("Non cambia nulla finché non confermi");
     expect(message.text).not.toMatch(/[A-Za-z]+ [a-z]+ (the|you|will)\b/);
     expect(isValidAssistantActionShape(action)).toBe(true);
     expect(assistantActionToolId(action)).toBe("edit-page");
-    expect(created.calls).toEqual([]);
     expect(useSettingsStore.getState().settings.books).toHaveLength(before);
   });
 
   it("a model without tool calls plans it too: its request is turned into the arguments of the same tool", async () => {
     provider.turns = [{ reply: JSON.stringify(ARGS) }];
     const message = await ask("Crea una saga chiamata Nomi, primo volume Alessandro, per lettori dagli 8 ai 13 anni.", "/app", settingsOf("it", false));
-    expect(message.action?.kind).toBe("confirm-create-saga");
-    expect(created.calls).toEqual([]);
-  });
-
-  it("the confirm creates the saga with the function the «New saga» form runs, once, with the fields of the card; it says what comes next", async () => {
-    provider.turns = [{ reply: "Piano.", calls: [{ tool: "propose_create_saga", args: ARGS }] }];
-    const message = await ask("Crea la saga Nomi", "/app", settingsOf("it", true));
-    const action = message.action as CreateSagaAction;
-    const outcome = await executeCreateSaga(action, await liveCreateSagaDeps());
-    expect(created.calls).toEqual([{ title: "Nomi", language: "it", description: action.description }]);
-    expect(outcome.status).toBe("done");
-    expect(outcome.sagaId).toBe("saga-entry-1");
-    expect(outcome.links?.map((link) => link.to)).toEqual(["/app/books/saga-entry-1/saga", "/app/books/add?saga=saga-entry-1"]);
-    expect(outcome.text).toContain("primo volume");
-    expect(outcome.text).toContain("ricerca approfondita");
-    expect(outcome.text).toContain("non la avvio mai da sola");
-  });
-
-  it("a card is refused, and creates nothing, when the switch of «Change This Page» is off or its shape is not a saga's", async () => {
-    provider.turns = [{ reply: "Piano.", calls: [{ tool: "propose_create_saga", args: ARGS }] }];
-    const action = (await ask("Crea la saga Nomi", "/app", settingsOf("it", true))).action as CreateSagaAction;
-    const off = { ...settingsOf("it", true), copilotTools: { toolOverrides: { "edit-page": { enabled: false } } } } as unknown as AppSettings;
-    const create = vi.fn();
-    expect((await executeCreateSaga(action, { settings: off, create })).status).toBe("refused");
-    expect((await executeCreateSaga({ ...action, title: "  " }, { settings: settingsOf("it", true), create })).status).toBe("refused");
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it("a failure of the creation is said, in the language of the card, and is not a success", async () => {
-    provider.turns = [{ reply: "Piano.", calls: [{ tool: "propose_create_saga", args: ARGS }] }];
-    const action = (await ask("Crea la saga Nomi", "/app", settingsOf("it", true))).action as CreateSagaAction;
-    const outcome = await executeCreateSaga(action, { settings: settingsOf("it", true), create: async () => { throw new Error("disk full"); } });
-    expect(outcome).toMatchObject({ status: "failed" });
-    expect(outcome.text).toBe("La saga non è stata creata: disk full");
+    expect(message.action?.kind).toBe("confirm-project-action");
+    expect(useSettingsStore.getState().settings.books).toHaveLength(0);
   });
 
   const run = (args: unknown, env: Partial<SagaEnv> = {}) => runScopedTool(new Map(sagaPage.tools.map((tool) => [tool.id, tool])), { tool: "propose_create_saga", args }, { settings: settingsOf("en", true), italian: false, prompt: "x", accountScope: null, ...env } as never, () => "unknown");
@@ -200,10 +159,10 @@ describe("a new saga, from the Copilot", () => {
     const ports = { books: () => [{ id: "s1", kind: "saga", name: "Names" }] } as unknown as SagaPorts;
     const outcome = await run({ title: "Names", audience: "ages 8 to 13" }, { ports });
     if (outcome.kind !== "proposal") throw new Error("expected a proposal");
-    const action = outcome.message.action as CreateSagaAction;
+    const action = outcome.message.action as ProjectAction;
     expect(action.preview.lines.join("\n")).toContain("Language: English");
     expect(action.preview.warnings?.[0]).toContain("already");
-    expect(action.description).toContain("Audience: ages 8 to 13");
+    expect(action.op.type === "create-project" && action.op.saga?.description).toContain("Audience: ages 8 to 13");
   });
 });
 
@@ -247,12 +206,11 @@ describe("the page of a saga", () => {
     expect(await loadPage({ context: noBook("/app/books/b/director"), settings: settingsOf("it", true), book: null, branch: "", token: "", prompt: "x", accountScope: null })).toBeNull();
   });
 
-  it("reads the sagas and their volumes in reading order, and offers the form that creates a volume", async () => {
+  it("reads the sagas of the library with their ids; a saga of an older layout is said to be one (read_projects and read_sagas are tested over a project in projectCopilot.test.ts)", async () => {
     const outcome = await tool("read_sagas").run({} as never, envOf() as never);
     if (outcome.kind !== "data") throw new Error("expected data");
-    expect(outcome.text).toContain("Nomi (id saga-1): 2 volume(s)");
-    expect(outcome.text).toMatch(/1\. Alessandro[\s\S]*2\. Beatrice/);
-    expect(outcome.action).toMatchObject({ kind: "navigate", to: "/app/books/add?saga=saga-1", label: "Crea un nuovo libro in questa saga" });
+    expect(outcome.text).toContain("«Nomi» (saga id saga-1)");
+    expect(outcome.text).toContain("formato precedente");
     expect((await tool("read_sagas").run({ saga: "nessuna" } as never, envOf() as never)).kind).toBe("refused");
   });
 
@@ -296,10 +254,11 @@ describe("the page of a saga", () => {
     expect((await tool("propose_saga_changes").run({ volumes: [{ volume: "Beatrice", status: "done" }] } as never, envOf() as never)).kind).toBe("refused");
   });
 
-  it("proposes nothing when the saga is already as asked, and never adds or removes a volume", async () => {
+  it("proposes nothing when the saga is already as asked, and its batch never adds or removes a volume", async () => {
     const same = await tool("propose_saga_changes").run({ description: "Una saga sui nomi." } as never, envOf() as never);
     expect(same.kind).toBe("refused");
-    expect(sagaPage.tools.map((candidate) => candidate.id)).toEqual(["read_sagas", "propose_create_saga", "propose_saga_changes"]);
+    // Adding, taking out and renaming are cards of their own (projectCopilot.test.ts); the batch of the saga adds and removes no volume.
+    expect(sagaPage.tools.map((candidate) => candidate.id)).toEqual(["read_projects", "read_sagas", "propose_create_project", "propose_create_saga", "propose_add_book", "propose_add_saga", "propose_add_volume", "propose_remove_volume", "propose_rename", "propose_saga_changes"]);
     expect((await tool("propose_saga_changes").run({ add: ["book:bk-aaaaaaaaaaaa"] } as never, envOf() as never)).kind).toBe("refused");
   });
 });

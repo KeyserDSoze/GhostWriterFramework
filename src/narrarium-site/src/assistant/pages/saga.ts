@@ -3,7 +3,6 @@ import {
   SAGA_FILE,
   VISION_SECTIONS,
   findSagaBook,
-  newSagaManifest,
   parseMarkdown,
   readSagaManifest,
   renderMarkdown,
@@ -18,42 +17,35 @@ import {
 import { applyConstitutionChanges, type ConstitutionChange } from "@/outline/constitutionModel";
 import { PAGE_TOOL, pageChangeRule } from "@/assistant/pages/registry";
 import { changeCounts, pageEditsRefusal, pageProposal, proposalHead, readPageFiles, shortValue } from "@/assistant/pages/proposal";
-import { toolData, toolRefused, type ScopedTool, type ScopedToolOutcome } from "@/assistant/scopedTools";
+import { toolRefused, type ScopedTool, type ScopedToolOutcome } from "@/assistant/scopedTools";
 import type { AssistantFileUpdate, PageChangeRow } from "@/assistant/store";
 import type { PageCapability, PageEnv, PageTool } from "@/assistant/pages/types";
-import { isSagaEntry, newBookInSagaHref, sagaEntries, sagaPageHref } from "@/saga/sagaCatalog";
-import { sagaRepositoryFiles } from "@/saga/sagaModel";
-import { browserSagaPorts, type SagaPorts } from "@/saga/sagaPorts";
-import { sagaShelf, type SagaShelf } from "@/saga/sagaView";
-import { fingerprint, type SettingsActionPreview } from "@/assistant/settingsActions";
-import type { AssistantAction } from "@/assistant/store";
+import { isSagaEntry, sagaEntries, sagaPageHref } from "@/saga/sagaCatalog";
+import { libraryProjects } from "@/project/projectCatalog";
+import { newProjectProposal, proposeAddBook, proposeAddSaga, proposeAddVolume, proposeCreateProject, proposeRemoveVolume, proposeRename, readProjects, readSagas, sagaPortsOf, say, sagaDescription, type SagaEnv } from "@/assistant/pages/projectTools";
+
+export { sagaDescription, type SagaEnv };
 
 /**
- * Sagas with the Copilot, on the library («All books», the page that adds a book or a saga) and on the saga's own page. A saga is a project of its own (`saga.md`, its Bible and
- * the canon its volumes share) that groups books; this pack reads them (`read_sagas`), proposes a new one as a card the author confirms (`propose_create_saga`: the confirm runs
- * `createSagaProject`, the function the «New saga» form runs, and nothing is written before), and, on the saga's page, proposes changes to it as the usual reviewed batch
- * (`propose_saga_changes`: the description, the status and role of a volume, the reading order, the Constitution).
+ * Projects and sagas with the Copilot, on the library («All books», the page that adds a book or a saga), on a project's page, on a saga's page and on a book of a project. A project is
+ * a repository that holds books and sagas; a saga groups the books that share characters, places, secrets and decisions: both are CONTAINERS (the book itself is written by the
+ * book's own pages and by the Brainstormer). This pack reads them (`read_projects`, `read_sagas`: names, ids, folders, language, reading order) and proposes ONE operation per card
+ * (`projectTools.ts`): a new project with its saga and first books in one creation, a book or a saga added to a project, a volume added or taken out of a saga, a title changed. The confirm
+ * runs the function the pages run (`projectConfirm.ts`) and nothing is written before. On a saga's page the changes to the saga itself (the description, the status and role of a volume,
+ * the reading order, the Constitution) are the usual reviewed batch (`propose_saga_changes`).
  *
- * What it cannot do, and says so: create a book (a volume is a book with a repository of its own: the form that adds a book does it, `/app/books/add?saga=<id>`), add a book
- * of the library to a saga (it is written in two repositories and in the library at once: the page of the saga does it, «Add a volume»), or remove a volume.
+ * What it does not do: deep research per volume (it costs: only when asked), delete a book or a file, or create a repository on GitHub (the page that adds a book does).
  */
 
 const PROMPT = [
-  "The author is on the library (all books, or the page that adds a book or a saga) or on the page of a saga. A saga groups books that share characters, places, secrets and decisions: it is a project of its own (saga.md, its Bible, its Constitution), and each volume is a book with a repository of its own.",
-  "To create a saga call propose_create_saga once, with what the author told you (title, language, what ties the volumes together, the audience, the rules the volumes share, the volumes planned); the author sees what will be created and confirms: nothing is created before. Plan it in your reply first (what the saga is, the first volume's working title, the audience, the rule between volumes) and in the author's language.",
-  "A volume is a book with its own repository: you cannot create one. After the saga exists, tell the author to use «Create a new book in this saga» on its page (the button is offered), and offer deep research per volume as the NEXT step: it costs, so never run it unasked.",
-  "On the page of a saga, change it with propose_saga_changes (description, status or role of a volume, the reading order, Constitution items); adding or removing a volume is done on that page, not by you.",
+  "The author is on the library (all books, or the page that adds a book or a saga), on a project's page, on a saga's page, or on a book. A PROJECT is one repository that holds books and sagas (the library groups them); a SAGA groups books that share characters, places, secrets and decisions (saga.md, its Bible, its Constitution); a VOLUME is a book of the saga. A book inside a project uses the project's language: you never choose one for it.",
+  "Read first when you need ids or names: read_projects (projects, their sagas and books with ids, folders, language, reading order); read_sagas (the sagas).",
+  "A NEW saga, a new book, or «a saga with its first volume X»: ONE call, propose_create_saga (when it is a saga) or propose_create_project (a book, or several), with the first volumes in `books`: the author sees ONE card that creates the project with everything in it and confirms. NEVER one call for the saga and another for its volume. Volumes only planned for later go in `volumes` (written in the description, not created). Plan it in your reply first (what the saga is, the first volume, the audience, the rule between volumes) and in the author's language.",
+  "In a project that exists: propose_add_book (a new book; with `saga` it is a volume), propose_add_saga, propose_add_volume (a book that already exists joins a saga), propose_remove_volume (a volume leaves the saga: the book and its files stay), propose_rename (a book or a saga). Each one proposes a card; nothing is changed before the author confirms.",
+  "On the page of a saga, change the saga itself with propose_saga_changes (description, status or role of a volume, the reading order, Constitution items). You cannot delete a book. Deep research per volume is the NEXT step and costs: offer it, never run it unasked.",
 ].join(" ");
 
-const say = (italian: boolean, en: string, it: string): string => (italian ? it : en);
-
-/** What the tools of this pack need: the part of a page's environment that is not about a book, and the ports to the library (the browser's unless a test gives its own). */
-export type SagaEnv = Pick<PageEnv, "settings" | "italian" | "prompt" | "accountScope" | "signal"> & Partial<Pick<PageEnv, "book" | "branch" | "token">> & { ports?: SagaPorts };
-
-const portsOf = (env: SagaEnv): SagaPorts => env.ports ?? browserSagaPorts();
-
 const LANGUAGES = ["it", "en"] as const;
-const LANGUAGE_NAMES = { it: { en: "Italian", it: "italiano" }, en: { en: "English", it: "inglese" } } as const;
 const STATUSES = ["planned", "writing", "written", "published"] as const satisfies readonly SagaBookStatus[];
 const STATUS_WORDS: Record<SagaBookStatus, { en: string; it: string }> = {
   planned: { en: "planned", it: "pianificato" },
@@ -64,47 +56,21 @@ const STATUS_WORDS: Record<SagaBookStatus, { en: string; it: string }> = {
 
 // ─── What the Copilot sees ──────────────────────────────────────────────────
 
-/** The sagas of the library in a few lines: no file is read (the volumes the library caches are counted). */
-export function sagaStateText(env: Pick<SagaEnv, "book" | "italian"> & { ports: SagaPorts }): string {
+/** The projects and sagas of the library in a few lines (names and ids; no file is read). */
+export function sagaStateText(env: Pick<SagaEnv, "book" | "italian" | "context"> & { ports: ReturnType<typeof sagaPortsOf> }): string {
   const books = env.ports.books();
+  const projects = libraryProjects(books);
   const sagas = sagaEntries(books);
   const here = env.book && isSagaEntry(env.book) ? env.book : null;
-  return [
-    sagas.length ? `Sagas in the library: ${sagas.length}.` : "The library has no saga yet.",
-    ...sagas.map((saga) => `- ${saga.name} (id ${saga.id}${here?.id === saga.id ? ", open now" : ""}): ${books.filter((book) => book.sagaId === saga.id).length} volume(s) in the library`),
-  ].join("\n");
+  const route = env.context?.route;
+  const lines = [
+    projects.length ? `Projects in the library: ${projects.length}.` : "The library has no project yet.",
+    ...projects.map((project) => `- ${project.title} (project id ${project.projectId}${route?.kind === "project" && route.projectId === project.projectId ? ", open now" : ""}): ${project.sagas.length} saga(s), ${project.books.length} book(s)`),
+    ...(sagas.length ? [`Sagas: ${sagas.map((saga) => `${saga.name} (id ${saga.id}${here?.id === saga.id ? ", open now" : ""})`).join("; ")}.`] : []),
+    "Call read_projects for ids, folders, language and reading order.",
+  ];
+  return lines.join("\n");
 }
-
-function shelfText(saga: { id: string; name: string }, shelf: SagaShelf | null, full: boolean): string {
-  if (!shelf) return `- ${saga.name} (id ${saga.id}): its working copy is not on this device, so its volumes cannot be read here.`;
-  const volumes = shelf.volumes.map((volume) => `  ${volume.readingOrder}. ${volume.title}${volume.book ? "" : " (not in this library)"}`);
-  const description = shelf.description.trim();
-  return [
-    `- ${shelf.title} (id ${saga.id}): ${shelf.volumes.length} volume(s)${full || !description ? "" : ` · ${shortValue(description, 200)}`}`,
-    ...(full && description ? [`  Description: ${shortValue(description, 1200)}`] : []),
-    ...volumes,
-  ].join("\n");
-}
-
-const readSchema = z.object({ saga: z.string().trim().min(1).max(200).optional() }).strict();
-
-const readSagas: ScopedTool<z.infer<typeof readSchema>, SagaEnv> = {
-  id: "read_sagas",
-  description: "Lists the sagas of the library with their volumes in reading order (title, whether the book is in the library); one saga, named, with its description. Reads only",
-  args: '{"saga"?:"a saga\'s name or id"}',
-  schema: readSchema,
-  async run(args, env) {
-    const ports = portsOf(env);
-    const sagas = sagaEntries(ports.books());
-    if (!sagas.length) return toolData("read_sagas", "The library has no saga yet.");
-    const wanted = args.saga?.toLowerCase();
-    const chosen = wanted ? sagas.filter((saga) => saga.id === args.saga || saga.name.toLowerCase().includes(wanted)) : sagas;
-    if (!chosen.length) return toolRefused("read_sagas", `No saga is called «${args.saga}». The sagas: ${sagas.map((saga) => saga.name).join(", ")}.`);
-    const shelves = await Promise.all(chosen.map(async (saga) => [saga, await sagaShelf(ports, saga).catch(() => null)] as const));
-    const one = shelves.length === 1 ? shelves[0][0] : null;
-    return toolData("read_sagas", shelves.map(([saga, shelf]) => shelfText(saga, shelf, Boolean(wanted))).join("\n"), undefined, one ? { kind: "navigate", to: newBookInSagaHref(one.id), label: say(env.italian, "Create a new book in this saga", "Crea un nuovo libro in questa saga") } : undefined);
-  },
-};
 
 // ─── A new saga ─────────────────────────────────────────────────────────────
 
@@ -115,71 +81,17 @@ const createSchema = z.object({
   audience: z.string().trim().max(300).optional(),
   rules: z.union([z.string().trim().max(600), z.array(z.string().trim().min(1).max(400)).max(10)]).optional(),
   volumes: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+  books: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
 }).strict();
-
-/** The description of the new saga, which becomes its `saga.md` and `book.md` body: what ties the volumes, the audience, the rules the volumes share, the volumes planned. */
-export function sagaDescription(input: z.infer<typeof createSchema>, italian: boolean): string {
-  const rules = Array.isArray(input.rules) ? input.rules : input.rules ? [input.rules] : [];
-  const volumes = input.volumes ?? [];
-  return [
-    input.description ?? "",
-    input.audience ? `${say(italian, "Audience", "Pubblico")}: ${input.audience}` : "",
-    rules.length ? `${say(italian, "Rules the volumes share", "Regole condivise tra i volumi")}:\n${rules.map((rule) => `- ${rule}`).join("\n")}` : "",
-    volumes.length ? `${say(italian, "Volumes planned", "Volumi previsti")}:\n${volumes.map((title, index) => `${index + 1}. ${title}`).join("\n")}` : "",
-  ].filter(Boolean).join("\n\n");
-}
 
 const proposeCreateSaga: ScopedTool<z.infer<typeof createSchema>, SagaEnv> = {
   id: "propose_create_saga",
-  description: "Proposes a new saga as a card the author confirms (what will be created is shown; the confirm runs the same creation as the «New saga» form, and nothing is written before). It creates no volume",
-  args: '{"title":"saga title","language"?:"it"|"en","description"?:"what ties the volumes together","audience"?:"readers and ages","rules"?:["a rule the volumes share"],"volumes"?:["working titles, in reading order"]}',
+  description: "Proposes a NEW saga, with its first volumes, as ONE card the author confirms (it creates a project that holds the saga and each book of `books` as a volume, in one go; nothing is created before). «A saga with the first volume X» is ONE call with books:[\"X\"], never a second call for the book. It spends nothing",
+  args: '{"title":"saga title","language"?:"it"|"en","description"?:"what ties the volumes together","audience"?:"readers and ages","rules"?:["a rule the volumes share"],"books"?:["titles of the volumes to CREATE NOW, in reading order"],"volumes"?:["titles of volumes only PLANNED for later: written in the description, not created"]}',
   schema: createSchema,
   writes: true,
   async run(args, env) {
-    const refusal = pageEditsRefusal(env.settings);
-    if (refusal) return toolRefused("propose_create_saga", refusal);
-    const italian = env.italian;
-    const language = args.language ?? (italian ? "it" : "en");
-    const description = sagaDescription(args, italian);
-    let manifest: SagaManifest;
-    try {
-      manifest = newSagaManifest({ title: args.title, language, description });
-    } catch (error) {
-      return toolRefused("propose_create_saga", error instanceof Error ? error.message : String(error));
-    }
-    const existing = sagaEntries(portsOf(env).books()).filter((saga) => saga.name.trim().toLowerCase() === manifest.title.toLowerCase());
-    const files = sagaRepositoryFiles(manifest).map((file) => file.path);
-    const volumes = args.volumes ?? [];
-    const preview: SettingsActionPreview = {
-      title: say(italian, `Create the saga «${manifest.title}»`, `Creare la saga «${manifest.title}»`),
-      lines: [
-        say(italian, `Language: ${LANGUAGE_NAMES[language].en}`, `Lingua: ${LANGUAGE_NAMES[language].it}`),
-        say(italian, "A repository of its own, kept on this device like a local book (you can publish it to GitHub later); no repository name is needed.", "Un repository tutto suo, conservato su questo dispositivo come un libro locale (potrai pubblicarlo su GitHub in seguito); non serve un nome di repository."),
-        say(italian, `Files: ${["saga.md", ...files.filter((path) => path !== SAGA_FILE)].join(", ")}`, `File: ${["saga.md", ...files.filter((path) => path !== SAGA_FILE)].join(", ")}`),
-        ...(args.audience ? [say(italian, `Audience: ${args.audience}`, `Pubblico: ${args.audience}`)] : []),
-        ...(volumes.length ? [say(italian, `Volumes planned (written in the description; each is a book you create from the saga's page): ${volumes.join(", ")}`, `Volumi previsti (scritti nella descrizione; ognuno è un libro che crei dalla pagina della saga): ${volumes.join(", ")}`)] : []),
-        say(italian, "It costs nothing: no AI is called.", "Non costa nulla: non viene chiamata nessuna AI."),
-      ],
-      ...(existing.length ? { warnings: [say(italian, `A saga called «${manifest.title}» is in your library already: this would be a second one.`, `Nella tua libreria c'è già una saga chiamata «${manifest.title}»: questa sarebbe la seconda.`)] } : {}),
-      undo: say(italian, "Nothing is deleted or changed elsewhere. A saga you do not want can be removed from the library like any book.", "Nulla viene eliminato o modificato altrove. Una saga che non vuoi più si può togliere dalla libreria come qualsiasi libro."),
-      confirm: say(italian, "Create the saga", "Crea la saga"),
-    };
-    const action: AssistantAction = {
-      kind: "confirm-create-saga",
-      title: manifest.title,
-      language,
-      description: manifest.description,
-      preview,
-      toolId: PAGE_TOOL,
-      owner: "app",
-      repo: "library",
-      branch: "local",
-      sourceRevision: fingerprint({ title: manifest.title, language, description: manifest.description }),
-      sourceRevisions: {},
-      generatedAt: new Date().toISOString(),
-    };
-    const text = [`**${preview.title}**`, preview.lines.map((line) => `- ${line}`).join("\n"), ...(preview.warnings ?? []).map((line) => `- ${line}`), say(italian, "Nothing is created until you confirm.", "Non viene creato nulla finché non confermi.")].join("\n\n");
-    return { tool: "propose_create_saga", kind: "proposal", message: { id: crypto.randomUUID(), role: "assistant", text, action }, text: `${preview.title}: shown to the author, who confirms it or not: nothing is created before.` };
+    return newProjectProposal("propose_create_saga", env, { title: args.title, language: args.language, description: args.description, saga: { description: args.description }, books: args.books, audience: args.audience, rules: args.rules, planned: args.volumes });
   },
 };
 
@@ -302,7 +214,8 @@ const proposeSagaChanges: ScopedTool<Changes, SagaEnv> = {
 };
 
 const STRING_LIST = { type: "array", items: { type: "string" } };
-const CREATE_PARAMETERS = { type: "object", required: ["title"], properties: { title: { type: "string" }, language: { type: "string", enum: [...LANGUAGES] }, description: { type: "string" }, audience: { type: "string" }, rules: STRING_LIST, volumes: STRING_LIST } };
+const CREATE_PARAMETERS = { type: "object", required: ["title"], properties: { title: { type: "string" }, language: { type: "string", enum: [...LANGUAGES] }, description: { type: "string" }, audience: { type: "string" }, rules: STRING_LIST, volumes: STRING_LIST, books: STRING_LIST } };
+const ADD_BOOK_PARAMETERS = { type: "object", required: ["title"], properties: { title: { type: "string" }, project: { type: "string" }, saga: { type: "string" } } };
 const CHANGES_PARAMETERS = { type: "object", properties: { summary: { type: "string" }, description: { type: "string" }, volumes: { type: "array", items: { type: "object", properties: { volume: { type: "string" }, status: { type: "string", enum: [...STATUSES] }, role: { type: "string" } } } }, order: STRING_LIST, constitution: { type: "array", items: { type: "object", properties: { section: { type: "string", enum: [...VISION_SECTIONS] }, text: { type: "string" } } } } } };
 
 /** The sagas page: the library, and the page of one saga. It has no book of its own to read (a saga is its own project), so it is loaded without one (`appLevel`). */
@@ -311,13 +224,14 @@ export const sagaPage: PageCapability = {
   appLevel: true,
   prompt: PROMPT,
   async state(env) {
-    return sagaStateText({ book: (env as Partial<PageEnv>).book, italian: env.italian, ports: portsOf(env as SagaEnv) });
+    return sagaStateText({ book: (env as Partial<PageEnv>).book, italian: env.italian, ports: sagaPortsOf(env as SagaEnv), context: (env as Partial<PageEnv>).context });
   },
-  tools: [readSagas, proposeCreateSaga, proposeSagaChanges] as unknown as readonly PageTool[],
+  tools: [readProjects, readSagas, proposeCreateProject, proposeCreateSaga, proposeAddBook, proposeAddSaga, proposeAddVolume, proposeRemoveVolume, proposeRename, proposeSagaChanges] as unknown as readonly PageTool[],
   fallbackToolId: pageChangeRule("saga"),
   proposeToolId: "propose_create_saga",
   proposeParameters: CREATE_PARAMETERS,
-  proposeFor: (env) => (env.book && isSagaEntry(env.book) ? { toolId: "propose_saga_changes", parameters: CHANGES_PARAMETERS } : { toolId: "propose_create_saga", parameters: CREATE_PARAMETERS }),
+  proposeFor: (env) => (env.book && isSagaEntry(env.book) ? { toolId: "propose_saga_changes", parameters: CHANGES_PARAMETERS }
+    : env.context?.route.kind === "project" ? { toolId: "propose_add_book", parameters: ADD_BOOK_PARAMETERS } : { toolId: "propose_create_saga", parameters: CREATE_PARAMETERS }),
 };
 
 export { sagaPageHref };

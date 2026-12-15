@@ -174,3 +174,77 @@ export function isCreateSagaShape(action: { kind?: unknown; title?: unknown; lan
     && isSettingsActionPreview(action.preview)
     && (action.outcome === undefined || (isSettingsActionOutcome(action.outcome) && (outcome?.sagaId === undefined || shortText(outcome.sagaId, 200)) && (outcome?.links === undefined || isLinks(outcome.links))));
 }
+
+// ─── A project: new, or grown ───────────────────────────────────────────────
+
+/**
+ * What the Copilot may do to the library's projects, and the author confirms: ONE operation per card, each the function the pages run. The ids are the library's
+ * (`BookEntry.id`); a card never carries a repository, a token or a path, and no operation deletes a book or a file (a volume that leaves a saga stays a book).
+ * The language of what is created inside a project is the project's: there is no field for it (a new project is the only place that chooses one).
+ */
+export type ProjectOp =
+  /** A new project on this device with, optionally, a saga and its first books (each joins the saga in reading order): ONE creation. */
+  | { type: "create-project"; title: string; language: "it" | "en"; description: string; saga: { title: string; description: string } | null; books: Array<{ title: string }> }
+  /** A new book in the project of the entry `projectId` (an entry of it: the project's, a book's or a saga's); `sagaId` is the entry of a saga of that project it joins. */
+  | { type: "add-book"; projectId: string; title: string; sagaId?: string }
+  | { type: "add-saga"; projectId: string; title: string; description: string }
+  /** A book of the saga's project, already there, becomes its last volume. */
+  | { type: "add-volume"; sagaId: string; bookId: string }
+  /** A volume leaves the saga (`ref` is `book:<uid>`): the book and its folder stay. */
+  | { type: "remove-volume"; sagaId: string; ref: string; title: string }
+  /** The title of a book or a saga, in its own file, in `project.md` and in the library. */
+  | { type: "rename"; entryId: string; title: string };
+
+export const PROJECT_OP_TYPES = ["create-project", "add-book", "add-saga", "add-volume", "remove-volume", "rename"] as const;
+
+/** What became of a confirmed operation: the entries it made or touched, and where to go next. */
+export interface ProjectActionOutcome extends SettingsActionOutcome {
+  entryIds?: string[];
+  links?: Array<{ label: string; to: string }>;
+}
+
+export interface ProjectActionFields {
+  op: ProjectOp;
+  /** The language the card was written in: what the outcome is told in. */
+  language: "it" | "en";
+  preview: SettingsActionPreview;
+  outcome?: ProjectActionOutcome;
+}
+
+const title200 = (value: unknown): value is string => shortText(value, 200) && value.trim().length > 0;
+const idText = (value: unknown): value is string => shortText(value, 200) && value.length > 0;
+
+/** The shape of an operation: only its own fields (an extra one, a key above all, is refused). */
+export function isProjectOp(value: unknown): value is ProjectOp {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const op = value as Record<string, unknown>;
+  const only = (...keys: string[]) => Object.keys(op).every((key) => key === "type" || keys.includes(key));
+  switch (op.type) {
+    case "create-project": {
+      const saga = op.saga as Record<string, unknown> | null | undefined;
+      return only("title", "language", "description", "saga", "books")
+        && title200(op.title) && (op.language === "it" || op.language === "en") && shortText(op.description, 8_000)
+        && (saga === null || (typeof saga === "object" && !Array.isArray(saga) && Object.keys(saga).every((key) => key === "title" || key === "description") && title200(saga.title) && shortText(saga.description, 8_000)))
+        && Array.isArray(op.books) && op.books.length <= 30 && op.books.every((book) => book && typeof book === "object" && Object.keys(book).every((key) => key === "title") && title200((book as { title?: unknown }).title))
+        && (saga !== null || (op.books as unknown[]).length > 0);
+    }
+    case "add-book": return only("projectId", "title", "sagaId") && idText(op.projectId) && title200(op.title) && (op.sagaId === undefined || idText(op.sagaId));
+    case "add-saga": return only("projectId", "title", "description") && idText(op.projectId) && title200(op.title) && shortText(op.description, 8_000);
+    case "add-volume": return only("sagaId", "bookId") && idText(op.sagaId) && idText(op.bookId);
+    case "remove-volume": return only("sagaId", "ref", "title") && idText(op.sagaId) && shortText(op.ref, 200) && /^book:[^\s]+$/.test(op.ref) && title200(op.title);
+    case "rename": return only("entryId", "title") && idText(op.entryId) && title200(op.title);
+    default: return false;
+  }
+}
+
+/** The shape of a `confirm-project-action`. */
+export function isProjectActionShape(action: { kind?: unknown; op?: unknown; language?: unknown; preview?: unknown; outcome?: unknown }): boolean {
+  const outcome = action.outcome as { entryIds?: unknown; links?: unknown } | undefined;
+  return action.kind === "confirm-project-action"
+    && isProjectOp(action.op)
+    && (action.language === "it" || action.language === "en")
+    && isSettingsActionPreview(action.preview)
+    && (action.outcome === undefined || (isSettingsActionOutcome(action.outcome)
+      && (outcome?.entryIds === undefined || (Array.isArray(outcome.entryIds) && outcome.entryIds.length <= 100 && outcome.entryIds.every(idText)))
+      && (outcome?.links === undefined || isLinks(outcome.links))));
+}

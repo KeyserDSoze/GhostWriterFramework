@@ -3,11 +3,12 @@ import { useTranslation } from "react-i18next";
 import { Check, CircleAlert, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmCreateSaga, type CreateSagaAction } from "@/assistant/pages/sagaConfirm";
+import type { ProjectAction } from "@/assistant/pages/projectConfirm";
 import { useAssistantStore, type AssistantMessage } from "@/assistant/store";
 import "@/i18n/settingsCopilot";
 
 export interface SagaActionCardProps {
-  message: AssistantMessage & { action: CreateSagaAction };
+  message: AssistantMessage & { action: CreateSagaAction | ProjectAction };
   /** The Copilot is working on a request: the buttons wait. */
   busy: boolean;
   /** The tool that proposed it is on (Settings > Tools for Copilot, «Change This Page»). */
@@ -17,8 +18,9 @@ export interface SagaActionCardProps {
 }
 
 /**
- * The card of a new saga the Copilot proposes: what will be created (its language, its files, the volumes planned) and that it costs nothing, then the author's choice. Confirming
- * runs the same creation as the «New saga» form; once it is made the card says so and offers the next places: the saga's page and the form that creates its first volume.
+ * The card of an operation on a project or a saga the Copilot proposes (a new project with its saga and first books, a book or a saga added, a volume added or taken out, a title
+ * changed): what will happen and that it costs nothing, then the author's choice. Confirming runs the function the pages run (`confirm-project-action`; the older
+ * `confirm-create-saga` runs the «New saga» creation); once it is done the card says so and offers the next places (the saga, the book, the project).
  */
 export function SagaActionCard({ message, busy, enabled, onOpen }: SagaActionCardProps) {
   const { t } = useTranslation();
@@ -30,7 +32,8 @@ export function SagaActionCard({ message, busy, enabled, onOpen }: SagaActionCar
     if (running || outcome) return;
     setRunning(true);
     try {
-      await confirmCreateSaga(message);
+      if (message.action.kind === "confirm-project-action") await (await import("@/assistant/pages/projectConfirm")).confirmProjectAction(message as AssistantMessage & { action: ProjectAction });
+      else await confirmCreateSaga(message as AssistantMessage & { action: CreateSagaAction });
     } finally {
       setRunning(false);
     }
@@ -39,7 +42,7 @@ export function SagaActionCard({ message, busy, enabled, onOpen }: SagaActionCar
 
   const good = outcome?.status === "done";
   return (
-    <section className="mt-2 space-y-2 rounded-lg border border-layer bg-card p-2.5 text-sm" aria-label={t("settingsCopilot.sagaCard.label")} data-saga-action={outcome?.status ?? "pending"}>
+    <section className="mt-2 space-y-2 rounded-lg border border-layer bg-card p-2.5 text-sm" aria-label={t(action.kind === "confirm-project-action" ? "settingsCopilot.projectCard.label" : "settingsCopilot.sagaCard.label")} data-saga-action={outcome?.status ?? "pending"} data-project-action={action.kind === "confirm-project-action" ? action.op.type : undefined}>
       {preview.warnings?.length && !outcome ? (
         <div>
           <p className="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"><CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />{t("settingsCopilot.card.warnings")}</p>

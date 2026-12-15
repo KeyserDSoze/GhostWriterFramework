@@ -93,3 +93,37 @@ test("a proposal of a new saga survives a reload with what the card showed, and 
   const stripped = parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "x", action: { ...action, repository: "owner/secret", token: "ghp_x" } }] })).messages[0].action;
   assert.equal(JSON.stringify(stripped).includes("ghp_x"), false);
 });
+
+test("an operation on a project survives a reload with what the card showed; a shape it does not allow is quarantined", () => {
+  const preview = { title: "Create the project «Names»", lines: ["Language: Italian"], undo: "Nothing is deleted.", confirm: "Create the project" };
+  const base = { kind: "confirm-project-action", language: "it", preview, toolId: "edit-page", owner: "app", repo: "library", branch: "local", sourceRevision: "fp-1", sourceRevisions: {}, generatedAt: "2026-12-14T10:00:00.000Z" };
+  const ops = [
+    { type: "create-project", title: "La storia dei nomi", language: "it", description: "", saga: { title: "La storia dei nomi", description: "" }, books: [{ title: "Alessandro" }] },
+    { type: "add-book", projectId: "p1", title: "Marta", sagaId: "s1" },
+    { type: "add-saga", projectId: "p1", title: "Luoghi", description: "" },
+    { type: "add-volume", sagaId: "s1", bookId: "b2" },
+    { type: "remove-volume", sagaId: "s1", ref: "book:bk-1", title: "Marta" },
+    { type: "rename", entryId: "b2", title: "Marta e il fiume" },
+  ];
+  for (const op of ops) {
+    const session = parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "Proposal", action: { ...base, op } }] }));
+    assert.equal(session.messages[0].action?.kind, "confirm-project-action", op.type);
+  }
+  const done = { ...base, op: ops[0], outcome: { status: "done", text: "Created.", at: "2026-12-14T10:01:00.000Z", entryIds: ["e1", "e2"], links: [{ label: "Open the saga", to: "/app/books/e1/saga" }] } };
+  const kept = parseAssistantSessionJson(serializeAssistantSession(parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "Proposal", action: done }] }))));
+  assert.deepEqual(/** @type {any} */ (kept.messages[0].action)?.outcome?.entryIds, ["e1", "e2"]);
+  const bad = [
+    { ...base, op: { ...ops[1], title: " " } },
+    { ...base, op: { type: "delete-book", entryId: "b" } },
+    { ...base, op: { ...ops[1], language: "fr" } },
+    { ...base, op: { ...ops[4], ref: "bk-1" } },
+    { ...base, op: { type: "create-project", title: "x", language: "it", description: "", saga: null, books: [] } },
+    { ...base, language: "fr", op: ops[1] },
+    { ...done, outcome: { ...done.outcome, links: [{ label: "x", to: "https://evil.example" }] } },
+  ];
+  for (const candidate of bad) assert.equal(parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "x", action: candidate }] })).messages[0].action, undefined, JSON.stringify(candidate.op));
+  const stripped = parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "x", action: { ...base, op: ops[1], token: "ghp_x", repository: "o/r" } }] })).messages[0].action;
+  assert.equal(JSON.stringify(stripped).includes("ghp_x"), false);
+  // A key smuggled into the operation is refused.
+  assert.equal(parseAssistantSession(legacy({ messages: [{ id: "m1", role: "assistant", text: "x", action: { ...base, op: { ...ops[1], token: "ghp_x" } } }] })).messages[0].action, undefined);
+});
