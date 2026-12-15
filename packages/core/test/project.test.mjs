@@ -304,3 +304,34 @@ test("upgrading a project's tooling never re-creates a manuscript.yaml at the ro
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("the agent texts written for a project say that the paths are inside a book folder and how to pass bookFolder; layout 1 keeps its texts", async () => {
+  const root = await temp();
+  const flat = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names" });
+    await initializeBookRepo(flat, { title: "Plain" });
+    for (const file of [".github/copilot-instructions.md", ".opencode/skills/narrarium-book/SKILL.md", ".claude/skills/narrarium-book/SKILL.md"]) {
+      const text = await readFile(path.join(root, file), "utf8");
+      assert.match(text, /## Project layout/, file);
+      assert.match(text, /relative to ONE book folder/, file);
+      assert.match(text, /bookFolder/, file);
+      assert.ok(text.indexOf("## Project layout") < text.indexOf("## Folder model"), `${file}: the project guide comes before the folder model`);
+      assert.doesNotMatch(await readFile(path.join(flat, file), "utf8"), /Project layout/, `${file} of layout 1`);
+    }
+    const resume = await readFile(path.join(root, ".opencode/commands/resume-book.md"), "utf8");
+    assert.match(resume, /project\.md/);
+    assert.match(resume, /bookFolder/);
+    assert.doesNotMatch(await readFile(path.join(flat, ".opencode/commands/resume-book.md"), "utf8"), /bookFolder/);
+    assert.match(await readFile(path.join(root, "opencode.jsonc"), "utf8"), /"\*\*\/conversations\/sessions\/\*\*"/, "the watcher ignores the conversations of every book");
+    assert.match(await readFile(path.join(flat, "opencode.jsonc"), "utf8"), /"conversations\/sessions\/\*\*"/);
+
+    // an upgrade refreshes them
+    await writeFile(path.join(root, ".github/copilot-instructions.md"), "old");
+    await upgradeProjectRepo(root);
+    assert.match(await readFile(path.join(root, ".github/copilot-instructions.md"), "utf8"), /## Project layout/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(flat, { recursive: true, force: true });
+  }
+});

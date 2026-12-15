@@ -1341,7 +1341,7 @@ export async function initializeProjectTooling(
     if (!isRepositoryToolingPath(file.relativePath)) continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
-  for (const file of getInitOnlyBookScaffoldFiles()) {
+  for (const file of getInitOnlyBookScaffoldFiles(true)) {
     if (file.relativePath === "manuscript.yaml") continue;
     await ensureFile(root, file.relativePath, file.content, created);
   }
@@ -11427,7 +11427,7 @@ function buildTimelineEventBody(input: CreateTimelineEventProfileInput): string 
   ].join("\n");
 }
 
-function buildOpencodeProjectConfig(): string {
+function buildOpencodeProjectConfig(project = false): string {
   return [
     "{",
     '  "$schema": "https://opencode.ai/config.json",',
@@ -11456,7 +11456,9 @@ function buildOpencodeProjectConfig(): string {
     '    }',
     '  },',
     '  "watcher": {',
-    '    "ignore": ["conversations/sessions/**", "conversations/*.json"]',
+    project
+      ? '    "ignore": ["**/conversations/sessions/**", "**/conversations/*.json"]'
+      : '    "ignore": ["conversations/sessions/**", "conversations/*.json"]',
     '  },',
     '  "mcp": {',
     '    "narrarium": {',
@@ -12293,10 +12295,29 @@ function buildManuscriptRunner(project = false): string {
   ].join("\n");
 }
 
-function buildGithubCopilotInstructions(): string {
+
+/** What an agent must know in a project (layout 2): the paths of the guides below are inside a book folder, not at the root. Inserted before the folder model. */
+const PROJECT_LAYOUT_GUIDE = [
+  "## Project layout",
+  "",
+  "This repository is a Narrarium **project** (layout 2): `project.md` at the root lists its books (`books/book_001/`, `books/book_002/`, ...) and its sagas (`sagas/saga_001/`, ...).",
+  "",
+  "- Every path named below (`book.md`, `chapters/`, `characters/`, `ghostwriters/`, `conversations/`, `state/`, `plot.md`, ...) is relative to ONE book folder, `books/<folder>/`, never to the repository root. For example `state/current.md` is `books/book_001/state/current.md`. Do not create book files at the repository root.",
+  "- The repository root holds only tooling: `project.md`, `README.md`, `.github/`, `.opencode/`, `.claude/`, `.vscode/`, `reader/`, `scripts/`, `opencode.jsonc`, `package.json`. `manuscript.yaml` and `build/` belong to each book, in its folder.",
+  "- With the Narrarium MCP tools pass `rootPath` = the repository root and `bookFolder` = the book (`book_001`, `books/book_001` or its uid). `bookFolder` may be left out only when the project has one book; with several, read `project.md` (or call `list_project_books`) and ask which book. Add a book with `add_project_book`; never run `init_book_repo` in a project.",
+  "- A saga folder (`sagas/saga_001/`) keeps the canon shared by its volumes (`saga.md`, `characters/`, `locations/`, `bible/`, ...); each book keeps its own files and refers to it with ids such as `saga:<uid>/character:<slug>`.",
+  "- Scripts run from the repository root: `node scripts/run-manuscript.mjs --book book_001` and `npm run sync:script-ledger -- books/book_001`.",
+  "",
+].join("\n");
+
+function withProjectGuide(markdown: string): string {
+  return markdown.includes("## Folder model") ? markdown.replace("## Folder model", `${PROJECT_LAYOUT_GUIDE}\n## Folder model`) : markdown;
+}
+
+function buildGithubCopilotInstructions(project = false): string {
   // Same content as skillTemplate but without the YAML frontmatter block,
   // since .github/copilot-instructions.md must be plain markdown.
-  return [
+  const text = [
     "# Narrarium Book Workflow",
     "",
     "## Mission",
@@ -12378,6 +12399,7 @@ function buildGithubCopilotInstructions(): string {
     "- After `update_paragraph`, assume plot and resume files were refreshed automatically by the MCP layer, and review `sync_story_state` separately only when continuity snapshots must be updated.",
     "- If stylistic guidance is missing, update or select a ghostwriter profile instead of inventing a style ad hoc.",
   ].join("\n");
+  return project ? withProjectGuide(text) : text;
 }
 
 function resolveQueryCanonLexicon(language?: string): QueryCanonLexicon {
@@ -12423,12 +12445,13 @@ function buildAlternationPattern(values: string[]): string {
 // Files synced on every upgrade: skill templates, commands, plugins, readmes.
 // Do NOT include user-editable config files here.
 function getManagedBookScaffoldFiles(createSkills: boolean, project = false): Array<{ relativePath: string; content: string }> {
+  const bookSkill = project ? withProjectGuide(skillTemplate) : skillTemplate;
   return [
-    { relativePath: ".github/copilot-instructions.md", content: buildGithubCopilotInstructions() },
+    { relativePath: ".github/copilot-instructions.md", content: buildGithubCopilotInstructions(project) },
     ...(createSkills
       ? [
-          { relativePath: `.opencode/skills/${SKILL_NAME}/SKILL.md`, content: skillTemplate },
-          { relativePath: `.claude/skills/${SKILL_NAME}/SKILL.md`, content: skillTemplate },
+          { relativePath: `.opencode/skills/${SKILL_NAME}/SKILL.md`, content: bookSkill },
+          { relativePath: `.claude/skills/${SKILL_NAME}/SKILL.md`, content: bookSkill },
           // Deep research skill (Narrarium wrapper)
           { relativePath: `.opencode/skills/${DEEP_RESEARCH_SKILL_NAME}/SKILL.md`, content: NARRARIUM_DEEP_RESEARCH_SKILL },
           { relativePath: `.claude/skills/${DEEP_RESEARCH_SKILL_NAME}/SKILL.md`, content: NARRARIUM_DEEP_RESEARCH_SKILL },
@@ -12457,7 +12480,7 @@ function getManagedBookScaffoldFiles(createSkills: boolean, project = false): Ar
           { relativePath: `.claude/agents/web-search-modules/stackoverflow.md`, content: WEB_SEARCH_MODULE_STACKOVERFLOW },
         ]
       : []),
-    { relativePath: ".opencode/commands/resume-book.md", content: buildResumeBookCommand() },
+    { relativePath: ".opencode/commands/resume-book.md", content: buildResumeBookCommand(project) },
     { relativePath: ".opencode/plugins/conversation-export.js", content: buildConversationExportPlugin(project) },
     { relativePath: "conversations/README.md", content: buildConversationsReadme() },
     { relativePath: "scripts/build_manuscript.py", content: buildManuscriptScript() },
@@ -12468,9 +12491,9 @@ function getManagedBookScaffoldFiles(createSkills: boolean, project = false): Ar
 
 // Files created once and never overwritten on upgrade.
 // These are user-editable config files (opencode, vscode MCP, etc.).
-function getInitOnlyBookScaffoldFiles(): Array<{ relativePath: string; content: string }> {
+function getInitOnlyBookScaffoldFiles(project = false): Array<{ relativePath: string; content: string }> {
   return [
-    { relativePath: "opencode.jsonc", content: buildOpencodeProjectConfig() },
+    { relativePath: "opencode.jsonc", content: buildOpencodeProjectConfig(project) },
     { relativePath: ".vscode/mcp.json", content: buildVscodeMcpConfig() },
     { relativePath: ".vscode/tasks.json", content: buildVscodeTasksConfig() },
     { relativePath: "manuscript.yaml", content: buildManuscriptConfig() },
@@ -12515,7 +12538,7 @@ function buildDeepResearchesReadme(): string {
   ].join("\n");
 }
 
-function buildResumeBookCommand(): string {
+function buildResumeBookCommand(project = false): string {
   return [
     "---",
     "description: Resume book work globally or from a target chapter/paragraph",
@@ -12529,7 +12552,16 @@ function buildResumeBookCommand(): string {
     "- `/resume-book chapter:002-ledger-suspicion 002-tense-exchange` to resume before a target paragraph",
     "- Any remaining text after the target should be treated as the actual follow-up request.",
     "",
+    ...(project
+      ? [
+          "This repository is a project (layout 2): its books are in `books/<folder>/`, listed in `project.md`. Every path named below (`context.md`, `state/current.md`, `conversations/`, ...) is inside the book folder, not at the repository root.",
+          "",
+        ]
+      : []),
     "Before doing anything else:",
+    ...(project
+      ? ["0. Find the book: read `project.md`. With one book use it; with several, use the one the user named (a folder such as `book_002`, a title or a uid) or ask which book. Pass it as `bookFolder`, with `rootPath` = the repository root, to every Narrarium MCP tool."]
+      : []),
     "1. Parse `$ARGUMENTS`: if the first token starts with `chapter:`, use it as the chapter target; if the next token looks like a paragraph id or slug, use it as the paragraph target; everything after that is the follow-up request.",
     "2. Call the `resume_book_context` MCP tool with the scoped `chapter` and optional `paragraph` when a target was provided; otherwise call it without scope.",
     "3. Read the files it references, especially `context.md`, `story-design.md`, `notes.md`, any scoped chapter draft notes, the selected ghostwriter profile, scoped story summaries, `state/current.md`, `state/status.md` when present, and the latest files in `conversations/`.",
