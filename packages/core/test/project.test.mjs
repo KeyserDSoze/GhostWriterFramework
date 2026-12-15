@@ -11,6 +11,7 @@ import {
   detectLayout,
   doctorBook,
   doctorProject,
+  initializeProjectTooling,
   initializeBookRepo,
   initializeProjectRepo,
   listProjectBooks,
@@ -382,6 +383,54 @@ test("a project is never written into a repository that is a book at its root (i
     await assert.rejects(() => initializeProjectRepo(root, { title: "Names" }), /older layout/);
     assert.equal(await exists(path.join(root, "project.md")), false);
     assert.equal(await exists(path.join(root, "books")), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+/** Runs the conversation-export plugin of a project once, as OpenCode would: resolves with what the event hook did, or rejects with its error. */
+async function exportOnce(root, env) {
+  const plugin = path.join(root, ".opencode", "plugins", "conversation-export.js");
+  const previous = process.env.NARRARIUM_BOOK;
+  if (env === undefined) delete process.env.NARRARIUM_BOOK;
+  else process.env.NARRARIUM_BOOK = env;
+  try {
+    const client = { session: { get: async () => ({ data: { title: "T", createdAt: 1 } }), messages: async () => ({ data: [{ info: { id: "m", role: "user" }, parts: [{ type: "text", text: "hi" }] }] }) } };
+    const { ConversationExportPlugin } = await import(`${plugin}?${Math.random()}`);
+    const hooks = await ConversationExportPlugin({ client, worktree: root, directory: root });
+    await hooks.event({ event: { type: "session.idle", properties: { sessionID: "ses_1" }, sessionID: "ses_1" } });
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  } finally {
+    if (previous === undefined) delete process.env.NARRARIUM_BOOK;
+    else process.env.NARRARIUM_BOOK = previous;
+  }
+}
+
+test("the conversation export of a project with several books needs NARRARIUM_BOOK: without it, or with one that names no book, it writes nothing at the root and says what to set", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names", language: "it" });
+    await addBookToProjectRepo(root, { title: "Marta" });
+    for (const wanted of [undefined, "book_099"]) {
+      await assert.rejects(exportOnce(root, wanted), /NARRARIUM_BOOK/, String(wanted));
+      assert.equal(await exists(path.join(root, "conversations")), false, "nothing is written at the root of the project");
+      for (const folder of ["book_001", "book_002"]) assert.equal(await exists(path.join(root, "books", folder, "conversations", "RESUME.md")), false);
+    }
+    await exportOnce(root, "book_002");
+    assert.ok(await exists(path.join(root, "books", "book_002", "conversations", "RESUME.md")));
+    assert.equal(await exists(path.join(root, "conversations")), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the conversation export of a project with no book yet (a saga only) writes nothing at the root and says so", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectTooling(root, {});
+    await writeFile(path.join(root, "project.md"), serializeProjectManifest(newProjectManifest({ title: "Names", language: "en" })), "utf8");
+    await assert.rejects(exportOnce(root, undefined), /NARRARIUM_BOOK/);
+    assert.equal(await exists(path.join(root, "conversations")), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
