@@ -2,7 +2,7 @@
 
 Narrarium treats a repository as the source of truth for a book project.
 
-Every new repository is a **project**: `project.md` at the root lists the books (`books/book_001/`, `books/book_002/`, …) and the sagas (`sagas/saga_001/`, …) it holds, and the tooling (`.github/`, `.opencode/`, `.claude/`, `.vscode/`, `reader/`, `scripts/`, `opencode.jsonc`, `package.json`) is written once at the root. A single book is a project with one book. See [Projects (layout 2)](#layout-2-projects) for the whole shape. The tree below is what **one book folder** holds (`books/book_001/`): every path in it is relative to that folder, except the tooling entries (`.opencode/`, `.claude/`) at its end, which sit at the project root. A repository without `project.md` and with `book.md` at the root is the older layout 1, which is still read; nothing creates it any more.
+Every new repository is a **project**: `project.md` at the root lists the books (`books/book_001/`, `books/book_002/`, …) and the sagas (`sagas/saga_001/`, …) it holds, and the tooling (`.github/`, `.opencode/`, `.claude/`, `.vscode/`, `reader/`, `scripts/`, `opencode.jsonc`, `package.json`) is written once at the root. A single book is a project with one book. See [Projects](#projects) for the whole shape. The tree below is what **one book folder** holds (`books/book_001/`): every path in it is relative to that folder, except the tooling entries (`.opencode/`, `.claude/`) at its end, which sit at the project root. A repository without `project.md` and with `book.md` at the root is the older layout 1, which is still read; nothing creates it any more.
 
 ## Book folder structure
 
@@ -183,7 +183,7 @@ The repository tooling is not in the book folder; it sits at the project root:
 .github/copilot-instructions.md
 ```
 
-## Layout 2: projects
+## Projects
 
 A repository is a *project*. `project.md` at the root (`type: project`, `schema_version: 2`, `uid: pj-…`) lists the books and sagas it holds; each book is the whole of the tree above, in its own folder:
 
@@ -202,7 +202,7 @@ canon/                        reserved, not read
 
 - The folder of a book is `book_NNN` (three digits at least), never renamed and never reused; the title lives in the manifest (a cache of the book's own `book.md`, which is the truth).
 - `manuscript.yaml` and `build/` are each book's, inside its folder: nothing creates a `manuscript.yaml` at the project root. `node scripts/run-manuscript.mjs --book book_001` exports one book (`--book` is needed when the project has several).
-- A repository **without** `project.md` is the older layout 1 (the repository root is the book: `book.md` at the root): it is still read and every tool keeps working on it, but nothing creates it any more. A `project.md` this version cannot read whole, or of a newer `schema_version`, is never treated as layout 1 and never rewritten.
+- A repository **without** `project.md` is not a Narrarium project: a `book.md` at its root was never migrated to a project, and every tool refuses it with that reason (`detectLayout` says `unsupported`, reason `legacy_layout`). A `project.md` this version cannot read whole, or of a newer `schema_version`, is never rewritten.
 - Every function of `narrarium` that takes a `rootPath` takes the **book folder**: `validateBook(path.join(repo, "books/book_001"))`. `detectLayout(repo)`, `resolveBookRoot(repo, { book })` (a folder, `books/<folder>` or a uid; the only book when omitted; an error listing the books when ambiguous), `listProjectBooks`, `validateProject` / `doctorProject` (the manifest against the tree, then each book), `initializeProjectRepo`, `addBookToProjectRepo` and `upgradeProjectRepo` are the project-level helpers.
 - The MCP tools take the project as `rootPath` and the book as `bookFolder`.
 - `create-narrarium-book` scaffolds a project (the `--layout` option was removed); the reader's `NARRARIUM_BOOK_ROOT` (and the Pages workflow's) is `../books/book_001`. `--upgrade` of a project upgrades the tooling once at the root and each book in its own folder, and keeps the reader on the book it shows.

@@ -7,4 +7,5 @@ canon: draft
 
 # Timeline
 
-List major chronological anchors here.
+- Before the story: Lyra leaves Gray Harbor.
+- Chapter 1: Lyra returns and finds the gate watched.

@@ -195,6 +195,60 @@ function npmErrorCode(result: CommandResult): string | undefined {
   return undefined;
 }
 
+const NPM_EXCERPT_LINES = 3;
+const NPM_EXCERPT_CHARACTERS = 300;
+
+/**
+ * The last lines npm said when a command failed, as a short sentence the update history can show: the code npm gave (`E404`) and the lines of `npm error` that tell what went wrong
+ * (`404 Not Found - GET https://registry.npmjs.org/narrarium-server/-/narrarium-server-0.2.7.tgz`). Colours, the line that says where npm's log is, the lines of a stack, bare `npm error`
+ * lines and anything that looks like a credential or a path of this machine are left out; what is kept is cut to the end (the last lines are the ones that matter).
+ */
+function npmFailureLines(result: CommandResult): { code?: string; lines: string[] } {
+  const lines: string[] = [];
+  let code: string | undefined;
+  for (const stream of [result.stdout, result.stderr]) {
+    for (const raw of String(stream ?? "").replace(ANSI_ESCAPE, "").split(/\r?\n/)) {
+      const match = NPM_ERROR_LINE.exec(raw.trim());
+      if (!match) continue;
+      const body = (match[1] ?? "").trim();
+      if (!body) continue;
+      const coded = /^code (E[A-Z0-9_]{2,38})$/.exec(body);
+      if (coded) {
+        code ??= coded[1];
+        continue;
+      }
+      if (/^(?:A complete log|\s*at |errno |syscall |path |dest |Log files? )/i.test(body) || /^[{}]/.test(body) || /^(?:code|syscall|errno): /.test(body)) continue;
+      if (/^\d{3}$/.test(body) || /^\d{3}\s+(?:Note that you can also install from a|tarball, folder, http url, or git url)/.test(body)) continue;
+      lines.push(body);
+    }
+  }
+  return { ...(code ? { code } : {}), lines };
+}
+
+export function npmFailureExcerpt(result: CommandResult): { code?: string; text: string } {
+  const { code, lines } = npmFailureLines(result);
+  const redacted = lines.slice(-NPM_EXCERPT_LINES).map((line) => line
+    .replace(/(\/\/)[^\s/@]+(?::[^\s/@]*)?@/g, "$1")
+    .replace(/(?:_authToken|_auth|_password|token)\s*[=:]\s*\S+/gi, "[removed]")
+    .replace(/\b(?:Bearer|Basic)\s+\S+/gi, "[removed]")
+    .replace(/(^|\s)(\/[^\s/]+(?:\/[^\s/]+)+)/g, "$1[path]")
+    .replace(/\b[A-Za-z0-9_+=-]{40,}\b/g, "[removed]"));
+  let text = redacted.join(" | ");
+  if (text.length > NPM_EXCERPT_CHARACTERS) text = `...${text.slice(-(NPM_EXCERPT_CHARACTERS - 3))}`;
+  return { ...(code ? { code } : {}), text };
+}
+
+/**
+ * Whether an install failed the way a release that the registry announced a moment ago does while its tarball has not reached every server of the registry yet: `404` for the tarball
+ * (or the version) of exactly this version of this package. Any other failure (a network error, a 500, a 404 for something else) is not retried.
+ */
+export function looksLikeRegistryPropagation(result: CommandResult, name: string, version: string): boolean {
+  const { code, lines } = npmFailureLines(result);
+  const text = lines.join("\n");
+  if (code !== "E404" && !/\b404\b/.test(text)) return false;
+  return text.includes(`${name}-${version}.tgz`) || text.includes(`${name}@${version}`);
+}
+
 /**
  * How a check that did not pass says it: `refused` (it looked and said no), `unreadable` (what it checks against could not be read), or `failed` (something went wrong that is not a verdict).
  * The server's own words are kept for a refused signature or provenance, a version that is too old and a registry that could not be read; for npm only the code it gave. Never what npm
@@ -204,6 +258,10 @@ export function failedCheck(check: UpdateCheckName, error: unknown): UpdateCheck
   if (error instanceof ReleaseUnreadableError || error instanceof RegistryUnreadableError) return { check, result: "unreadable", reason: reasonText(error.message) };
   if (error instanceof ReleaseVerificationError || error instanceof RegistrySignatureError || error instanceof RollbackRefusedError) return { check, result: "refused", reason: reasonText(error.message) };
   if (error instanceof NpmCommandError) {
+    if (check === "install") {
+      const { code, text } = npmFailureExcerpt(error.result);
+      return { check, result: "failed", ...(text ? { reason: reasonText(text) } : {}), ...(code ? { code } : {}) };
+    }
     if (check !== "audit-signatures") return { check, result: "failed" };
     const code = npmErrorCode(error.result);
     return { check, result: "refused", ...(code ? { code } : {}) };
@@ -225,6 +283,10 @@ export interface RuntimeInstallerOptions {
   fetch?: typeof fetch;
   now?: () => Date;
   uuid?: () => string;
+  /** How long to wait before the one retry of an install whose tarball the registry does not serve yet (default 60 s). */
+  propagationRetryMs?: number;
+  /** Waits (default: a timer); tests do not wait. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -490,6 +552,8 @@ export class RuntimeInstaller {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => Date;
   private readonly uuid: () => string;
+  private readonly propagationRetryMs: number;
+  private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(options: RuntimeInstallerOptions) {
     this.dataRoot = path.resolve(options.dataRoot);
@@ -502,6 +566,8 @@ export class RuntimeInstaller {
     this.fetchImpl = options.fetch ?? ((input, init) => fetch(input, init));
     this.now = options.now ?? (() => new Date());
     this.uuid = options.uuid ?? randomUUID;
+    this.propagationRetryMs = options.propagationRetryMs ?? 60_000;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
 
   /**
@@ -510,13 +576,17 @@ export class RuntimeInstaller {
    * and read its `.npmrc`), no `npm_config_*` variable, no install scripts. The owner's `~/.npmrc` is never read, so its
    * tokens and registry overrides cannot reach a registry. The public registry is always the last argument.
    */
-  private async runNpm(args: readonly string[]): Promise<CommandResult> {
+  private async runNpm(args: readonly string[], extra: { freshCache?: boolean } = {}): Promise<CommandResult> {
     const sandbox = await prepareNpmSandbox(this.dataRoot);
     try {
+      // `freshCache`: nothing npm remembered of the registry is used (an empty cache of this run only, and every answer asked again).
+      const cache = extra.freshCache ? path.join(sandbox.run, "cache") : sandbox.cache;
+      if (extra.freshCache) await fs.mkdir(cache, { recursive: true, mode: 0o700 });
       const flags = [
         "--userconfig", sandbox.userconfig,
         "--globalconfig", sandbox.globalconfig,
-        "--cache", sandbox.cache,
+        "--cache", cache,
+        ...(extra.freshCache ? ["--prefer-online"] : []),
         ...(args.includes("--prefix") ? [] : ["--prefix", sandbox.work]),
         ...(args.includes("--ignore-scripts") ? [] : ["--ignore-scripts"]),
         "--no-update-notifier",
@@ -661,7 +731,7 @@ export class RuntimeInstaller {
     const destination = path.join(this.runtimeRoot, "versions", version);
     await fs.mkdir(staging, { recursive: true, mode: 0o700 });
     try {
-      await check("install", () => this.runNpm(["install", "--prefix", staging, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact", "--package-lock=true", `${PACKAGE_NAME}@${version}`]));
+      await check("install", () => this.installStaged(staging, version, options));
       // What was installed is what was judged: the metadata and the installation are two reads of the registry.
       const installed = await check("integrity", async () => {
         const recorded = await this.stagedIntegrity(staging, version);
@@ -712,6 +782,25 @@ export class RuntimeInstaller {
       return active;
     } finally {
       await fs.rm(staging, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * `npm install` of the release into `staging`. A release that the registry announced a moment ago can answer 404 for its tarball until every server of the registry has it: that one
+   * failure (a 404 for exactly this tarball) is tried again once, after a minute, with nothing of the first try remembered (an empty cache, every answer asked again, an empty
+   * staging folder). Any other failure, and a second one, is the failure of the install.
+   */
+  private async installStaged(staging: string, version: string, options: InstallOptions): Promise<CommandResult> {
+    const args = ["install", "--prefix", staging, "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact", "--package-lock=true", `${PACKAGE_NAME}@${version}`];
+    try {
+      return await this.runNpm(args);
+    } catch (error) {
+      if (!(error instanceof NpmCommandError) || !looksLikeRegistryPropagation(error.result, PACKAGE_NAME, version)) throw error;
+      tell(options.log, `npm could not download ${PACKAGE_NAME}@${version} yet: the registry announced it but does not serve its tarball (404), as happens just after a release. Trying once more in ${Math.round(this.propagationRetryMs / 1000)} s, with nothing of this try remembered.`);
+      await this.sleep(this.propagationRetryMs);
+      await fs.rm(staging, { recursive: true, force: true });
+      await fs.mkdir(staging, { recursive: true, mode: 0o700 });
+      return this.runNpm(args, { freshCache: true });
     }
   }
 

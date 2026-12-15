@@ -335,6 +335,8 @@ export function forgingRegistry() {
 const LOG_LINE = "npm error A complete log of this run can be found in: /home/owner/.local/share/narrarium-server/private/npm-home/cache/_logs/2026-11-22T10_00_00_000Z-debug-0.log";
 const TUF_LINE = "npm warn Fetching verification keys using TUF failed.  Fetching directly from https://registry.npmjs.org/.";
 export const npmFailures = {
+  /** `npm install` of a release the registry announced but whose tarball it does not serve yet. */
+  tarballNotFound: (version) => ({ code: 1, stdout: "", stderr: `npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/narrarium-server/-/narrarium-server-${version}.tgz - Not found\nnpm error 404\nnpm error 404  'narrarium-server@${version}' is not in this registry.\nnpm error 404\nnpm error 404 Note that you can also install from a\nnpm error 404 tarball, folder, http url, or git url.\nnpm error A complete log of this run can be found in: /root/.npm/_logs/2026-12-15T10_00_00_000Z-debug-0.log\n` }),
   missingAttestationKey: (version, { tuf = false } = {}) => ({ code: 1, stdout: "", stderr: `${tuf ? `${TUF_LINE}\n` : ""}npm error code EMISSINGSIGNATUREKEY\nnpm error narrarium-server@${version} has attestations but no corresponding public key(s) can be found\n${LOG_LINE}\n` }),
   missingSignatureKey: (version) => ({ code: 1, stdout: "", stderr: `${TUF_LINE}\nnpm error code EMISSINGSIGNATUREKEY\nnpm error narrarium-server@${version} has a registry signature with keyid: SHA256:piiQXQKhE9PXcNHP2i4tovpu/lfzIngC0WhtafuoOSk but no corresponding public key can be found\n${LOG_LINE}\n` }),
   expiredSignatureKey: (version) => ({ code: 1, stdout: "", stderr: `${TUF_LINE}\nnpm error code EEXPIREDSIGNATUREKEY\nnpm error narrarium-server@${version} has a registry signature with keyid: SHA256:2tZ+XbtibN5e2csXiAeAcopMZkigg45vhn8xTZXeXw4 but the corresponding public key has expired 2025-01-29T00:00:00.000Z\n${LOG_LINE}\n` }),
@@ -372,7 +374,7 @@ export const lockfile = (version, integrity) => JSON.stringify({
 export function fakeNpm({ releases = [], latest } = {}) {
   const table = new Map(releases.map((release) => [release.version, release]));
   const calls = [];
-  const state = { latest, lock: "normal", lockIntegrity: new Map(), failAudit: new Set(), auditOutput: new Map(), failInstall: new Set(), content: (version) => `// narrarium-server ${version}\n` };
+  const state = { latest, lock: "normal", lockIntegrity: new Map(), failAudit: new Set(), auditOutput: new Map(), failInstall: new Set(), installFailures: new Map(), content: (version) => `// narrarium-server ${version}\n` };
   const stagedVersion = async (prefix) => JSON.parse(await readFile(path.join(prefix, "node_modules", "narrarium-server", "package.json"), "utf8")).version;
   const runner = async (command, args) => {
     calls.push({ command, args: [...args] });
@@ -384,6 +386,9 @@ export function fakeNpm({ releases = [], latest } = {}) {
       return release ? { code: 0, stdout: JSON.stringify(release.packument), stderr: "" } : { code: 1, stdout: "", stderr: "npm error 404" };
     }
     if (args[0] === "install") {
+      // `installFailures`: what npm says for the next installs of a version, one answer for each try (a try with none left succeeds).
+      const planned = state.installFailures.get(version);
+      if (planned?.length) return { code: 1, stdout: "", stderr: "", ...planned.shift() };
       if (state.failInstall.has(version)) return { code: 1, stdout: "", stderr: "npm error 404" };
       const prefix = args[args.indexOf("--prefix") + 1];
       const root = path.join(prefix, "node_modules", "narrarium-server");

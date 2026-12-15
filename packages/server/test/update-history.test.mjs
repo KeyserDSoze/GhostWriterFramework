@@ -364,6 +364,20 @@ test("P12 history: each way an update can end is a row with its own words: a ref
   });
 });
 
+test("update UX: the row of an update whose npm install failed carries the last lines npm said (the HTTP status), not only «install: failed»", async () => {
+  await withServer(async (server) => {
+    const owner = await adminLogin(server);
+    const reason = "404 Not Found - GET https://registry.npmjs.org/narrarium-server/-/narrarium-server-0.2.0.tgz - Not found | 404  'narrarium-server@0.2.0' is not in this registry.";
+    const request = updateRequest(V, "admin");
+    await writeRequest(server, request);
+    await writeVerification(server, verificationOf(request.requestId, [...passed("rollback", "metadata", "provenance", "registry-signature"), { check: "install", result: "failed", code: "E404", reason }]));
+    await writeResult(server, resultOf(request.requestId, "failed"));
+    const [entry] = (await history(owner)).entries;
+    assert.deepEqual([entry.state, entry.refusal.check, entry.refusal.kind, entry.refusal.code], ["failed", "install", "failed", "E404"]);
+    assert.equal(entry.refusal.reason, reason);
+  });
+});
+
 test("P12 history: an update that was asked for and has no answer yet is a row too, and a result the server never saw asked for (an older supervisor, a request made on the computer) is one with what is known", async () => {
   await withServer(async (server) => {
     const owner = await adminLogin(server);

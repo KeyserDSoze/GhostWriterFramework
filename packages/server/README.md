@@ -338,7 +338,7 @@ mcp.json                 which books have their MCP on, and each one's slug (see
 mcp-audit.jsonl          one line per call of an MCP tool: who, when, which tool, which files, never the text (at most about 512 KiB)
 admin-log.jsonl          what you and your clients changed on this server, one line each, never a secret or a text (0600, at most about 512 KiB): see The admin panel
 update-history.json      the last twenty updates and refused releases, with what was verified and why one was refused (0600): see The admin panel
-books/<id>/repo/         working copy of each book: every autopilot step is a git commit (the books of one repository, layout 2, share the working copy of the one that owns it: see Projects (layout 2))
+books/<id>/repo/         working copy of each book: every autopilot step is a git commit (the books of one repository share the working copy of the one that owns it: see Projects)
 books/<id>/ai-calls/     the AI call records of the book: never in its working copy, never in git (0700; see AI call records)
 books/.trash/           removed or replaced working copies, and beside a removed book's the <id>-<time>.ai-calls folder with its AI call records, deleted for good after 14 days
 private/                 0700

@@ -11,7 +11,6 @@ Decision D10 of `plans/consolidation.md`: an old format is converted by an **exp
 | Prose proposals in the working drafts | files of `drafts/<chapter>/` with `candidate:` | `editorial/candidates/prose/<id>/` | **Move the proposals out of the drafts** | `migrateProseCandidates` |
 | The voices of «Fuori dal coro» | `wildcards/<slug>.md`, the account's `settings.wildcards` | `provocateurs/`, `guardians/`, `settings.team` | **Move them** on the Provocateurs and Guardians pages; MCP `migrate_team` | `planTeamMigration`, `migrateTeamProfiles` |
 | Editorial runs | `run.json` of `schemaVersion: 1` | schema 2 | nothing: read and migrated when a run is read | `migrateEditorialRunV1` |
-| The repository layout | `book.md` at the root of the repository (layout 1) | a project: `project.md`, the book in `books/book_001/` (layout 2) | nothing in the product: layout 1 is still read; nothing creates it any more | `detectLayout`, `rootedStore` |
 | The personal server | a server below 0.2.0 | 0.2.0 or later | update it (Settings › Personal server › Version and updates) | `MIN_SERVER_VERSION`, `serverUpdateRequired` |
 
 ## The threads: v1 to the multi-point format
@@ -42,10 +41,6 @@ The old container «Fuori dal coro» (`wildcards/`) is split into the Provocateu
 
 A `run.json` of schema 1 is read as schema 2: its Sentinels are Guardians, the Plot Weaver is the Guardian `weaver`, and its step keys are rewritten. A request that still says `participants.sentinels` or `participants.weaver` is read the same way and records it in `deprecations`. A file of a later schema is never rewritten.
 
-## The repository layout
-
-Every new repository is a project (`project.md`, the books in `books/book_001/`, …; see [Repository Spec](repository-spec.md#layout-2-projects)). A repository written before that, with `book.md` at the root (layout 1), is still read by the app, the server, the MCP tools and the scaffolder, and works as it did: it is not converted when it is opened and the product has no button for it. A repository is converted once, outside the product, by a tool that moves the book into `books/book_001/` as a pure rename, writes `project.md` and keeps a backup tag; do not move the folders by hand, because the uids and the manifest have to agree. `create-narrarium-book --upgrade` keeps the layout it finds (a project is upgraded at the root and in each book folder; a layout 1 repository as before) and never moves book content.
-
 ## The personal server
 
 Each release of Narrarium needs a personal server of at least one version (`MIN_SERVER_VERSION`, 0.2.0 now). A server below it, or one that does not say its version, is told so once, in one notice (**Your personal server is … Narrarium needs 0.1.49 or later — update it**), and until it is updated nothing starts on it, moves to it or is handed over to it; the browser can still run every book, and a run already on the server can still be paused. The server is not asked feature by feature what it can do. See the [server README](../packages/server/README.md#updates).
@@ -60,7 +55,5 @@ Each release of Narrarium needs a personal server of at least one version (`MIN_
 **Will Narrarium change my files when I open an old book?** No. Every conversion waits for the author to ask for it, says first what it will do, and writes one commit.
 
 **Can I run a migration twice?** Yes: the second run finds nothing to do and writes nothing.
-
-**Do I have to move my old book into `books/book_001/`?** No. A layout 1 repository keeps working. New repositories are projects.
 
 **I use an MCP client. How do I migrate?** `edit_network` with `migrate: true` for the threads and `migrate_team` for the voices. The drafts and the proposals in the drafts are moved from the web app.

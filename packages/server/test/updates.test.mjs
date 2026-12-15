@@ -151,6 +151,22 @@ test("an accepted update is written for the supervisor and the server stops taki
   }, { checkRelease: releaseAvailable("0.2.0"), supervised: true, scopes: ALL_SCOPES });
 });
 
+test("the status of an update that failed says why: the check that stopped it and the last lines npm gave, for a client that asks", async () => {
+  await withServer(async (server, client) => {
+    const requestId = "11111111-2222-4333-8444-555555555555";
+    const reason = "404 Not Found - GET https://registry.npmjs.org/narrarium-server/-/narrarium-server-0.2.0.tgz - Not found";
+    await writeFile(path.join(server.data.root, "private", "update-result.json"), JSON.stringify({ schemaVersion: 1, requestId, state: "failed", outcome: "failed", version: "0.2.0", fromVersion: SERVER_VERSION, at: new Date().toISOString(), message: UPDATE_MESSAGES.failed }));
+    assert.equal((await client.updates()).lastUpdate.detail, undefined, "nothing recorded, nothing claimed");
+    const record = (id) => ({ schemaVersion: 1, requestId: id, version: "0.2.0", fromVersion: SERVER_VERSION, at: new Date().toISOString(), checks: [{ check: "rollback", result: "passed" }, { check: "install", result: "failed", code: "E404", reason }] });
+    await writeFile(path.join(server.data.root, "private", "update-verification.json"), JSON.stringify(record("99999999-2222-4333-8444-555555555555")));
+    assert.equal((await client.updates()).lastUpdate.detail, undefined, "the record of another update is not this one's");
+    await writeFile(path.join(server.data.root, "private", "update-verification.json"), JSON.stringify(record(requestId)));
+    const update = (await client.updates()).lastUpdate;
+    assert.equal(update.state, "failed");
+    assert.equal(update.detail, `install failed (E404): ${reason}`);
+  }, { checkRelease: releaseAvailable("0.2.0"), supervised: true, scopes: ALL_SCOPES });
+});
+
 test("an update waits for running autopilots, and a stale request of another version does not block a newer one", async () => {
   const slow = gatedAi();
   let latest = "0.2.0";

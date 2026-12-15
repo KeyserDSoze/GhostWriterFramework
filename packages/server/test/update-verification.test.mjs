@@ -35,7 +35,7 @@ import {
 } from "./release-fixtures.mjs";
 
 // The new exports are read from the namespace: before they exist each test fails by itself instead of breaking the whole file.
-const { NpmCommandError, RegistrySignatureError, RegistryUnreadableError, ReleaseVerificationError, RuntimeInstaller, SERVER_VERSION, cliMain, failedOnlyForMissingAttestationKeys, prepareRuntime, superviseServer } = server;
+const { npmFailureExcerpt, failedCheck, parseUpdateVerification, NpmCommandError, RegistrySignatureError, RegistryUnreadableError, ReleaseVerificationError, RuntimeInstaller, SERVER_VERSION, cliMain, failedOnlyForMissingAttestationKeys, prepareRuntime, superviseServer } = server;
 
 // What the installer does so that an update is verified the same way whatever npm the machine has: the registry's signature of the release is checked by the
 // server itself (before the download and again on what was installed), and `npm audit signatures` is still run, but its refusal of a release that has only the
@@ -75,9 +75,10 @@ async function withInstaller(options, run) {
     events.push(label(url));
     return registry.fetch(url, init);
   };
-  const installer = new RuntimeInstaller({ dataRoot, npmBinary: "npm", runner, fetch });
+  const sleeps = [];
+  const installer = new RuntimeInstaller({ dataRoot, npmBinary: "npm", runner, fetch, sleep: async (ms) => void sleeps.push(ms), ...(options.installer ?? {}) });
   try {
-    await run({ installer, npm, registry, events, log, dataRoot, install: (version = V, extra = {}) => installer.installVersion(version, { log: (line) => log.push(line), ...extra }) });
+    await run({ installer, npm, registry, events, log, sleeps, dataRoot, install: (version = V, extra = {}) => installer.installVersion(version, { log: (line) => log.push(line), ...extra }) });
   } finally {
     await remove(dataRoot);
   }
@@ -563,4 +564,78 @@ test("S8 log: a log that throws does not undo an install that was accepted", asy
     npm.state.auditOutput.set(V, npmFailures.missingAttestationKey(V));
     assert.equal((await installer.installVersion(V)).version, V, "and without a log at all, it is accepted just the same");
   });
+});
+
+// ─── A failed install says why; a tarball that has not reached the registry's servers yet is tried once more ───
+
+const installCalls = (npm) => npm.calls.filter((call) => call.args[0] === "install");
+
+test("update UX: a failed npm install carries the last lines npm said (its code and the HTTP status), without the log's path or anything private", async () => {
+  await withInstaller({}, async ({ install, npm, installer, dataRoot }) => {
+    npm.state.installFailures.set(V, [{ code: 1, stdout: "", stderr: "npm error code E500\nnpm error 500 Internal Server Error - GET https://user:secret-password@registry.npmjs.org/narrarium-server/-/narrarium-server-0.2.0.tgz\nnpm error at /usr/lib/node_modules/npm/lib/x.js:1:1\nnpm error //registry.npmjs.org/:_authToken=abcdef\nnpm error A complete log of this run can be found in: /root/.npm/_logs/x-debug-0.log\n" }]);
+    const records = [];
+    await assert.rejects(() => install(V, { report: (record) => records.push(record) }), (error) => error instanceof NpmCommandError);
+    const failed = records.find((record) => record.check === "install");
+    assert.deepEqual([failed.result, failed.code], ["failed", "E500"]);
+    assert.match(failed.reason, /500 Internal Server Error - GET https:\/\/registry\.npmjs\.org\/narrarium-server\/-\/narrarium-server-0\.2\.0\.tgz/);
+    assert.doesNotMatch(failed.reason, /secret-password|abcdef|\/\.npm|node_modules|\/usr/);
+    assert.ok(failed.reason.length <= 300);
+    assert.equal(npm.names().filter((name) => name === "install").length, 1, "an error that is not a missing tarball is not tried again");
+    await assertNothingActivated(installer, dataRoot);
+  });
+});
+
+test("update UX: a 404 for the tarball of the version the registry just announced is tried once more after a minute, with the cache bypassed", async () => {
+  await withInstaller({}, async ({ install, npm, log, sleeps, installer }) => {
+    npm.state.installFailures.set(V, [npmFailures.tarballNotFound(V)]);
+    const active = await install(V);
+    assert.equal(active.version, V);
+    assert.deepEqual(sleeps, [60_000]);
+    const [first, second] = installCalls(npm);
+    assert.equal(first.args.includes("--prefer-online"), false);
+    assert.equal(second.args.includes("--prefer-online"), true, "the second try asks the registry again");
+    const cache = (call) => call.args[call.args.indexOf("--cache") + 1];
+    assert.notEqual(cache(first), cache(second), "and does not use what the first try cached");
+    assert.equal(log.length, 1);
+    assert.match(log[0], /Trying once more in 60 s/);
+    assert.equal((await installer.activeRuntime()).version, V);
+  });
+});
+
+test("update UX: the retry is made once: a second 404 is the failure, with the 404 in its reason; nothing is activated", async () => {
+  await withInstaller({}, async ({ install, npm, sleeps, installer, dataRoot }) => {
+    npm.state.installFailures.set(V, [npmFailures.tarballNotFound(V), npmFailures.tarballNotFound(V)]);
+    const records = [];
+    await assert.rejects(() => install(V, { report: (record) => records.push(record) }), (error) => error instanceof NpmCommandError);
+    assert.equal(installCalls(npm).length, 2);
+    assert.deepEqual(sleeps, [60_000]);
+    const failed = records.find((record) => record.check === "install");
+    assert.equal(failed.code, "E404");
+    assert.match(failed.reason, /404 Not Found - GET https:\/\/registry\.npmjs\.org\/narrarium-server\/-\/narrarium-server-0\.2\.0\.tgz/);
+    await assertNothingActivated(installer, dataRoot);
+  });
+});
+
+test("update UX: a 404 for something else, or another failure, is not retried", async () => {
+  const other = { code: 1, stdout: "", stderr: "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/some-other-package - Not found\n" };
+  const network = npmFailures.unreachable();
+  for (const [name, failure] of [["another package", other], ["the network", network], ["the tarball of another version", npmFailures.tarballNotFound("0.2.9")]]) {
+    await withInstaller({}, async ({ install, npm, sleeps }) => {
+      npm.state.installFailures.set(V, [failure]);
+      await assert.rejects(() => install(V), (error) => error instanceof NpmCommandError, name);
+      assert.equal(installCalls(npm).length, 1, name);
+      assert.deepEqual(sleeps, [], name);
+    });
+  }
+});
+
+test("update UX: the supervisor's record of a failed install says why, and the update history shows it", async () => {
+  const excerpt = npmFailureExcerpt;
+  assert.deepEqual(excerpt(npmFailures.tarballNotFound(V)).code, "E404");
+  assert.match(excerpt(npmFailures.tarballNotFound(V)).text, /404 Not Found - GET .*narrarium-server-0\.2\.0\.tgz/);
+  assert.equal(excerpt({ code: 1, stdout: "", stderr: "" }).text, "", "nothing printed, nothing said");
+  const failed = failedCheck("install", new NpmCommandError("install", npmFailures.tarballNotFound(V)));
+  assert.deepEqual([failed.check, failed.result, failed.code], ["install", "failed", "E404"]);
+  assert.match(failed.reason, /404/);
+  assert.equal(parseUpdateVerification({ schemaVersion: 1, requestId: "00000000-0000-4000-8000-000000000000", version: V, fromVersion: "0.1.0", at: new Date().toISOString(), checks: [failed] }).checks[0].reason, failed.reason);
 });

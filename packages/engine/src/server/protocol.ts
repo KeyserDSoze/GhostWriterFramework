@@ -124,6 +124,8 @@ export interface ServerUpdateResult {
   fromVersion: string;
   at: string;
   message: string;
+  /** For an update that failed: the check that stopped it and what it said, in English, e.g. «install failed (E404): 404 Not Found - GET https://registry.npmjs.org/…tgz». Absent when nothing was recorded. */
+  detail?: string;
 }
 
 export interface ServerUpdateInfo {

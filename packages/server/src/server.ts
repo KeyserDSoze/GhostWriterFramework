@@ -76,6 +76,7 @@ import { OAuthServer, assertPasskeyLabel, isOAuthPath } from "./oauth.js";
 import { OAuthStore } from "./oauth-store.js";
 import { checkNpmServerRelease, isExactSemver, type NpmReleaseCheck } from "./npm-release.js";
 import { RuntimeInstaller, SUPERVISED_ENV, type UpdateResult } from "./runtime-install.js";
+import { firstRefusal, type UpdateVerification } from "./update-verification.js";
 import { UPDATE_HISTORY_MAX, UpdateHistory } from "./update-history.js";
 import { SpendLedger, SpendLimitError, applySpendChanges, pausedError, spendSettingsOf, type ServerSpendStatus } from "./spend.js";
 import { CloudflareTunnelManager, type CloudflareTunnelManagerOptions } from "./tunnel.js";
@@ -750,9 +751,18 @@ function hostOf(url: string | undefined): string | undefined {
   }
 }
 
-function toUpdateResult(result: UpdateResult | undefined): ServerUpdateResult | undefined {
+function toUpdateResult(result: UpdateResult | undefined, detail?: string): ServerUpdateResult | undefined {
   if (!result) return undefined;
-  return { requestId: result.requestId, state: result.state, outcome: result.outcome, version: result.version, fromVersion: result.fromVersion, at: result.at, message: result.message };
+  return { requestId: result.requestId, state: result.state, outcome: result.outcome, version: result.version, fromVersion: result.fromVersion, at: result.at, message: result.message, ...(detail ? { detail } : {}) };
+}
+
+/** Why an update failed, from what the supervisor recorded for it: the check that stopped it, how, and the code and the last lines npm gave (an install that npm could not do says the HTTP status). */
+export function updateFailureDetail(result: UpdateResult | undefined, verification: UpdateVerification | undefined): string | undefined {
+  if (!result || result.state !== "failed" || !verification || verification.requestId !== result.requestId) return undefined;
+  const stopped = firstRefusal(verification.checks);
+  if (!stopped) return undefined;
+  const how = stopped.result === "unreadable" ? "could not be read" : stopped.result;
+  return `${stopped.check} ${how}${stopped.code ? ` (${stopped.code})` : ""}${stopped.reason ? `: ${stopped.reason}` : ""}`;
 }
 
 type Handler = (context: { request: IncomingMessage; response: ServerResponse; params: string[]; url: URL; client: ClientRecord }) => Promise<unknown>;
@@ -1096,10 +1106,11 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
     };
 
     const updateInfo = async (client?: ClientRecord): Promise<ServerUpdateInfo> => {
-      const [release, lastUpdate, pending] = await Promise.all([
+      const [release, lastUpdate, pending, verification] = await Promise.all([
         releaseCheck(false),
         installer.readUpdateResult().catch(() => undefined),
         pendingRequest(),
+        installer.readUpdateVerification().catch(() => undefined),
       ]);
       const hasUpdateScope = client ? client.scopes.includes("update") : true;
       const base: ServerUpdateInfo = {
@@ -1113,7 +1124,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
         hasUpdateScope,
         ...(release.reason ? { reason: release.reason } : {}),
         message: release.message,
-        ...(toUpdateResult(lastUpdate) ? { lastUpdate: toUpdateResult(lastUpdate) } : {}),
+        ...(toUpdateResult(lastUpdate, updateFailureDetail(lastUpdate, verification)) ? { lastUpdate: toUpdateResult(lastUpdate, updateFailureDetail(lastUpdate, verification)) } : {}),
         ...(pending ? { pending: { version: pending.version, requestedAt: pending.requestedAt } } : {}),
       };
       if (release.available && !supervised) return { ...base, reason: "no_supervisor", message: "Start the server with `npx narrarium-server start` (the supervisor) to install updates remotely." };

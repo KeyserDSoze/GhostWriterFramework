@@ -2,7 +2,7 @@
 
 A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own.
 
-A saga lives in the same repository as its volumes, which is a *project* (see [Repository Spec](repository-spec.md#layout-2-projects)): `sagas/saga_001/` holds the saga and the canon its volumes share, and each volume is a book folder, `books/book_001/`, `books/book_002/`, …. They share one working copy and one sync. The saga logic lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/saga/`); the web app only provides the storage and the catalog.
+A saga lives in the same repository as its volumes, which is a *project* (see [Repository Spec](repository-spec.md#projects)): `sagas/saga_001/` holds the saga and the canon its volumes share, and each volume is a book folder, `books/book_001/`, `books/book_002/`, …. They share one working copy and one sync. The saga logic lives once in [`narrarium-engine`](../packages/engine/README.md) (`src/saga/`); the web app only provides the storage and the catalog.
 
 Older sagas were one repository for the saga and one more for each volume, linked by `book:<uid>`. That model is still read, but nothing creates it any more: a new saga is always a folder of a project, and its volumes are books of the same project.
 

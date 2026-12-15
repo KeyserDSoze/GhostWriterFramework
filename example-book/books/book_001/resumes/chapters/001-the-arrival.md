@@ -20,3 +20,11 @@ Lyra arrives at the city gate and notices the altered guard routine.
 - POV: character:lyra-vale
 - Timeline: not set
 - Tags: none
+
+# Story State Delta
+
+Keep continuity deltas in this file's `state_changes` frontmatter.
+
+- After rewriting chapter or paragraph prose, run `sync_story_state` manually to refresh `state/current.md` and `state/chapters/`.
+- Store only the structured delta for this chapter here, not the whole-book state.
+- Suggested keys: locations, knowledge_gain, knowledge_loss, inventory_add, inventory_remove, relationship_updates, conditions, wounds, open_loops_add, open_loops_resolved.

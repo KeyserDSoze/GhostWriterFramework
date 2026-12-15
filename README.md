@@ -218,7 +218,6 @@ Project-level OpenCode and agent rules live in `AGENTS.md`.
 These are the main building blocks exposed by the local MCP server:
 
 - `init_project`: scaffold a project (`project.md`, the tooling, the first book in `books/book_001`) in a target folder; `add_project_book` adds a book; `list_project_books` lists them. Every tool that takes a `rootPath` also takes `bookFolder` for a project
-- `init_book_repo`: scaffold one book of the older layout 1 (refused inside a project)
 - `setup_framework`: return the exact `npx` commands to bootstrap a new Narrarium project
 - `repository_spec`: return the repo model and canon rules
 - `character_wizard`: return the checklist of fields needed for a full character
