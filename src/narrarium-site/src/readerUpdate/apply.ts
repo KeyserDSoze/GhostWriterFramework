@@ -51,12 +51,15 @@ export interface ReaderUpdateOutcome {
 
 type Update = Extract<ReaderUpdateDecision, { kind: "update" }>;
 
+/** The reader and its workflow belong to the repository (`reader/`, `.github/`), not to a book of it: the writes below name repository paths, so they are made at the root. */
+const atRepositoryRoot = (book: BookEntry): BookEntry => ({ ...book, root: "" });
+
 async function updateWorkingBranch(input: { book: BookEntry; branch: string; token: string; update: Update; workflowHash: string | null; commit: ReaderUpdateCommit }): Promise<{ commitSha: string; published: boolean }> {
   const { book, branch, token, update } = input;
   // The workflow is read again, with the head of the branch, as every immediate change of the book is: it is the file whose text the owner may have edited.
-  const snapshot = await captureImmediateMutation({ token, book, branch, path: update.workflow.path });
+  const snapshot = await captureImmediateMutation({ token, book: atRepositoryRoot(book), branch, path: update.workflow.path });
   if (snapshot.hash !== input.workflowHash) throw new RepositoryConflictError(`File changed since it was read: ${update.workflow.path}`, update.workflow.path);
-  const { commitSha } = await commitAndPushTextFileMutation({ token, book, branch, expectedRemoteHeadSha: snapshot.remoteHeadSha, message: input.commit.message, mutations: input.commit.mutations, push: update.delivery === "now" });
+  const { commitSha } = await commitAndPushTextFileMutation({ token, book: atRepositoryRoot(book), branch, expectedRemoteHeadSha: snapshot.remoteHeadSha, message: input.commit.message, mutations: input.commit.mutations, push: update.delivery === "now" });
   const local = await getLocalRepository(book.owner, book.repo, branch, captureRepositoryOperationScope()).catch(() => null);
   const ahead = local ? await listUnpushedLocalCommits(local.id) : [];
   return { commitSha, published: update.delivery === "now" && ahead.length === 0 };
@@ -75,9 +78,9 @@ async function updatePublishingBranch(input: { book: BookEntry; token: string; t
   if (target.delivery !== "now") return { outcome: { ...base, status: "pending" } };
   try {
     if (target.source === "working-copy") {
-      const snapshot = await captureImmediateMutation({ token, book, branch: target.branch, path: target.workflow.path });
+      const snapshot = await captureImmediateMutation({ token, book: atRepositoryRoot(book), branch: target.branch, path: target.workflow.path });
       if (snapshot.hash !== target.workflowHash) throw new RepositoryConflictError(`File changed since it was read: ${target.workflow.path}`, target.workflow.path);
-      const { commitSha } = await commitAndPushTextFileMutation({ token, book, branch: target.branch, expectedRemoteHeadSha: snapshot.remoteHeadSha, message: commit.message, mutations: commit.mutations, push: true });
+      const { commitSha } = await commitAndPushTextFileMutation({ token, book: atRepositoryRoot(book), branch: target.branch, expectedRemoteHeadSha: snapshot.remoteHeadSha, message: commit.message, mutations: commit.mutations, push: true });
       const local = await getLocalRepository(book.owner, book.repo, target.branch, captureRepositoryOperationScope()).catch(() => null);
       const ahead = local ? await listUnpushedLocalCommits(local.id) : [];
       return { outcome: { ...base, status: ahead.length === 0 ? "published" : "local", commitSha } };

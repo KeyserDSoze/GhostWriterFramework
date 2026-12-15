@@ -16,6 +16,7 @@ import { CustomizedWorkflowRefused } from "@/readerUpdate/commit";
 import { inspectReaderUpdate, type ReaderUpdateInspection } from "@/readerUpdate/inspect";
 import { markGitHubCredentialRejected } from "@/github/remoteAvailability";
 import { blockNetwork, createLinkedBookClone, createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
+import { createLayoutProjectClone, layoutProjectFiles } from "./helpers/layoutProject";
 import v1 from "./fixtures/pagesWorkflowV1.yml?raw";
 
 // The update of an old reader, on a book with the structure of one published with a password and an old reader: the v1 workflow that passes
@@ -56,7 +57,7 @@ const asUpdate = (inspection: ReaderUpdateInspection) => {
 const apply = (local: LocalFirstBook, inspection: ReaderUpdateInspection, replaceEdits = false) =>
   applyReaderUpdate({ book: local.book, branch: local.branch, token: local.token, update: asUpdate(inspection), workflowHash: inspection.workflowHash, replaceEdits });
 
-const text = async (local: LocalFirstBook, path: string) => (await getLocalFile(local.meta.id, path, captureRepositoryOperationScope()))?.text;
+const text = async (local: { meta: { id: string } }, path: string) => (await getLocalFile(local.meta.id, path, captureRepositoryOperationScope()))?.text;
 
 beforeEach(async () => {
   await resetLocalWorkspace();
@@ -106,6 +107,20 @@ describe("a book published with a password and an old reader", () => {
     expect((await inspect(local, { pagesOn: true, passwordsSet: true, workflowText: LEGACY_WORKFLOW })).decision).toMatchObject({ kind: "on-device", remoteWorkflow: "old", exposure: "password-old-reader" });
     expect(network.requests).toEqual([]);
     expect(push.fn).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("updates the reader at the root of the repository for a book of a project: the reader and the workflow are the repository's, not the book's", async () => {
+    blockNetwork();
+    const project = await createLayoutProjectClone({ token: "", files: { ...layoutProjectFiles(), ...Object.fromEntries((await oldReaderFiles()).map((file) => [file.path, file.content])), [PAGES_WORKFLOW_PATH]: LEGACY_WORKFLOW } });
+    const member = project.one;
+    const inspection = await inspectReaderUpdate({ book: member, branch: project.branch, token: project.token, remote: undefined, loadTemplate: loadBookTemplate });
+    const decision = asUpdate(inspection);
+    await applyReaderUpdate({ book: member, branch: project.branch, token: project.token, update: decision, workflowHash: inspection.workflowHash, replaceEdits: false });
+    const commits = await listUnpushedLocalCommits(project.meta.id);
+    expect(commits).toHaveLength(1);
+    expect(commits[0].files.map((file) => file.path).sort()).toEqual([PAGES_WORKFLOW_PATH, ...decision.folder.writes.map((file) => file.path)].sort());
+    expect(await text(project, PAGES_WORKFLOW_PATH)).toBe(planPagesWorkflowUpgrade(LEGACY_WORKFLOW).text);
+    expect(await text(project, "books/book_001/book.md")).toContain("title: Alessandro");
   }, 60_000);
 
   it("publishes the commit with the book's credential when it is online and has one, and the commit is no longer waiting", async () => {
