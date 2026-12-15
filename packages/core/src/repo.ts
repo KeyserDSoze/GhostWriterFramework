@@ -12695,6 +12695,12 @@ function buildConversationExportPlugin(project = false): string {
     '    "utf8",',
     '  );',
     '',
+    ...(project
+      ? [
+          '  const bookDirectory = path.dirname(conversationsDir);',
+          '  const bookFolderLabel = path.basename(path.dirname(bookDirectory)) === "books" ? `books/${path.basename(bookDirectory)}` : "";',
+        ]
+      : []),
     '  const continuationSessionLine = sessionFilePath',
     '    ? `7. conversations/sessions/${baseName}.md`',
     '    : null;',
@@ -12707,6 +12713,11 @@ function buildConversationExportPlugin(project = false): string {
     '      "",',
     '      "## Read first",',
     '      "",',
+    ...(project
+      ? [
+          '      ...(bookFolderLabel ? [`These paths are inside the book folder ${bookFolderLabel}/.`, ""] : []),',
+        ]
+      : []),
       '      "1. The selected ghostwriters/<slug>.md profile",',
       '      "2. plot.md",',
       '      "3. resumes/total.md",',
@@ -12809,7 +12820,7 @@ function buildConversationExportPlugin(project = false): string {
     '}',
     '',
     'function summarizeText(value, maxLength) {',
-    '  const text = String(value || "").replace(/\s+/g, " ").trim();',
+    '  const text = String(value || "").replace(/\\s+/g, " ").trim();',
     '  if (!text) return "";',
     '  return text.length <= maxLength ? text : `${text.slice(0, maxLength - 3).trim()}...`;',
     '}',

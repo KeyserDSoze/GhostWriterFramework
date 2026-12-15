@@ -335,3 +335,18 @@ test("the agent texts written for a project say that the paths are inside a book
     await rm(flat, { recursive: true, force: true });
   }
 });
+
+test("the conversation-export plugin keeps the letters of the text it summarizes (its whitespace regex was written without the backslash)", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names" });
+    const plugin = await readFile(path.join(root, ".opencode/plugins/conversation-export.js"), "utf8");
+    assert.match(plugin, /\.replace\(\/\\s\+\/g, " "\)/);
+    const body = plugin.match(/function summarizeText\(value, maxLength\) \{[\s\S]*?\n\}/)[0];
+    const summarize = new Function(`${body}; return summarizeText;`)();
+    assert.equal(summarize("No  assistant\nresponse   so far", 100), "No assistant response so far");
+    assert.match(plugin, /These paths are inside the book folder/, "the continuation says where its relative paths are");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
