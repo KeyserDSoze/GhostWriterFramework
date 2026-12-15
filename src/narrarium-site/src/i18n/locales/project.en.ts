@@ -92,6 +92,9 @@ const projectEn = {
       refused: "Nothing was written: {{reason}}",
       libraryNotSaved: "The book is in the project, but your library could not be saved ({{reason}}). Open the project to add it.",
     },
+    connect: {
+      unusable: "This repository cannot be added: its project.md cannot be used by this version of Narrarium ({{reason}}). Nothing was changed.",
+    },
     newSaga: {
       inProject: "The saga is added to the project «{{project}}», in one change.",
     },

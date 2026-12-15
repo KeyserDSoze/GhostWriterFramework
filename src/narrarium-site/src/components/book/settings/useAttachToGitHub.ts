@@ -11,9 +11,10 @@ import { BookRepositoryError, deleteEmptyBookRepository, isBookRepositoryError, 
 import { defaultGitHubRepositoryChoices, ownerOf, preflightLogin, useGitHubPreflight, type GitHubRepositoryChoices } from "@/components/book/GitHubRepositoryPanel";
 import { credentialCacheKey, type RepositoryDecision } from "@/github/repositoryPickerModel";
 import { projectKeyOf, projectPageHref } from "@/project/projectCatalog";
-import { connectToLibrary, entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
+import { ProjectConnectError, connectToLibrary, entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
 import { attachedProjectEntries } from "@/project/projectAttach";
 import { useProtectedReaderSetup } from "@/components/book/useProtectedReaderSetup";
+import "@/i18n/project";
 
 /** Connecting a book that lives on this device to GitHub: what the repository picker decided, the progress, the failure or the result, and the two actions (connect, delete the empty repository that a failed attempt left). */
 export function useAttachToGitHub(book: BookEntry) {
@@ -74,6 +75,7 @@ export function useAttachToGitHub(book: BookEntry) {
     } catch (cause) {
       if (isBookRepositoryError(cause)) setFailure(cause);
       else if (cause instanceof TypeError) setFailure(new BookRepositoryError("network", { cause }));
+      else if (cause instanceof ProjectConnectError) setError(t("project.connect.unusable", { reason: cause.problems.join("; ") }));
       else setError(String(cause));
     } finally { setAttaching(false); setProgress(null); }
   }

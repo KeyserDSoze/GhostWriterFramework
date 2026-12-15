@@ -33,7 +33,7 @@ import "@/i18n/saga";
 import { NewSagaForm } from "@/components/saga/NewSagaForm";
 import { libraryProjects, projectKeyOf, projectPageHref } from "@/project/projectCatalog";
 import { addBookToProject, browserProjectPorts, createProject, entriesForPlan, planNewProject, type ProjectEntryBase, type ProjectOutcome } from "@/project/projectActions";
-import { connectToLibrary, entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
+import { ProjectConnectError, connectToLibrary, entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
 import "@/i18n/project";
 import "@/i18n/addBook";
 
@@ -125,7 +125,7 @@ export function AddBookPage() {
       const shown = [...existing, ...added];
       navigate(shown.length === 1 || !found.manifest ? `/app/books/${shown[0].id}` : projectPageHref(projectKeyOf(shown[0])));
     } catch (err) {
-      setCreateError(String(err));
+      setCreateError(err instanceof ProjectConnectError ? t("project.connect.unusable", { reason: err.problems.join("; ") }) : String(err));
     } finally {
       setCreatingRepo(false);
     }

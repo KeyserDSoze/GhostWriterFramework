@@ -92,6 +92,9 @@ const projectIt = {
       refused: "Non ho scritto nulla: {{reason}}",
       libraryNotSaved: "Il libro è nel progetto, ma non sono riuscito a salvare la tua libreria ({{reason}}). Apri il progetto per aggiungerlo.",
     },
+    connect: {
+      unusable: "Non posso aggiungere questo repository: la versione di Narrarium che usi non riesce a leggere il suo project.md ({{reason}}). Non ho cambiato nulla.",
+    },
     newSaga: {
       inProject: "La saga viene aggiunta al progetto «{{project}}», in un solo cambiamento.",
     },
