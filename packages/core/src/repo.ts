@@ -1399,7 +1399,7 @@ export async function upgradeBookRepo(
 
   const seededPersonas = await seedDefaultPersonas(root, book.frontmatter.language);
   for (const p of seededPersonas) {
-    created.push(p);
+    created.push(toPosixPath(path.relative(root, p)));
   }
 
   return {

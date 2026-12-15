@@ -17,6 +17,7 @@ import {
   newProjectManifest,
   parseProjectManifest,
   resolveBookRoot,
+  seedDefaultPersonas,
   serializeProjectManifest,
   upgradeProjectRepo,
   validateBook,
@@ -346,6 +347,29 @@ test("the conversation-export plugin keeps the letters of the text it summarizes
     const summarize = new Function(`${body}; return summarizeText;`)();
     assert.equal(summarize("No  assistant\nresponse   so far", 100), "No assistant response so far");
     assert.match(plugin, /These paths are inside the book folder/, "the continuation says where its relative paths are");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("upgradeProjectRepo reports what it created as paths inside the project, and keeps the book's own files and the root without a manuscript.yaml", async () => {
+  const root = await temp();
+  try {
+    const { bookRootPath } = await initializeProjectRepo(root, { title: "Names" });
+    await seedDefaultPersonas(bookRootPath, "en");
+    const personas = path.join(root, "books", "book_001", "personas");
+    const [first] = await readdir(personas);
+    await rm(path.join(personas, first), { force: true });
+    const bookPath = path.join(root, "books", "book_001", "book.md");
+    const before = await readFile(bookPath, "utf8");
+    const notes = path.join(root, "books", "book_001", "notes.md");
+    await writeFile(notes, "# My notes\n\nKeep me.\n");
+    const result = await upgradeProjectRepo(root);
+    assert.deepEqual(result.created, [`books/book_001/personas/${first}`]);
+    assert.equal(await readFile(bookPath, "utf8"), before);
+    assert.equal(await readFile(notes, "utf8"), "# My notes\n\nKeep me.\n");
+    assert.equal(await exists(path.join(root, "manuscript.yaml")), false);
+    assert.equal(await exists(path.join(root, "book.md")), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
