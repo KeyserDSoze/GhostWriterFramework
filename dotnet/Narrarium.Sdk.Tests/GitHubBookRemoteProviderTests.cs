@@ -19,9 +19,10 @@ public sealed class GitHubBookRemoteProviderTests
             truncated = false,
             tree = new[]
             {
-                new { path = "book.md", mode = "100644", type = "blob", sha = "blob-book" },
-                new { path = "context.md", mode = "100644", type = "blob", sha = "blob-context" },
-                new { path = "chapters/001-the-arrival/chapter.md", mode = "100644", type = "blob", sha = "blob-chapter" },
+                new { path = "project.md", mode = "100644", type = "blob", sha = "blob-project" },
+                new { path = "books/book_001/book.md", mode = "100644", type = "blob", sha = "blob-book" },
+                new { path = "books/book_001/context.md", mode = "100644", type = "blob", sha = "blob-context" },
+                new { path = "books/book_001/chapters/001-the-arrival/chapter.md", mode = "100644", type = "blob", sha = "blob-chapter" },
             },
         });
         handler.AddJson(HttpMethod.Get, "https://api.github.com/repos/owner/book/git/blobs/blob-book", new
@@ -55,6 +56,7 @@ public sealed class GitHubBookRemoteProviderTests
             Repository = "book",
             Branch = "main",
             Token = "token",
+            Root = "books/book_001",
             IsDefault = true,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow,
@@ -79,6 +81,37 @@ public sealed class GitHubBookRemoteProviderTests
         Assert.Equal("commit-2", push.CommitSha);
         Assert.Contains("context.md", push.ChangedPaths);
         Assert.Contains(handler.Requests, request => request.Method == HttpMethod.Post && request.Url == "https://api.github.com/repos/owner/book/git/trees");
+    }
+
+    [Fact]
+    public async Task GitHub_provider_refuses_a_repository_with_a_book_at_its_root_and_no_project()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.AddJson(HttpMethod.Get, "https://api.github.com/repos/owner/book/git/ref/heads%2Fmain", new { @ref = "refs/heads/main", @object = new { sha = "commit-1" } });
+        handler.AddJson(HttpMethod.Get, "https://api.github.com/repos/owner/book/git/commits/commit-1", new { sha = "commit-1", tree = new { sha = "tree-1" } });
+        handler.AddJson(HttpMethod.Get, "https://api.github.com/repos/owner/book/git/trees/tree-1?recursive=1", new
+        {
+            sha = "tree-1",
+            truncated = false,
+            tree = new[] { new { path = "book.md", mode = "100644", type = "blob", sha = "blob-book" } },
+        });
+
+        var provider = new GitHubBookRemoteProvider(new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") });
+        var profile = new GitHubBookConnectionProfile
+        {
+            Id = "profile",
+            Name = "Book",
+            Owner = "owner",
+            Repository = "book",
+            Branch = "main",
+            Token = "token",
+            IsDefault = true,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.LoadBookAsync(profile));
+        Assert.Contains("never migrated to a project", error.Message);
     }
 
     [Fact]

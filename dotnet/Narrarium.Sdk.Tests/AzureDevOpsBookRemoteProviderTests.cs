@@ -17,18 +17,19 @@ public sealed class AzureDevOpsBookRemoteProviderTests
         {
             value = new[]
             {
-                new { path = "/book.md", gitObjectType = "blob", isFolder = false },
-                new { path = "/context.md", gitObjectType = "blob", isFolder = false },
+                new { path = "/project.md", gitObjectType = "blob", isFolder = false },
+                new { path = "/books/book_001/book.md", gitObjectType = "blob", isFolder = false },
+                new { path = "/books/book_001/context.md", gitObjectType = "blob", isFolder = false },
             },
         });
-        handler.AddJson(HttpMethod.Get, "https://dev.azure.com/org/project/_apis/git/repositories/book/items?path=%2Fbook.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1", new
+        handler.AddJson(HttpMethod.Get, "https://dev.azure.com/org/project/_apis/git/repositories/book/items?path=%2Fbooks%2Fbook_001%2Fbook.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1", new
         {
-            path = "/book.md",
+            path = "/books/book_001/book.md",
             content = "---\ntype: book\nid: book\ntitle: Azure Book\nlanguage: en\ncanon: draft\n---\n\n# Premise\n\nA harbor mystery.\n",
         });
-        handler.AddJson(HttpMethod.Get, "https://dev.azure.com/org/project/_apis/git/repositories/book/items?path=%2Fcontext.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1", new
+        handler.AddJson(HttpMethod.Get, "https://dev.azure.com/org/project/_apis/git/repositories/book/items?path=%2Fbooks%2Fbook_001%2Fcontext.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1", new
         {
-            path = "/context.md",
+            path = "/books/book_001/context.md",
             content = "---\ntype: context\nid: context:book\ntitle: Book Context\n---\n\n# Historical And Temporal Frame\n\nStable harbor frame.\n",
         });
         handler.AddJson(HttpMethod.Post, "https://dev.azure.com/org/project/_apis/git/repositories/book/pushes?api-version=7.1", new
@@ -48,6 +49,7 @@ public sealed class AzureDevOpsBookRemoteProviderTests
             Repository = "book",
             Branch = "main",
             Token = "pat",
+            Root = "books/book_001",
             IsDefault = true,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow,

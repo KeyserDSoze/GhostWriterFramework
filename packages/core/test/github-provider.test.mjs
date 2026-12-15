@@ -39,11 +39,12 @@ test("GitHubRemoteProvider loads a Narrarium snapshot from repository markdown",
         sha: "tree-1",
         truncated: false,
         tree: [
-          { path: "book.md", type: "blob", mode: "100644", sha: "blob-book" },
-          { path: "context.md", type: "blob", mode: "100644", sha: "blob-context" },
-          { path: "characters/lyra-vale.md", type: "blob", mode: "100644", sha: "blob-character" },
-          { path: "chapters/001-the-arrival/chapter.md", type: "blob", mode: "100644", sha: "blob-chapter" },
-          { path: "chapters/001-the-arrival/001-at-the-gate.md", type: "blob", mode: "100644", sha: "blob-paragraph" },
+          { path: "project.md", type: "blob", mode: "100644", sha: "blob-project" },
+          { path: "books/book_001/book.md", type: "blob", mode: "100644", sha: "blob-book" },
+          { path: "books/book_001/context.md", type: "blob", mode: "100644", sha: "blob-context" },
+          { path: "books/book_001/characters/lyra-vale.md", type: "blob", mode: "100644", sha: "blob-character" },
+          { path: "books/book_001/chapters/001-the-arrival/chapter.md", type: "blob", mode: "100644", sha: "blob-chapter" },
+          { path: "books/book_001/chapters/001-the-arrival/001-at-the-gate.md", type: "blob", mode: "100644", sha: "blob-paragraph" },
         ],
       });
     }
@@ -101,6 +102,7 @@ test("GitHubRemoteProvider loads a Narrarium snapshot from repository markdown",
     repository: "GhostWriterFramework",
     branch: "main",
     token: "github-token",
+    root: "books/book_001",
   });
 
   const snapshot = await manager.loadBook(profile);
@@ -286,4 +288,17 @@ test("GitHubRemoteProvider reads and writes one book of a project through the pr
   await provider.commitAndPush({ profile, snapshot, workspace, request: { message: "m" } });
   const treeRequest = requests.slice(before).find((entry) => entry.url.endsWith("/git/trees"));
   assert.deepEqual(treeRequest.body.tree.map((entry) => entry.path).sort(), ["books/book_001/ideas.md", "books/book_001/notes.md"]);
+});
+
+test("GitHubRemoteProvider refuses a repository that has a book at its root and no project.md", async () => {
+  const fetchMock = async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.endsWith("/git/ref/heads%2Fmain")) return jsonResponse({ ref: "refs/heads/main", object: { sha: "commit-1" } });
+    if (url.endsWith("/git/commits/commit-1")) return jsonResponse({ sha: "commit-1", tree: { sha: "tree-1" } });
+    if (url.endsWith("/git/trees/tree-1?recursive=1")) return jsonResponse({ sha: "tree-1", truncated: false, tree: [{ path: "book.md", type: "blob", mode: "100644", sha: "blob-book" }] });
+    throw new Error(`Unhandled fetch URL: ${url}`);
+  };
+  const manager = new BookManager({ providers: [new GitHubRemoteProvider({ fetch: fetchMock })] });
+  const profile = await manager.createGitHubProfile({ name: "Old", owner: "o", repository: "r", branch: "main", token: "t" });
+  await assert.rejects(manager.loadBook(profile), /book at its root: it was never migrated to a project/);
 });

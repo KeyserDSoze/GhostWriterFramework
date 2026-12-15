@@ -17,7 +17,7 @@ public sealed record CreateGitHubProfileRequest
 
     public string? Ref { get; init; }
 
-    /// <summary>The book folder of a project (<c>books/book_001</c>); omit for a repository whose root is the book.</summary>
+    /// <summary>The book folder of a project (<c>books/book_001</c>).</summary>
     public string? Root { get; init; }
 
     public bool? IsDefault { get; init; }
@@ -41,7 +41,7 @@ public sealed record CreateAzureDevOpsProfileRequest
 
     public string? Ref { get; init; }
 
-    /// <summary>The book folder of a project (<c>books/book_001</c>); omit for a repository whose root is the book.</summary>
+    /// <summary>The book folder of a project (<c>books/book_001</c>).</summary>
     public string? Root { get; init; }
 
     public bool? IsDefault { get; init; }

@@ -70,11 +70,18 @@ export function narrariumRepositoryPath(root: string | undefined, path: string):
   return prefix ? `${prefix}/${relative}` : relative;
 }
 
-/** A project (`project.md` at the root) is read through the profile's `root`: without one the snapshot would be an empty book next to the project's tooling. */
+/**
+ * A project (`project.md` at the root) is read through the profile's `root`: without one the snapshot would be an empty book next to the project's tooling. A repository with a
+ * `book.md` at its root and no `project.md` was never migrated to a project and is not read.
+ */
 export function assertNarrariumRootForRepository(paths: readonly string[], root: string | undefined, where: string): void {
   if (normalizeNarrariumRoot(root)) return;
-  if (paths.some((entry) => normalizeNarrariumDocumentPath(entry).toLowerCase() === "project.md")) {
+  const names = new Set(paths.map((entry) => normalizeNarrariumDocumentPath(entry).toLowerCase()));
+  if (names.has("project.md")) {
     throw new Error(`${where} is a Narrarium project (project.md at the root): its books are in books/book_001, books/book_002, …. Set the profile's root to the book folder, for example "books/book_001".`);
+  }
+  if (names.has("book.md") || names.has("saga.md")) {
+    throw new Error(`${where} has a book at its root: it was never migrated to a project (a project has a project.md at the root and its books in books/book_001/…).`);
   }
 }
 

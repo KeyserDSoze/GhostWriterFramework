@@ -31,8 +31,6 @@ services
 
 The built-in GitHub and Azure DevOps provider classes now implement remote HTTP load and direct push flows. The next step is adding richer high-level document mutation helpers and the Rystem-backed profile store.
 
-A repository that is a Narrarium project (`project.md` at the root, the books in `books/book_001/…`) is read one book at a time: set `Root = "books/book_001"` on the profile (`root` in the create-profile request of the endpoints). Snapshot and workspace paths are relative to that folder and a push writes under it; without a `Root` a project is refused instead of loaded as an empty book.
-
-A repository that is a Narrarium project (`project.md` at the root, the books in `books/book_001/…`) is read one book at a time: set `Root = "books/book_001"` on the profile (`root` in the create-profile request of the endpoints). Snapshot and workspace paths are relative to that folder and a push writes under it; without a `Root` a project is refused instead of loaded as an empty book.
+A repository that is a Narrarium project (`project.md` at the root, the books in `books/book_001/…`) is read one book at a time: set `Root = "books/book_001"` on the profile (`root` in the create-profile request of the endpoints). Snapshot and workspace paths are relative to that folder and a push writes under it; without a `Root` a project is refused instead of loaded as an empty book, and so is a repository with a `book.md` at its root and no `project.md` (it was never migrated to a project).
 
 Minimal API integration lives in `dotnet/Narrarium.Sdk.AspNetCore`. It adds `MapNarrariumEndpoints()` plus `AddNarrariumPolicies()` so a server can expose profile, load, and commit routes that a TypeScript client can call later.

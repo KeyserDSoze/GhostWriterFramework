@@ -36,40 +36,41 @@ test("AzureDevOpsRemoteProvider loads a Narrarium snapshot from repository markd
 
     if (url.includes("/_apis/git/repositories/book-repo/items?") && url.includes("recursionLevel=Full")) {
       return jsonResponse({
-        count: 4,
+        count: 5,
         value: [
-          { path: "/book.md", gitObjectType: "blob", isFolder: false },
-          { path: "/context.md", gitObjectType: "blob", isFolder: false },
-          { path: "/chapters/001-the-arrival/chapter.md", gitObjectType: "blob", isFolder: false },
-          { path: "/chapters/001-the-arrival/001-at-the-gate.md", gitObjectType: "blob", isFolder: false },
+          { path: "/project.md", gitObjectType: "blob", isFolder: false },
+          { path: "/books/book_001/book.md", gitObjectType: "blob", isFolder: false },
+          { path: "/books/book_001/context.md", gitObjectType: "blob", isFolder: false },
+          { path: "/books/book_001/chapters/001-the-arrival/chapter.md", gitObjectType: "blob", isFolder: false },
+          { path: "/books/book_001/chapters/001-the-arrival/001-at-the-gate.md", gitObjectType: "blob", isFolder: false },
         ],
       });
     }
 
-    if (url.includes("path=%2Fbook.md")) {
+    if (url.includes("path=%2Fbooks%2Fbook_001%2Fbook.md")) {
       return jsonResponse({
-        path: "/book.md",
+        path: "/books/book_001/book.md",
         content: `---\ntype: book\nid: book\ntitle: Azure Book\nlanguage: en\nauthor: Test Author\ngenre: fantasy\naudience: adult\ncanon: draft\n---\n\n# Premise\n\nA harbor mystery.\n`,
       });
     }
 
-    if (url.includes("path=%2Fcontext.md")) {
+    if (url.includes("path=%2Fbooks%2Fbook_001%2Fcontext.md")) {
       return jsonResponse({
-        path: "/context.md",
+        path: "/books/book_001/context.md",
         content: `# Book Context\n\nTrade routes control the harbor.\n`,
       });
     }
 
-    if (url.includes("path=%2Fchapters%2F001-the-arrival%2Fchapter.md")) {
+    if (url.includes("path=%2Fbooks%2Fbook_001%2Fchapters%2F001-the-arrival%2Fchapter.md")) {
       return jsonResponse({
-        path: "/chapters/001-the-arrival/chapter.md",
+        path: "/books/book_001/chapters/001-the-arrival/chapter.md",
         content: `---\ntype: chapter\nid: chapter:001-the-arrival\nnumber: 1\ntitle: The Arrival\nsummary: Lyra returns to the harbor.\npov: []\nprose_mode: []\ntags: []\ncanon: draft\n---\n\n# Purpose\n\nOpen the story under pressure.\n`,
       });
     }
 
-    if (url.includes("path=%2Fchapters%2F001-the-arrival%2F001-at-the-gate.md")) {
+    if (url.includes("path=%2Fbooks%2Fbook_001%2Fchapters%2F001-the-arrival%2F001-at-the-gate.md")) {
       return jsonResponse({
-        path: "/chapters/001-the-arrival/001-at-the-gate.md",
+        path: "/books/book_001/chapters/001-the-arrival/001-at-the-gate.md",
         content: `---\ntype: paragraph\nid: paragraph:001-the-arrival:001-at-the-gate\nchapter: chapter:001-the-arrival\nnumber: 1\ntitle: At The Gate\nsummary: The harbor warns before it welcomes.\ntags: []\ncanon: draft\n---\n\n# Scene\n\nThe harbor watches before it welcomes.\n`,
       });
     }
@@ -88,6 +89,7 @@ test("AzureDevOpsRemoteProvider loads a Narrarium snapshot from repository markd
     repository: "book-repo",
     branch: "main",
     token: "azure-pat",
+    root: "books/book_001",
   });
 
   const snapshot = await manager.loadBook(profile);
@@ -105,10 +107,10 @@ test("AzureDevOpsRemoteProvider loads a Narrarium snapshot from repository markd
     [
       ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/refs?filter=heads%2Fmain&api-version=7.1"],
       ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?scopePath=%2F&recursionLevel=Full&includeContentMetadata=true&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
-      ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?path=%2Fbook.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
-      ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?path=%2Fcontext.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
-      ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?path=%2Fchapters%2F001-the-arrival%2Fchapter.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
-      ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?path=%2Fchapters%2F001-the-arrival%2F001-at-the-gate.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
+      ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?path=%2Fbooks%2Fbook_001%2Fbook.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
+      ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?path=%2Fbooks%2Fbook_001%2Fcontext.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
+      ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?path=%2Fbooks%2Fbook_001%2Fchapters%2F001-the-arrival%2Fchapter.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
+      ["GET", "https://dev.azure.com/my-org/my-project/_apis/git/repositories/book-repo/items?path=%2Fbooks%2Fbook_001%2Fchapters%2F001-the-arrival%2F001-at-the-gate.md&includeContent=true&%24format=json&versionDescriptor.version=commit-az-1&versionDescriptor.versionType=commit&api-version=7.1"],
     ],
   );
 });

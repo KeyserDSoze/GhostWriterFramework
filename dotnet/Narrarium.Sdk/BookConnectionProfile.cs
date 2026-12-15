@@ -11,7 +11,7 @@ public abstract record BookConnectionProfile
     public string? Ref { get; init; }
 
     /// <summary>
-    /// The folder of the book inside the repository: <c>books/book_001</c> for a project (layout 2: <c>project.md</c> at the root). Empty for a repository whose root is the book.
+    /// The folder of the book inside the repository: <c>books/book_001</c> (the repository is a project: <c>project.md</c> at the root). A repository with a <c>project.md</c> or a <c>book.md</c> at its root is refused without it.
     /// Snapshot and workspace paths are relative to it, and a push writes under it.
     /// </summary>
     public string? Root { get; init; }

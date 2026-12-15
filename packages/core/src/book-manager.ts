@@ -34,8 +34,8 @@ export interface BaseBookConnectionProfile {
   branch: string;
   ref?: string;
   /**
-   * The folder of the book inside the repository: `books/book_001` for a project (layout 2: `project.md` at the root). Empty or absent for a repository whose root is the
-   * book (layout 1). The snapshot and the workspace paths are relative to it, and a push writes under it.
+   * The folder of the book inside the repository: `books/book_001` (the repository is a project: `project.md` at the root). The snapshot and the workspace paths are
+   * relative to it, and a push writes under it. Without it a repository that has a `project.md` or a `book.md` at its root is refused.
    */
   root?: string;
   isDefault: boolean;
@@ -68,7 +68,7 @@ export interface CreateGitHubBookConnectionProfileInput {
   branch: string;
   token: string;
   ref?: string;
-  /** The book folder of a project (`books/book_001`); omit for a repository whose root is the book. */
+  /** The book folder of the project (`books/book_001`). */
   root?: string;
   isDefault?: boolean;
 }
@@ -82,7 +82,7 @@ export interface CreateAzureDevOpsBookConnectionProfileInput {
   branch: string;
   token: string;
   ref?: string;
-  /** The book folder of a project (`books/book_001`); omit for a repository whose root is the book. */
+  /** The book folder of the project (`books/book_001`). */
   root?: string;
   isDefault?: boolean;
 }

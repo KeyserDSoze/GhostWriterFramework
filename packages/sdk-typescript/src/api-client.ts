@@ -15,7 +15,7 @@ export interface BookConnectionProfileResponse {
   provider: "github" | "azure-devops" | string;
   branch: string;
   ref?: string | null;
-  /** The book folder of a project (`books/book_001`); empty for a repository whose root is the book. */
+  /** The book folder of the project (`books/book_001`). */
   root?: string | null;
   isDefault: boolean;
   createdAt: string;
@@ -43,7 +43,7 @@ export interface CreateGitHubProfileRequest {
   branch: string;
   token: string;
   ref?: string;
-  /** The book folder of a project (`books/book_001`); omit for a repository whose root is the book. */
+  /** The book folder of the project (`books/book_001`). */
   root?: string;
   isDefault?: boolean;
   id?: string;
@@ -57,7 +57,7 @@ export interface CreateAzureDevOpsProfileRequest {
   branch: string;
   token: string;
   ref?: string;
-  /** The book folder of a project (`books/book_001`); omit for a repository whose root is the book. */
+  /** The book folder of the project (`books/book_001`). */
   root?: string;
   isDefault?: boolean;
   id?: string;
