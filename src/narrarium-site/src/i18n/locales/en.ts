@@ -1232,6 +1232,7 @@ const en = {
       version: "Personal server {{version}}",
       text: "Your personal server is {{version}}: Narrarium needs {{required}} or later — update it. Until then nothing starts on it (the autopilot, the editorial runs); this browser can still run them.",
       textUnknown: "Your personal server does not say which version it is: Narrarium needs {{required}} or later — update it. Until then nothing starts on it (the autopilot, the editorial runs); this browser can still run them.",
+      layoutText: "This book lives in a project (layout 2) and your personal server ({{version}}) does not know that layout yet: update it before the book moves there. This browser can still run the autopilot.",
       open: "Personal server settings",
       below: "Update it from «Version and updates» below, or restart it with npx narrarium-server.",
       update: "Check and update server",

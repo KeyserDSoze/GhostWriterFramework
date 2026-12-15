@@ -80,7 +80,7 @@ import { AutopilotCampaignRefusedError, campaignRefusal } from "@/autopilot/camp
 import { assertGithubConflicts, githubConflictFiles, isGithubConflict, noteGithubConflict } from "@/autopilot/githubConflictsServer";
 import { RefreshCoordinator } from "@/autopilot/refreshCoordinator";
 import { ServerAddressError, validateServerAddress } from "@/autopilot/serverAddress";
-import { ServerUpdateRequiredError, assertServerCurrent, serverNeedsUpdate } from "@/autopilot/serverUpdate";
+import { ServerUpdateRequiredError, assertServerCurrent, assertServerHandlesLayout, serverNeedsUpdate } from "@/autopilot/serverUpdate";
 import { serverGitHubSite } from "@/autopilot/serverGitHub";
 import { ServerIdentityError, verifiedServer, type VerifiedServer, type VerifiedServerOptions } from "@/autopilot/serverIdentity";
 import {
@@ -1814,6 +1814,7 @@ export class BrowserAutopilotRuntime {
     // The AI keys and the GitHub token are sent only to a server that proved the identity this device paired with, and a book goes only to a server recent enough to run it.
     const { client: aiClient, info } = await this.requireServer();
     assertServerCurrent(info);
+    assertServerHandlesLayout(info, book);
     const branch = resolveBookBranch(book);
     if (consent.sendAiConfiguration) await aiClient.putAiConfig(pickAiRuntimeConfig(settings()));
     let storage: ServerBookStorage = { kind: "local" };

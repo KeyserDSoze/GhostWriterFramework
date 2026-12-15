@@ -1232,6 +1232,7 @@ const it = {
       version: "Server personale {{version}}",
       text: "Il tuo server personale è alla versione {{version}}: Narrarium richiede la {{required}} o successiva — aggiornalo. Fino ad allora non vi si avvia nulla (l'autopilot, i giri editoriali); questo browser può ancora eseguirli.",
       textUnknown: "Il tuo server personale non dice quale versione sia: Narrarium richiede la {{required}} o successiva — aggiornalo. Fino ad allora non vi si avvia nulla (l'autopilot, i giri editoriali); questo browser può ancora eseguirli.",
+      layoutText: "Questo libro sta in un progetto (layout 2) e il tuo server personale ({{version}}) non conosce ancora quel layout: aggiornalo prima di spostarvi il libro. Questo browser può ancora eseguire l'autopilot.",
       open: "Impostazioni del server personale",
       below: "Aggiornalo da «Versione e aggiornamenti» qui sotto, oppure riavvialo con npx narrarium-server.",
       update: "Controlla e aggiorna il server",
