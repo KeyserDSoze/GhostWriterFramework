@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.181.1",
+    "date": "2026-12-15",
+    "en": {
+      "title": "Projects: the project's language, safer removal, forms that keep what you typed",
+      "summary": "Small fixes to adding books, sagas and volumes to a project, and to removing a project's local copy.",
+      "changes": [
+        "A book or saga added to an existing project takes the project's language, not the language of the interface; the saga form no longer asks for one.",
+        "Removing a project card from the library, or the local copy of a repository shared by several books, now says that it applies to all the books and sagas of the project and lists them.",
+        "The forms that add a book, a saga or a volume keep what you typed when the operation fails or conflicts; they are cleared only after it succeeds.",
+        "The conversation export of a project with several books (or only a saga) no longer writes at the root: it stops with a message asking to set NARRARIUM_BOOK; the repository upgrade adds the conversations filter to opencode.jsonc without touching your other settings."
+      ]
+    },
+    "it": {
+      "title": "Progetti: la lingua del progetto, rimozione più sicura, moduli che tengono quanto scritto",
+      "summary": "Piccole correzioni all'aggiunta di libri, saghe e volumi a un progetto e alla rimozione della copia locale di un progetto.",
+      "changes": [
+        "Un libro o una saga aggiunti a un progetto esistente prendono la lingua del progetto e non quella dell'interfaccia; il modulo della saga non la chiede più.",
+        "Togliere una scheda di progetto dalla libreria, o la copia locale di un repository condiviso da più libri, ora dice che vale per tutti i libri e le saghe del progetto e li elenca.",
+        "I moduli che aggiungono un libro, una saga o un volume tengono quanto hai scritto quando l'operazione fallisce o va in conflitto; si svuotano solo dopo il successo.",
+        "L'esportazione delle conversazioni di un progetto con più libri (o solo una saga) non scrive più alla radice: si ferma con un messaggio che chiede di impostare NARRARIUM_BOOK; l'aggiornamento del repository aggiunge il filtro delle conversazioni a opencode.jsonc senza toccare le altre impostazioni."
+      ]
+    }
+  },
+  {
     "version": "0.181.0",
     "date": "2026-12-15",
     "en": {

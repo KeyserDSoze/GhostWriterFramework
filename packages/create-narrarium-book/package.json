@@ -1,6 +1,6 @@
 {
   "name": "create-narrarium-book",
-  "version": "0.1.65",
+  "version": "0.1.66",
   "type": "module",
   "description": "Starter CLI to scaffold a Narrarium book repository.",
   "license": "MIT",
@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "narrarium-astro-reader": "^0.1.64",
-    "narrarium": "^0.1.65"
+    "narrarium": "^0.1.66"
   },
   "devDependencies": {
     "@types/node": "^24.6.0",
