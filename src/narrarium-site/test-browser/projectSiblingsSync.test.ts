@@ -57,6 +57,13 @@ describe("a book of a project that shares the working copy of another entry", ()
     expect(calls.autoSyncBranch).not.toHaveBeenCalled();
   });
 
+  it("tells every book of the working copy that a pull brought files, not only the one that ran the cycle", async () => {
+    calls.autoSyncBranch.mockResolvedValue({ outcome: "pulled", remoteHeadSha: "head-1", files: 2 });
+    const told: string[] = [];
+    await runBookSyncCycle("sibling-entry", "manual", { ...host(), branchUpdated: (id) => { told.push(id); } });
+    expect(told.sort()).toEqual(["owner-entry", "sibling-entry"]);
+  });
+
   it("reads the structure it refreshes from the owner's copy, through the entry's root", async () => {
     useBooksStore.setState({ structures: { "sibling-entry": { loadedBranch: "main" } as never } });
     calls.existing.mockResolvedValue({ structure: { loadedBranch: "main", title: "fresh" } });

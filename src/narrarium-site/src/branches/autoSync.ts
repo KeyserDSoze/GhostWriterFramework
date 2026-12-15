@@ -161,7 +161,7 @@ export async function runBookSyncCycle(bookId: string, trigger: SyncTrigger, hos
       const result = await autoSyncBranch({ bookId: ownerId, owner: book.owner, repo: book.repo, branch: candidate.name, accountIdentity: identity, repoId: copy.id, token, listedHeadSha, mayPush: context.mayPush, mayPull: context.mayPull });
       record(result.outcome, { remoteHeadSha: result.remoteHeadSha, ...(result.files !== undefined ? { files: result.files } : {}) });
       if (result.remoteHeadSha && (result.outcome === "pushed" || result.outcome === "published")) rememberRemoteHead(identity, book.owner, book.repo, candidate.name, result.remoteHeadSha);
-      if (result.outcome === "pulled") host.branchUpdated(bookId, candidate.name);
+      if (result.outcome === "pulled") for (const id of sameCopy) host.branchUpdated(id, candidate.name);
     } catch (error) {
       const classified = classifyRepositoryError(error, "compare");
       record("failed", { errorKind: classified.kind });
