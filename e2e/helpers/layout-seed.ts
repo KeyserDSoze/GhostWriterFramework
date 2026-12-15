@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 // The repository layouts the specs seed. Layout 1 is today's: the repository root is the book. Layout 2 is a project: `project.md` at the root and the same
 // book under `books/book_001/`, its library entry carrying `root`. A spec that seeds a book through `seed(…)` (or `mockNetwork`/`seed` of repository-copy.ts) gets
 // layout 1 unless it asks for 2 with `{ layout: 2 }` or the run sets `LAYOUT=2` (the Playwright project `layout2`, `scripts/e2e-shards.mjs layout2`).
-// Layout 2 is made by the engine's own planner (`planLayoutMigration` + `applyLayoutPlanToFiles`, the same one the migration uses), so the content is the SAME book.
+// Layout 2 is made by the engine's testing helper `projectTreeOf` (the book's files under `books/book_001/`, the repository tooling at the root, a `project.md`), so the content is the SAME book.
 
 export type SeedLayout = 1 | 2;
 
@@ -40,11 +40,9 @@ export interface LaidOutBook {
 /** The files of a layout-1 book, laid out as `layout` says (a pure move plus `project.md` and the uid of `book.md`). */
 export async function layoutFiles(files: Record<string, string>, layout: SeedLayout): Promise<LaidOutBook> {
   if (layout === 1) return { layout, files, root: "" };
-  const { planLayoutMigration, applyLayoutPlanToFiles } = await engine("index.js");
-  const { fixedUids, FIXTURE_NOW } = await engine("testing/index.js");
-  const plan = planLayoutMigration({ paths: Object.keys(files), read: (path: string) => files[path] ?? null, now: FIXTURE_NOW, newUid: fixedUids() });
-  if (plan.status !== "migrate") throw new Error(`The seeded book cannot be laid out as a project (${plan.status}): ${JSON.stringify(plan.refusals ?? [])}`);
-  return { layout, files: applyLayoutPlanToFiles(files, plan), root: plan.entity.root, bookUid: plan.entity.uid };
+  const { projectTreeOf, FIXTURE_BOOK_UID } = await engine("testing/index.js");
+  const tree = projectTreeOf({ name: "seeded", files }, { bookUid: FIXTURE_BOOK_UID });
+  return { layout, files: tree.files, root: LAYOUT2_ROOT, bookUid: FIXTURE_BOOK_UID };
 }
 
 /** The library entries of settings with the root (and uid) of the laid-out books; for layout 1 the settings as they are. */
