@@ -2,7 +2,7 @@
 
 Narrarium Framework is a local-first writing stack built around three pieces:
 
-- a strict but extensible repository convention where the repository *is* the book
+- a strict but extensible repository convention: a repository is a *project* (`project.md`) that holds one book or several, and a saga, each book in `books/book_001/`, …
 - a local MCP server that teaches OpenCode or Claude how to create, search, validate, and enrich that repository
 - an Astro-based reader that turns the repository into a browsable site and EPUB pipeline
 
@@ -40,8 +40,8 @@ npm run dev
 npm run doctor
 ```
 
-This scaffolds a book repo, creates `reader/` by default, installs the reader dependencies, prepares OpenCode config, and gives you a live reading site plus EPUB export while you write.
-The generated root scripts include `npm run dev`, `npm run build`, `npm run export:epub`, and `npm run doctor`.
+This scaffolds a project (`project.md`, the first book in `books/book_001/`, the tooling once at the root), creates `reader/` by default, installs the reader dependencies, prepares OpenCode config, and gives you a live reading site plus EPUB export while you write.
+The generated root scripts include `npm run dev`, `npm run build`, `npm run export:epub`, and `npm run doctor`; `npm run sync:script-ledger` and `npm run export:manuscript` act on the first book (`-- books/book_002`, `-- --book book_002` choose another).
 
 If you want sample content from the start:
 
@@ -85,10 +85,10 @@ narrarium-mcp
 
 ## Scaffold a standalone reader from npm
 
-Create a standalone Astro reader app inside or beside a book repo:
+Create a standalone Astro reader app inside or beside a book repo (`--book-root` is the book folder, relative to the reader: `../books/book_001` in a project):
 
 ```bash
-npx narrarium-astro-reader reader --book-root .. --package-name my-book-reader
+npx narrarium-astro-reader reader --book-root ../books/book_001 --package-name my-book-reader
 cd reader
 npm install
 npm run dev
@@ -199,12 +199,12 @@ This serves:
 
 An example project config lives in `opencode.jsonc` and points OpenCode to the local MCP server build output.
 It also tunes the default `build` and `plan` agents for book work with higher reasoning effort, detailed summaries, and more verbose responses while keeping temperature moderate for canon consistency.
-Generated book repos also point `instructions` to `.github/copilot-instructions.md`, so OpenCode and Copilot share the same repository-specific writing workflow.
-Generated book repos also include `context.md` for stable historical, geographic, social, and world-context notes that should stay visible while writing chapters and scenes.
-Generated book repos also include `ideas.md`, `story-design.md`, `notes.md`, and `promoted.md` so unstable ideas, reviewed notes, structural design, and promoted archive items stay separate. Chapter-local variants live under `drafts/<chapter>/` and are created when draft work starts.
-Generated book repos select `ghostwriters/default.md` from `book.md`. A ghostwriter profile is the single prose contract, including its frontmatter writing and punctuation fields plus its markdown body; chapters, paragraphs, drafts, and scripts can select another profile with `ghostwriter` frontmatter.
+Generated projects also point `instructions` to `.github/copilot-instructions.md`, so OpenCode and Copilot share the same repository-specific writing workflow.
+Every generated book also includes `context.md` for stable historical, geographic, social, and world-context notes that should stay visible while writing chapters and scenes.
+Every generated book also includes `ideas.md`, `story-design.md`, `notes.md`, and `promoted.md` so unstable ideas, reviewed notes, structural design, and promoted archive items stay separate. Chapter-local variants live under `drafts/<chapter>/` and are created when draft work starts.
+Every generated book selects `ghostwriters/default.md` from `book.md`. A ghostwriter profile is the single prose contract, including its frontmatter writing and punctuation fields plus its markdown body; chapters, paragraphs, drafts, and scripts can select another profile with `ghostwriter` frontmatter.
 The Astro reader now exposes an author-facing `Workshop` area in full canon mode so you can inspect drafts, ideas, notes, story design, and promoted items alongside the published canon pages.
-Book repos also include `conversations/` as a portable place to keep exported writing chats.
+Every book folder also includes `conversations/` as a portable place to keep exported writing chats.
 The generated `.opencode/plugins/conversation-export.js` plugin updates `conversations/RESUME.md`, `conversations/CONTINUATION.md`, and per-session exports automatically when OpenCode sessions go idle.
 The generated `/resume-book` command and MCP tool `resume_book_context` help you restart from repo state on a fresh machine or session, including `context.md`, `plot.md`, `resumes/`, and `state/` snapshots when present. `/resume-book` also supports scoped targets such as a chapter or paragraph, for example `/resume-book chapter:002-ledger-suspicion 002-tense-exchange`.
 For dialogue-heavy revision, the MCP layer also supports `review_dialogue_action_beats` for beat-by-beat proposals and `apply_dialogue_action_beats` for applying only the confirmed beat selections to a final paragraph.
@@ -217,7 +217,8 @@ Project-level OpenCode and agent rules live in `AGENTS.md`.
 
 These are the main building blocks exposed by the local MCP server:
 
-- `init_book_repo`: scaffold a book repository in a target folder
+- `init_project`: scaffold a project (`project.md`, the tooling, the first book in `books/book_001`) in a target folder; `add_project_book` adds a book; `list_project_books` lists them. Every tool that takes a `rootPath` also takes `bookFolder` for a project
+- `init_book_repo`: scaffold one book of the older layout 1 (refused inside a project)
 - `setup_framework`: return the exact `npx` commands to bootstrap a new Narrarium project
 - `repository_spec`: return the repo model and canon rules
 - `character_wizard`: return the checklist of fields needed for a full character
@@ -390,7 +391,7 @@ If you later rename canon with `rename_entity`, `rename_chapter`, or `rename_par
 
 ## Repository spec
 
-The current repository convention is documented in `docs/repository-spec.md`.
+The current repository convention (projects, books, sagas) is documented in `docs/repository-spec.md`.
 
 ## Autopilot and director
 
