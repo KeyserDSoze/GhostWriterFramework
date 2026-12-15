@@ -233,14 +233,16 @@ test("an intervention that arrives while the run closes is not lost", async () =
     }
   }
   const store = new Closing(seedBookFiles({ chapters: 1 }));
-  const { session: autopilot } = session(store, createFakeAutopilotAi({ delayMs: 30 }));
+  const { ai, gate, reached } = holdingAi((request, call) => call === 1);
+  const { session: autopilot } = session(store, ai);
   let returned;
   store.onFinish = async () => {
     returned = await autopilot.intervene({ scope: "from_now", text: "Never use the word suddenly." });
   };
   await autopilot.start(ONE_CHAPTER);
-  await sleep(10);
+  await reached;
   autopilot.pause("after-step");
+  gate.resolve();
   await autopilot.waitForIdle();
   assert.equal(returned, null);
   const saved = stateOf(store);
@@ -253,12 +255,13 @@ test("an intervention that arrives while the run closes is not lost", async () =
 
 test("interrupt: true still restarts the step with the intervention, and the intervention is saved before the restart", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  const ai = createFakeAutopilotAi({ delayMs: 60 });
+  const { ai, gate, reached } = holdingAi((request, call) => call === 1);
   const { session: autopilot, events } = session(store, ai);
   await autopilot.start(ONE_CHAPTER);
-  await sleep(15);
+  await reached;
   await autopilot.intervene({ scope: "from_now", text: "Everything happens in winter.", interrupt: true });
   assert.deepEqual(stateOf(store).constraints, ["Everything happens in winter."], "saved when intervene() returns, not when the step is over");
+  gate.resolve();
   await autopilot.waitForIdle();
   const concepts = ai.calls.filter((call) => call.label === "autopilot:concept");
   assert.equal(concepts.length, 2, "the interrupted step is repeated");
@@ -275,11 +278,12 @@ test("interrupt: true still restarts the step with the intervention, and the int
 
 test("a next_step note with interrupt: true reaches the repeated step once and is applied by it", async () => {
   const store = new MemoryBookStore(seedBookFiles({ chapters: 1 }));
-  const ai = createFakeAutopilotAi({ delayMs: 60 });
+  const { ai, gate, reached } = holdingAi((request, call) => call === 1);
   const { session: autopilot } = session(store, ai);
   await autopilot.start(ONE_CHAPTER);
-  await sleep(15);
+  await reached;
   await autopilot.intervene({ scope: "next_step", text: "Open with a storm.", interrupt: true });
+  gate.resolve();
   await autopilot.waitForIdle();
   const concepts = ai.calls.filter((call) => call.label === "autopilot:concept");
   assert.equal(concepts.length, 2);
