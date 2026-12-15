@@ -345,6 +345,28 @@ test("WP4 audit: a migrated repository is found by the first registration that s
   }
 });
 
+test("WP4 audit: a book registered at the root, registered again with the root the migrated repository gives it, before the server pulled", async () => {
+  const seeded = await seedOrigin(seedBookFilesWithChapters(1));
+  try {
+    await withServer(async (server, client) => {
+      await client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN });
+      for (const file of git(seeded.seed, "ls-files").split("\n")) {
+        await mkdir(path.dirname(path.join(seeded.seed, ONE, file)), { recursive: true });
+        git(seeded.seed, "mv", file, `${ONE}/${file}`);
+      }
+      await writeFile(path.join(seeded.seed, "project.md"), projectFile({ books: 1 }));
+      git(seeded.seed, "add", "-A");
+      git(seeded.seed, "commit", "--quiet", "-m", "migrate to layout 2");
+      git(seeded.seed, "push", "--quiet", seeded.origin, "main");
+      const again = await client.registerBook("old", { title: "Old", storage: GITHUB, root: ONE, bookUid: UIDS[0] });
+      assert.equal(again.error, undefined);
+      assert.equal(again.root, ONE);
+    }, { githubRemoteUrl: () => seeded.origin, autopilot: { retryDelayMs: 0 } });
+  } finally {
+    await remove(seeded.origin, seeded.seed);
+  }
+});
+
 test("WP4: a project.md that GitHub brings in at a newer schema stops the book: it says so and writes nothing", async () => {
   await scenario(projectFiles(), async ({ client, seeded }) => {
     await client.registerBook("one", { title: "One", storage: GITHUB, githubToken: TOKEN, root: ONE });

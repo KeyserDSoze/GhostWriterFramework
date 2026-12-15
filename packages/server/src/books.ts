@@ -682,7 +682,8 @@ export class BookRegistry {
   private async place(book: StoredBook, directory: string, wish: { root: string; bookUid?: string }, refresh?: () => Promise<void>): Promise<StoredBook> {
     let layout = await readLayout(directory);
     // A book that the project of the working copy does not list yet may be one that GitHub lists: the copy is brought up to date once, and the book looked for again.
-    if (refresh && layout.schema === 2 && !layout.entities.some((entity) => (wish.bookUid ? entity.uid === wish.bookUid : entity.root === wish.root))) {
+    // A copy that is still schema 1 for a book that is asked at a root is one that GitHub may have migrated since.
+    if (refresh && (layout.schema === 1 ? Boolean(wish.root || wish.bookUid) : !layout.entities.some((entity) => (wish.bookUid ? entity.uid === wish.bookUid : entity.root === wish.root)))) {
       await refresh().catch(() => undefined);
       layout = await readLayout(directory);
     }
