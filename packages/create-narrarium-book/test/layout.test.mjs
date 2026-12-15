@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { addBookToProjectRepo, detectLayout, validateBook, validateProject } from "narrarium";
 
@@ -134,6 +134,22 @@ test("--upgrade of a project adds the conversations glob to the watcher of openc
     assert.equal(second.status, 0, second.stderr || second.stdout);
     assert.equal(await readFile(path.join(root, "opencode.jsonc"), "utf8"), broken);
     assert.match(second.stdout, /opencode\.jsonc was not changed/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("--upgrade of a repository that has a book at its root and no project.md is refused and writes nothing", async () => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-legacy-upgrade-"));
+  try {
+    const root = path.join(cwd, "old");
+    await mkdir(root, { recursive: true });
+    await writeFile(path.join(root, "book.md"), "---\ntype: book\nid: book\ntitle: Old\n---\n");
+    const result = run(["--upgrade", "old", "--skip-install"], cwd);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr + result.stdout, /book at its root: it was never migrated to a project/);
+    assert.equal(await exists(path.join(root, ".github")), false);
+    assert.equal(await exists(path.join(root, "project.md")), false);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

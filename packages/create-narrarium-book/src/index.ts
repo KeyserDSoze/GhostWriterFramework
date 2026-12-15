@@ -14,13 +14,12 @@ import {
   createCharacterProfile,
   createParagraph,
   detectLayout,
+  layoutRefusal,
   initializeProjectRepo,
-  readBook,
   seedDefaultPersonas,
   syncChapterEvaluation,
   syncChapterResume,
   syncTotalResume,
-  upgradeBookRepo,
   upgradeProjectRepo,
 } from "narrarium";
 
@@ -170,17 +169,15 @@ async function runUpgrade(args: ParsedArgs) {
   const resolved = await resolveUpgradeInputs(args);
   const targetPath = path.resolve(process.cwd(), resolved.targetDir);
   const layout = await detectLayout(targetPath);
-  if (layout.schema === "unsupported") {
-    throw new Error(`project.md in ${targetPath} cannot be used (${layout.reason === "newer_schema" ? "it is of a newer schema: update Narrarium" : "it cannot be read"}): ${layout.problems.join("; ")}.`);
-  }
-  const project = layout.schema === 2 ? layout.manifest : null;
-  // Layout 2: the tooling is upgraded once at the root and each book in its own folder; the reader keeps pointing at its book.
-  const upgrade = project ? await upgradeProjectRepo(targetPath, { createSkills: true }) : await upgradeBookRepo(targetPath, { createSkills: true });
-  const migrated = (upgrade as { migrated?: string[] }).migrated ?? [];
-  const skipped = (upgrade as { skipped?: string[] }).skipped ?? [];
-  const firstBookPath = project?.books[0] ? path.join(targetPath, "books", project.books[0].folder) : targetPath;
-  const book = project ? null : await readBook(targetPath);
-  const title = project?.title ?? book?.frontmatter.title ?? path.basename(targetPath);
+  if (layout.schema !== 2) throw new Error(layoutRefusal(layout, targetPath));
+  const project = layout.manifest;
+  // The tooling is upgraded once at the root and each book in its own folder; the reader keeps pointing at its book.
+  const upgrade = await upgradeProjectRepo(targetPath, { createSkills: true });
+  const migrated = upgrade.migrated;
+  const skipped = upgrade.skipped;
+  const firstBook = project.books[0];
+  const firstBookPath = firstBook ? path.join(targetPath, "books", firstBook.folder) : null;
+  const title = project.title;
 
   let readerPath = "";
   let readerInstalled = false;
@@ -189,14 +186,14 @@ async function runUpgrade(args: ParsedArgs) {
   if (resolved.withReader) {
     const readerDir = path.join(targetPath, resolved.readerDir);
     // A project's reader keeps the book it shows (any book of the project); only an unreadable or foreign root falls back to the first book.
-    const readerBookRoot = inferReaderBookRoot(readerDir, project ? firstBookPath : targetPath, project ? project.books.map((item) => path.join(targetPath, "books", item.folder)) : []);
+    const readerBookRoot = inferReaderBookRoot(readerDir, firstBookPath ?? targetPath, project.books.map((item) => path.join(targetPath, "books", item.folder)));
     const readerPackageName = inferReaderPackageName(targetPath, resolved.readerDir, title);
     const pagesDomain = resolved.pagesDomain ?? inferReaderPagesDomain(targetPath, resolved.readerDir);
-    const bookFolder = project ? path.relative(targetPath, firstBookPath).split(path.sep).join("/") : "";
+    const bookFolder = firstBookPath ? path.relative(targetPath, firstBookPath).split(path.sep).join("/") : "";
     readerPath = await runReaderScaffold(readerDir, readerBookRoot, readerPackageName, pagesDomain);
     await writeManagedRootPackageJson(targetPath, title, resolved.readerDir, bookFolder);
     await writeManagedRootScriptLedgerScript(targetPath, resolved.readerDir, bookFolder);
-    pagesWorkflowNotes = await writeManagedRootPagesWorkflow(targetPath, resolved.readerDir, pagesDomain, Boolean(args.updatePagesWorkflow), project ? readerBookRoot : undefined);
+    pagesWorkflowNotes = await writeManagedRootPagesWorkflow(targetPath, resolved.readerDir, pagesDomain, Boolean(args.updatePagesWorkflow), readerBookRoot);
     if (!resolved.skipInstall) {
       installNodeDependencies(readerPath);
       readerInstalled = true;
@@ -207,7 +204,7 @@ async function runUpgrade(args: ParsedArgs) {
 
   output.write(
     [
-      `Narrarium ${project ? "project" : "book"} upgraded at ${targetPath}`,
+      `Narrarium project upgraded at ${targetPath}`,
       upgrade.created.length > 0 ? `- Created missing scaffold files: ${upgrade.created.join(", ")}` : "- No scaffold files were missing.",
       upgrade.updated.length > 0 ? `- Updated managed files: ${upgrade.updated.join(", ")}` : "- Managed repo files were already up to date.",
       migrated.length > 0
@@ -499,11 +496,11 @@ function findPythonCommand(): string | null {
   return null;
 }
 
-async function writeRootPackageJson(targetPath: string, title: string, readerDir: string, bookFolder = ""): Promise<void> {
+async function writeRootPackageJson(targetPath: string, title: string, readerDir: string, bookFolder: string): Promise<void> {
   await writeFile(path.join(targetPath, "package.json"), buildRootPackageJson(title, readerDir, bookFolder), "utf8");
 }
 
-async function writeRootScriptLedgerScript(targetPath: string, readerDir: string, bookFolder = ""): Promise<void> {
+async function writeRootScriptLedgerScript(targetPath: string, readerDir: string, bookFolder: string): Promise<void> {
   await mkdir(path.join(targetPath, "scripts"), { recursive: true });
   await writeFile(path.join(targetPath, "scripts", "sync-script-ledger.mjs"), buildRootScriptLedgerScript(readerDir, bookFolder), "utf8");
 }
@@ -537,7 +534,7 @@ async function writeProjectReadme(targetPath: string, title: string, bookFolder:
   );
 }
 
-function buildRootPackageJson(title: string, readerDir: string, bookFolder = ""): string {
+function buildRootPackageJson(title: string, readerDir: string, bookFolder: string): string {
   const normalizedReaderDir = readerDir.split(path.sep).join("/");
   return JSON.stringify(
     {
@@ -559,15 +556,15 @@ function buildRootPackageJson(title: string, readerDir: string, bookFolder = "")
   ) + "\n";
 }
 
-async function writeManagedRootPackageJson(targetPath: string, title: string, readerDir: string, bookFolder = ""): Promise<void> {
+async function writeManagedRootPackageJson(targetPath: string, title: string, readerDir: string, bookFolder: string): Promise<void> {
   await writeManagedFile(targetPath, "package.json", buildRootPackageJson(title, readerDir, bookFolder));
 }
 
-async function writeManagedRootScriptLedgerScript(targetPath: string, readerDir: string, bookFolder = ""): Promise<void> {
+async function writeManagedRootScriptLedgerScript(targetPath: string, readerDir: string, bookFolder: string): Promise<void> {
   await writeManagedFile(targetPath, path.join("scripts", "sync-script-ledger.mjs"), buildRootScriptLedgerScript(readerDir, bookFolder));
 }
 
-function buildRootScriptLedgerScript(readerDir: string, bookFolder = ""): string {
+function buildRootScriptLedgerScript(readerDir: string, bookFolder: string): string {
   const normalizedReaderDir = readerDir.split(path.sep).join("/");
   return [
     "#!/usr/bin/env node",
