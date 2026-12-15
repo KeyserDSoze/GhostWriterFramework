@@ -1,3 +1,4 @@
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -63,7 +64,7 @@ function useBranchFacts(book: BookEntry, open: boolean, remote: GitHubRemoteAvai
     if (!open) return undefined;
     let cancelled = false;
     void (async () => {
-      const rows = (await listLocalRepositoriesByBook(book.id, identity).catch(() => [])).filter((row) => row.cloneComplete === true && same(row.owner, book.owner) && same(row.repo, book.repo));
+      const rows = (await listLocalRepositoriesByBook(workingCopyOwnerId(book), identity).catch(() => [])).filter((row) => row.cloneComplete === true && same(row.owner, book.owner) && same(row.repo, book.repo));
       const next = new Map<string, CopyState>();
       for (const row of rows) {
         const snapshot = await getLocalRepositoryStatusSnapshot(book.owner, book.repo, row.branch, identity).catch(() => null);

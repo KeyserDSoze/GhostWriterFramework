@@ -1,3 +1,4 @@
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { useEffect, useState } from "react";
 import { GitBranch, Loader2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -59,7 +60,7 @@ export function WorkingBranchCard({ book, activeBranch, onActiveBranch, localBra
     if (bookStorageMode(book) !== "github") return undefined;
     let cancelled = false;
     const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
-    void listLocalRepositoriesByBook(book.id, currentRepositoryScopeIdentity())
+    void listLocalRepositoriesByBook(workingCopyOwnerId(book), currentRepositoryScopeIdentity())
       .then((rows) => { if (!cancelled) setLocalBranches(rows.filter((row) => row.cloneComplete === true && same(row.owner, book.owner) && same(row.repo, book.repo)).map((row) => row.branch)); })
       .catch(() => undefined);
     return () => { cancelled = true; };

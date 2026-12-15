@@ -110,6 +110,17 @@ describe("authoritative mutation refresh", () => {
     expect(github.loadBookStructure).not.toHaveBeenCalled();
   });
 
+  test("reads the working copy of a book of a project under the id of its owner and through its own root", async () => {
+    const member = { id: "member", owner: "owner", repo: "repo", projectId: "owner-entry", root: "books/book_002", bookUid: "bk-2" } as any;
+    useBooksStore.setState({ workingBranches: { member: "main" } });
+    repository.getExistingLocalBookStructure.mockResolvedValue({ structure: structure("fresh") });
+
+    await refreshBookAfterMutation({ book: member, token: "token", branch: "main" });
+
+    expect(repository.getExistingLocalBookStructure).toHaveBeenCalledWith("owner-entry", "owner", "repo", "main", expect.anything(), { entry: member });
+    expect(useBooksStore.getState().structures.member.title).toBe("fresh");
+  });
+
   test("does not let an older refresh overwrite a newer mutation result", async () => {
     let resolveOlder!: (value: unknown) => void;
     const older = new Promise((resolve) => { resolveOlder = resolve; });

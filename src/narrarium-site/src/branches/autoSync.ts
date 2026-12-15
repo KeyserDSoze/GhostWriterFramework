@@ -26,6 +26,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { bookStorageMode, resolveBookToken, type BookEntry } from "@/types/settings";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 import { AUTOPILOT_LOCK_PREFIX, EDITING_LOCK_PREFIX, REPOSITORY_LOCK_PREFIX } from "@/branches/locks";
 
 const BACKGROUND_CONCURRENCY = 2;
@@ -58,7 +59,7 @@ export function browserAutoSyncHost(onBranchUpdated: (bookId: string, branch: st
 export async function refreshLoadedBranch(bookId: string, branch: string): Promise<void> {
   const book = useSettingsStore.getState().settings.books.find((entry) => entry.id === bookId);
   if (!book || useBooksStore.getState().structures[bookId]?.loadedBranch !== branch) return;
-  const local = await getExistingLocalBookStructure(bookId, book.owner, book.repo, branch, currentRepositoryScopeIdentity()).catch(() => null);
+  const local = await getExistingLocalBookStructure(workingCopyOwnerId(book), book.owner, book.repo, branch, currentRepositoryScopeIdentity(), { entry: book }).catch(() => null);
   if (local && useBooksStore.getState().structures[bookId]?.loadedBranch === branch) useBooksStore.getState().setStructure(bookId, local.structure);
 }
 
@@ -95,9 +96,12 @@ export async function runBookSyncCycle(bookId: string, trigger: SyncTrigger, hos
   if (!cycleMayStart(trigger, { now, lastCycleAt: previous.lastCycleAt, pausedUntil: previous.pausedUntil })) return previous;
   const held = await host.heldLocks();
   const identity = currentRepositoryScopeIdentity();
+  const ownerId = workingCopyOwnerId(book);
+  // The books of one project share one working copy: what runs on one of them (autopilot, editing) runs on the copy this cycle would sync.
+  const sameCopy = settings.books.filter((entry) => entry.owner.toLowerCase() === book.owner.toLowerCase() && entry.repo.toLowerCase() === book.repo.toLowerCase() && workingCopyOwnerId(entry) === ownerId).map((entry) => entry.id);
   // The browser autopilot of the book runs (its lock), or this browser will resume it by itself (its intent, kept from the start of the run until it
   // ends, is paused or stopped, or moves to the server): after a reload, the run is re-created a little later, and nothing is synced meanwhile.
-  if (held.has(`${AUTOPILOT_LOCK_PREFIX}${bookId}`) || interruptedRuns(identity).some((intent) => intent.bookId === bookId)) {
+  if (sameCopy.some((id) => held.has(`${AUTOPILOT_LOCK_PREFIX}${id}`)) || interruptedRuns(identity).some((intent) => sameCopy.includes(intent.bookId))) {
     const paused = { ...previous, status: "autopilot" as const, lastCycleAt: now };
     store.replaceBook(bookId, paused);
     return paused;
@@ -118,13 +122,13 @@ export async function runBookSyncCycle(bookId: string, trigger: SyncTrigger, hos
 
   const allows = rateLimitAllows(listing.rate, now);
   const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
-  const copies = new Map((await listLocalRepositoriesByBook(bookId, identity))
+  const copies = new Map((await listLocalRepositoriesByBook(ownerId, identity))
     .filter((row) => row.cloneComplete === true && same(row.owner, book.owner) && same(row.repo, book.repo))
     .map((row) => [row.branch, row] as [string, LocalRepositoryMeta]));
   // The branch the asking tab shows is the current one: this tab may not show the book, or may know an older choice.
   const candidates = selectBranchesToSync({ current: options.branch ?? currentBranchOf(book), memory: bookBranchMemory(settings, book), localCopies: new Set(copies.keys()), listed: listing.heads, allows });
-  const editing = held.has(`${EDITING_LOCK_PREFIX}${bookId}`);
-  const mayPush = !host.serverAutopilotRunning(bookId);
+  const editing = sameCopy.some((id) => held.has(`${EDITING_LOCK_PREFIX}${id}`));
+  const mayPush = !sameCopy.some((id) => host.serverAutopilotRunning(id));
   const branches: Record<string, BranchSyncOutcome> = { ...previous.branches };
   const visited: BranchSyncOutcome[] = [];
   let failure: RepositoryError | null = null;
@@ -143,7 +147,7 @@ export async function runBookSyncCycle(bookId: string, trigger: SyncTrigger, hos
       if (!copy) {
         if (decideBranchAction({ hasCopy: false, dirty: 0, ahead: 0, listedHeadSha }, context) !== "download") return;
         // A branch the person works on elsewhere, brought here: the files the other copies already have are not downloaded again.
-        await ensureLocalBookStructure({ bookId, book, token, accountIdentity: identity, branch: candidate.name });
+        await ensureLocalBookStructure({ bookId: ownerId, book, token, accountIdentity: identity, branch: candidate.name });
         record("downloaded", { remoteHeadSha: listedHeadSha ?? undefined });
         return;
       }
@@ -154,7 +158,7 @@ export async function runBookSyncCycle(bookId: string, trigger: SyncTrigger, hos
       if (action === "gone" || action === "name-taken") { record(action, { remoteHeadSha: listedHeadSha ?? undefined }); return; }
       if (action === "hold") { record("held"); return; }
       if (listedHeadSha === undefined) return;
-      const result = await autoSyncBranch({ bookId, owner: book.owner, repo: book.repo, branch: candidate.name, accountIdentity: identity, repoId: copy.id, token, listedHeadSha, mayPush: context.mayPush, mayPull: context.mayPull });
+      const result = await autoSyncBranch({ bookId: ownerId, owner: book.owner, repo: book.repo, branch: candidate.name, accountIdentity: identity, repoId: copy.id, token, listedHeadSha, mayPush: context.mayPush, mayPull: context.mayPull });
       record(result.outcome, { remoteHeadSha: result.remoteHeadSha, ...(result.files !== undefined ? { files: result.files } : {}) });
       if (result.remoteHeadSha && (result.outcome === "pushed" || result.outcome === "published")) rememberRemoteHead(identity, book.owner, book.repo, candidate.name, result.remoteHeadSha);
       if (result.outcome === "pulled") host.branchUpdated(bookId, candidate.name);

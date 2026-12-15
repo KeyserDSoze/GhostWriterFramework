@@ -4,6 +4,7 @@ import type { BookEntry } from "@/types/settings";
 import type { BookStructure } from "@/types/book";
 import type { AssistantMessage } from "@/assistant/store";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import { workingCopyOwnerId } from "@/repository/bookLocator";
 
 export async function runPromptWithMutationRefresh<T extends Pick<AssistantMessage, "mutation">>(
   operation: () => Promise<T>,
@@ -29,7 +30,7 @@ export async function refreshBookAfterMutation(input: {
 }): Promise<void> {
   const generation = useBooksStore.getState().invalidateStructure(input.book.id);
   const identity = localWorkspaceScope();
-  const local = await getExistingLocalBookStructure(input.book.id, input.book.owner, input.book.repo, input.branch, identity);
+  const local = await getExistingLocalBookStructure(workingCopyOwnerId(input.book), input.book.owner, input.book.repo, input.branch, identity, { entry: input.book });
   // Without a working copy of that branch the structure stays invalidated: the book's pages load it again from their own working copy.
   if (local?.structure.loadedBranch === input.branch) useBooksStore.getState().setStructure(input.book.id, local.structure, generation);
 }
@@ -40,7 +41,7 @@ export async function refreshBookAfterMutation(input: {
  */
 export async function reloadStructureAfterWrite(input: { book: BookEntry; token: string; branch: string }): Promise<BookStructure | null> {
   const generation = useBooksStore.getState().invalidateStructure(input.book.id);
-  const local = await getExistingLocalBookStructure(input.book.id, input.book.owner, input.book.repo, input.branch, localWorkspaceScope());
+  const local = await getExistingLocalBookStructure(workingCopyOwnerId(input.book), input.book.owner, input.book.repo, input.branch, localWorkspaceScope(), { entry: input.book });
   if (local?.structure.loadedBranch !== input.branch) return null;
   useBooksStore.getState().setStructure(input.book.id, local.structure, generation);
   return local.structure;
