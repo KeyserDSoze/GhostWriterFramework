@@ -274,7 +274,7 @@ export async function healLibrary(ports: ProjectPorts, entry: BookEntry, options
   const reconciliation = reconcileLibrary(project.manifest, project.entries);
   const sagaEntryIds: Record<string, string> = {};
   for (const item of project.entries) if (item.kind === "saga" && item.bookUid) sagaEntryIds[`saga:${item.bookUid}`] = item.id;
-  // A book the library lacks is cached with its saga (`sagaId`) as the saga's `saga.md` lists it, as a book added here is.
+  // A book the library lacks is cached with its saga (`sagaId`) as its saga lists it, as a book added here is.
   const sagaOfBook = new Map<string, string>();
   if (options.addMissing !== false && reconciliation.missing.some((missing) => missing.kind === "book")) {
     for (const sagaItem of project.manifest.sagas) {
