@@ -36,6 +36,8 @@
   "e2e/layout-schema2.spec.ts": ["books", "storage", "sync"],
   "e2e/project-saga-books.spec.ts": ["books", "storage", "sync"],
   "e2e/project-add-book.spec.ts": ["books", "storage", "sync"],
+  "e2e/project-heal-reclone.spec.ts": ["books", "storage", "sync"],
+  "e2e/project-saga-volumes.spec.ts": ["books", "storage", "sync"],
   "e2e/live-resume.spec.ts": ["autopilot", "account"],
   "e2e/local-first.spec.ts": ["books", "sync"],
   "e2e/long-context.spec.ts": ["copilot"],

@@ -95,6 +95,8 @@
   "e2e/wildcards.spec.ts",
   "e2e/writing-from-draft.spec.ts",
   "e2e/project-saga-books.spec.ts",
-  "e2e/project-add-book.spec.ts"
+  "e2e/project-add-book.spec.ts",
+  "e2e/project-heal-reclone.spec.ts",
+  "e2e/project-saga-volumes.spec.ts"
  ]
 }

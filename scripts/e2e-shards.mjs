@@ -23,6 +23,9 @@ export const E2E_SECONDS = {
   // Estimated before their first run: a saga with two books created offline, and a book added to the project of another.
   "e2e/project-saga-books.spec.ts": 25,
   "e2e/project-add-book.spec.ts": 20,
+  // Estimated before their first run: a copy re-cloned from a mocked GitHub (the first), a volume taken out of a saga and put back (the second).
+  "e2e/project-heal-reclone.spec.ts": 15,
+  "e2e/project-saga-volumes.spec.ts": 20,
   "e2e/autopilot-resume.spec.ts": 29,
   "e2e/autopilot-navigation.spec.ts": 28,
   "e2e/responses-api.spec.ts": 22,
