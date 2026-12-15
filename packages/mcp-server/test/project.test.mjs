@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -28,7 +28,8 @@ test("tools take a project root plus bookFolder, and a book repository as before
     const createChapter = tools.find((tool) => tool.name === "create_chapter");
     assert.ok(createChapter.inputSchema.properties.bookFolder, "a rootPath tool gets bookFolder");
     assert.match(createChapter.description, /project/);
-    for (const name of ["init_book_repo", "init_project", "add_project_book", "list_project_books"]) {
+    assert.equal(tools.find((tool) => tool.name === "init_book_repo"), undefined, "init_book_repo is gone: init_project is the way");
+    for (const name of ["init_project", "add_project_book", "list_project_books"]) {
       assert.equal(tools.find((tool) => tool.name === name).inputSchema.properties.bookFolder, undefined, `${name} takes the repository as it is`);
     }
     assert.ok(tools.find((tool) => tool.name === "list_project_books"));
@@ -71,24 +72,16 @@ test("tools take a project root plus bookFolder, and a book repository as before
     const validated = await call(client, "validate_book", { rootPath: project, bookFolder: "books/book_002" });
     assert.equal(validated.isError, false, validated.text);
 
-    // the book repository tool never writes a layout-1 book into a project, nor into one of its book folders
-    for (const rootPath of [project, path.join(project, "books", "book_002")]) {
-      const hybrid = await call(client, "init_book_repo", { rootPath, title: "Hybrid", language: "en" });
-      assert.equal(hybrid.isError, true, `init_book_repo on ${rootPath}`);
-      assert.match(hybrid.text, /add_project_book/);
+    // a book at the root of a folder, never migrated to a project, is refused by every tool and nothing is written in it
+    await writeFile(path.join(flat, "book.md"), "---\ntype: book\nid: book\ntitle: Plain\n---\n");
+    for (const arguments_ of [{ rootPath: flat, number: 1, title: "Opening" }, { rootPath: flat, bookFolder: "book_001", number: 2, title: "Nope" }]) {
+      const refused = await call(client, "create_chapter", arguments_);
+      assert.equal(refused.isError, true);
+      assert.match(refused.text, /book at its root: it was never migrated to a project/);
     }
-    assert.equal(await exists(path.join(project, "book.md")), false);
-    assert.equal(await exists(path.join(project, "books", "book_002", ".github")), false);
-
-    // layout 1: the repository is the book, and a bookFolder has nothing to choose
-    await call(client, "init_book_repo", { rootPath: flat, title: "Plain", language: "en" });
-    const plain = await call(client, "create_chapter", { rootPath: flat, number: 1, title: "Opening" });
-    assert.equal(plain.isError, false, plain.text);
-    assert.ok(await exists(path.join(flat, "chapters", "001-opening", "chapter.md")));
-    const refused = await call(client, "create_chapter", { rootPath: flat, bookFolder: "book_001", number: 2, title: "Nope" });
-    assert.equal(refused.isError, true);
-    assert.match(refused.text, /layout 1/);
-    assert.match((await call(client, "list_project_books", { rootPath: flat })).text, /Layout 1/);
+    assert.equal(await exists(path.join(flat, "chapters")), false);
+    const plain = await call(client, "list_project_books", { rootPath: flat });
+    assert.match(plain.text, /book at its root: it was never migrated to a project/);
   } finally {
     await client.close().catch(() => undefined);
     await rm(project, { recursive: true, force: true });

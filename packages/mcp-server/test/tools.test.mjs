@@ -12,6 +12,7 @@ const workspaceRoot = path.resolve(packageRoot, "..", "..");
 
 test("mcp server tools support guided creation and structural updates", async () => {
   const rootPath = await mkdtemp(path.join(os.tmpdir(), "narrarium-mcp-"));
+  const bookPath = path.join(rootPath, "books", "book_001");
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [path.join(packageRoot, "dist", "index.js")],
@@ -31,7 +32,7 @@ test("mcp server tools support guided creation and structural updates", async ()
     });
     const specText = await callToolText(client, "repository_spec", {});
 
-    await callToolText(client, "init_book_repo", {
+    await callToolText(client, "init_project", {
       rootPath,
       title: "MCP Test Book",
       language: "en",
@@ -127,7 +128,7 @@ test("mcp server tools support guided creation and structural updates", async ()
     });
 
     await writeFile(
-      path.join(rootPath, "ghostwriters", "physical-pressure.md"),
+      path.join(bookPath, "ghostwriters", "physical-pressure.md"),
       `---
 type: ghostwriter
 id: ghostwriter:physical-pressure
@@ -213,22 +214,22 @@ Keep physicality close to the speaking body.
     });
 
     await writeFile(
-      path.join(rootPath, "conversations", "RESUME.md"),
+      path.join(bookPath, "conversations", "RESUME.md"),
       "# Conversation Resume\n\nLatest focus: open with surveillance, pressure, and the altered registry.\n",
       "utf8",
     );
     await writeFile(
-      path.join(rootPath, "conversations", "CONTINUATION.md"),
+      path.join(bookPath, "conversations", "CONTINUATION.md"),
       "# Continuation\n\nResume from the changed watch pattern and the forged records.\n",
       "utf8",
     );
     await writeFile(
-      path.join(rootPath, "conversations", "sessions", "20260310-0000--opening-move--abc.md"),
+      path.join(bookPath, "conversations", "sessions", "20260310-0000--opening-move--abc.md"),
       "# Conversation Export\n\nThe latest session focused on pressure at the gate and the registry seal.\n",
       "utf8",
     );
     await writeFile(
-      path.join(rootPath, "research", "wikipedia", "venice.md"),
+      path.join(bookPath, "research", "wikipedia", "venice.md"),
       [
         "---",
         "type: research-note",
@@ -406,7 +407,7 @@ Keep physicality close to the speaking body.
     });
 
     const resumeText = await callToolText(client, "sync_all_resumes", { rootPath });
-    const chapterResumeDirectory = path.join(rootPath, "resumes", "chapters");
+    const chapterResumeDirectory = path.join(bookPath, "resumes", "chapters");
     const chapterResumeFile = (await readdir(chapterResumeDirectory)).find((entry) => entry.startsWith("001-"));
     const chapterTwoResumeFile = (await readdir(chapterResumeDirectory)).find((entry) => entry.startsWith("002-"));
     assert.ok(chapterResumeFile, "expected a chapter 1 resume file after sync_all_resumes");
@@ -485,13 +486,13 @@ Keep physicality close to the speaking body.
     const evaluationText = await callToolText(client, "evaluate_book", { rootPath });
     const validationText = await callToolText(client, "validate_book", { rootPath });
     const plotSyncText = await callToolText(client, "sync_plot", { rootPath });
-    const movedAssetPrompt = await readFile(path.join(rootPath, "assets", "characters", "lyra-voss", "primary.md"), "utf8");
-    const renamedCharacter = await readFile(path.join(rootPath, "characters", "lyra-voss.md"), "utf8");
-    const chapterDraft = await readFile(path.join(rootPath, "drafts", "001-opening-gambit", "chapter.md"), "utf8");
-    const paragraphDraft = await readFile(path.join(rootPath, "drafts", "001-opening-gambit", "001-watching-walls.md"), "utf8");
-    const plotFile = await readFile(path.join(rootPath, "plot.md"), "utf8");
-    const currentStoryState = await readFile(path.join(rootPath, "state", "current.md"), "utf8");
-    const storyStateStatus = await readFile(path.join(rootPath, "state", "status.md"), "utf8");
+    const movedAssetPrompt = await readFile(path.join(bookPath, "assets", "characters", "lyra-voss", "primary.md"), "utf8");
+    const renamedCharacter = await readFile(path.join(bookPath, "characters", "lyra-voss.md"), "utf8");
+    const chapterDraft = await readFile(path.join(bookPath, "drafts", "001-opening-gambit", "chapter.md"), "utf8");
+    const paragraphDraft = await readFile(path.join(bookPath, "drafts", "001-opening-gambit", "001-watching-walls.md"), "utf8");
+    const plotFile = await readFile(path.join(bookPath, "plot.md"), "utf8");
+    const currentStoryState = await readFile(path.join(bookPath, "state", "current.md"), "utf8");
+    const storyStateStatus = await readFile(path.join(bookPath, "state", "status.md"), "utf8");
 
     assert.match(setupText, /npx create-narrarium-book/);
     assert.match(specText, /Narrarium repository structure/);
@@ -604,6 +605,7 @@ Keep physicality close to the speaking body.
 
 test("mcp script tools sync ledger and expose parsed writing context", async () => {
   const rootPath = await mkdtemp(path.join(os.tmpdir(), "narrarium-mcp-script-ledger-"));
+  const bookPath = path.join(rootPath, "books", "book_001");
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [path.join(packageRoot, "dist", "index.js")],
@@ -615,7 +617,7 @@ test("mcp script tools sync ledger and expose parsed writing context", async () 
   try {
     await client.connect(transport);
 
-    await callToolText(client, "init_book_repo", {
+    await callToolText(client, "init_project", {
       rootPath,
       title: "Script Ledger MCP Test",
       language: "en",
