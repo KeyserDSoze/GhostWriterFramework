@@ -68,7 +68,7 @@ test("the Pages workflow of a project builds the reader with the book folder, an
   const upgraded = planPagesWorkflowUpgrade(older, { readerDir: "reader" });
   assert.match(upgraded.text, /NARRARIUM_BOOK_ROOT: \.\.\/books\/book_001/);
 
-  // layout 1 is unchanged: the default book folder is the one written before
+  // without a bookRoot the default book folder is `.`
   assert.match(buildPagesWorkflow({ readerDir: "reader" }), /NARRARIUM_BOOK_ROOT: \.\n/);
   assert.equal(planPagesWorkflowUpgrade(buildPagesWorkflow({ readerDir: "reader" }), { readerDir: "reader" }).settings.bookRoot, undefined);
   assert.throws(() => buildPagesWorkflow({ readerDir: "reader", bookRoot: "../books/book 001; rm -rf /" }), /not a relative folder/);
