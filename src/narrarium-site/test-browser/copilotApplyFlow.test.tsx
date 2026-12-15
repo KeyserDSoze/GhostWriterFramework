@@ -101,6 +101,8 @@ async function setup(options: { proposalOverNote?: boolean } = {}) {
 beforeEach(async () => { toasts.length = 0; await resetLocalWorkspace(); await i18n.changeLanguage("en"); });
 afterEach(async () => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); useRepositorySyncStore.setState({ current: null, conflict: null }); await i18n.changeLanguage("en"); });
 
+// What the panel shows travels in lazily loaded chunks: a name is compared with the text of the moment (a catalogue that arrives late is not a failure), and a find waits as long as a loaded machine needs.
+const LAZY = { timeout: 10_000 };
 const status = async () => (await getLocalRepositoryStatusSnapshot(linked.book.owner, linked.book.repo, "main", localWorkspaceScope()))!.status;
 const mount = () => render(<MemoryRouter initialEntries={[`/app/books/${linked.book.id}/ghostwriters`]}><AssistantPanel /></MemoryRouter>);
 
@@ -113,7 +115,7 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     expect(await status()).toMatchObject({ ahead: 1, dirty: 1 });
     mount();
 
-    fireEvent.click(await screen.findByRole("button", { name: i18n.t("pageCopilot.review.apply") }));
+    fireEvent.click(await screen.findByRole("button", { name: (accessible) => accessible === i18n.t("pageCopilot.review.apply") }, LAZY));
 
     await waitFor(() => expect(toasts.map((toast) => toast.description)).toContain(i18n.t("copilotApply.saved.held")));
     expect(github.getRef).not.toHaveBeenCalled();
@@ -138,7 +140,7 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     github.getRef.mockResolvedValue({ data: { object: { sha: "pushed-head" } } });
     // GitHub has the ghostwriter the apply sent, so that taking it back is a deletion it can make.
     github.getTree.mockResolvedValue({ data: { truncated: false, tree: ["ghostwriters/classic.md", "ghostwriters/modern.md", "outline/book.md", "notes/note.md"].map((path, index) => ({ path, type: "blob", sha: `blob-${index}` })) } });
-    fireEvent.click(await screen.findByRole("button", { name: i18n.t("pageCopilot.review.undo") }));
+    fireEvent.click(await screen.findByRole("button", { name: (accessible) => accessible === i18n.t("pageCopilot.review.undo") }, LAZY));
     await waitFor(async () => expect(await getLocalFile(linked.meta.id, "ghostwriters/classic.md", scope())).toMatchObject({ text: CLASSIC }));
     expect(github.getRef).not.toHaveBeenCalled();
     expect(github.updateRef).not.toHaveBeenCalled();
@@ -155,7 +157,7 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     github.getRef.mockRejectedValue(new TypeError("Failed to fetch"));
     mount();
 
-    fireEvent.click(await screen.findByRole("button", { name: i18n.t("pageCopilot.review.apply") }));
+    fireEvent.click(await screen.findByRole("button", { name: (accessible) => accessible === i18n.t("pageCopilot.review.apply") }, LAZY));
 
     await waitFor(() => expect(toasts.map((toast) => toast.description)).toContain(i18n.t("copilotApply.saved.held")));
     expect(toasts.every((toast) => toast.variant !== "destructive")).toBe(true);
@@ -172,20 +174,20 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     githubUnchanged();
     // The author edited the note after the Copilot proposed a change to it: the one real conflict at apply time.
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: i18n.t("pageCopilot.review.apply") }));
+    fireEvent.click(await screen.findByRole("button", { name: (accessible) => accessible === i18n.t("pageCopilot.review.apply") }, LAZY));
 
-    const choice = await screen.findByRole("group", { name: i18n.t("copilotApply.conflictChoice.title") });
+    const choice = await screen.findByRole("group", { name: (accessible) => accessible === i18n.t("copilotApply.conflictChoice.title") }, LAZY);
     expect(within(choice).getByText(i18n.t("copilotApply.conflictChoice.local-edits", { file: "notes/note.md" }))).toBeInTheDocument();
     expect(github.updateRef, "nothing was written").not.toHaveBeenCalled();
     expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: NOTE_EDITED });
     expect(await getLocalFile(linked.meta.id, "ghostwriters/modern.md", scope())).toBeNull();
 
-    fireEvent.click(within(choice).getByRole("button", { name: i18n.t("copilotApply.conflictChoice.useProposalFor", { file: "notes/note.md" }) }));
+    fireEvent.click(within(choice).getByRole("button", { name: (accessible) => accessible === i18n.t("copilotApply.conflictChoice.useProposalFor", { file: "notes/note.md" }) }));
     await waitFor(async () => expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: "# Note\n\nThe Copilot's line.\n" }));
     expect(github.getRef).not.toHaveBeenCalled();
     expect(github.updateRef).not.toHaveBeenCalled();
     expect((await listUnpushedLocalCommits(linked.meta.id)).map((commit) => commit.message)).toContain("Apply 1 Copilot file update");
-    await waitFor(() => expect(screen.queryByRole("group", { name: i18n.t("copilotApply.conflictChoice.title") })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("group", { name: (accessible) => accessible === i18n.t("copilotApply.conflictChoice.title") })).toBeNull());
 
     await expect(triggerCurrentRepositorySync()).resolves.toBe(true);
     expect(github.updateRef).toHaveBeenCalledTimes(1);
@@ -197,10 +199,10 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     await setup({ proposalOverNote: true });
     githubUnchanged();
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: i18n.t("pageCopilot.review.apply") }));
-    const choice = await screen.findByRole("group", { name: i18n.t("copilotApply.conflictChoice.title") });
+    fireEvent.click(await screen.findByRole("button", { name: (accessible) => accessible === i18n.t("pageCopilot.review.apply") }, LAZY));
+    const choice = await screen.findByRole("group", { name: (accessible) => accessible === i18n.t("copilotApply.conflictChoice.title") }, LAZY);
 
-    fireEvent.click(within(choice).getByRole("button", { name: i18n.t("copilotApply.conflictChoice.keepMineFor", { file: "notes/note.md" }) }));
+    fireEvent.click(within(choice).getByRole("button", { name: (accessible) => accessible === i18n.t("copilotApply.conflictChoice.keepMineFor", { file: "notes/note.md" }) }));
 
     expect(await screen.findAllByText(i18n.t("copilotApply.conflictChoice.keptOne", { file: "notes/note.md" }))).not.toHaveLength(0);
     expect(github.updateRef).not.toHaveBeenCalled();
