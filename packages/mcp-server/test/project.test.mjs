@@ -28,7 +28,7 @@ test("tools take a project root plus bookFolder, and a book repository as before
     const createChapter = tools.find((tool) => tool.name === "create_chapter");
     assert.ok(createChapter.inputSchema.properties.bookFolder, "a rootPath tool gets bookFolder");
     assert.match(createChapter.description, /project/);
-    for (const name of ["init_book_repo", "init_project", "add_project_book"]) {
+    for (const name of ["init_book_repo", "init_project", "add_project_book", "list_project_books"]) {
       assert.equal(tools.find((tool) => tool.name === name).inputSchema.properties.bookFolder, undefined, `${name} takes the repository as it is`);
     }
     assert.ok(tools.find((tool) => tool.name === "list_project_books"));
@@ -48,6 +48,8 @@ test("tools take a project root plus bookFolder, and a book repository as before
     assert.equal(added.isError, false, added.text);
     assert.match(added.text, /book_002/);
     const listed = await call(client, "list_project_books", { rootPath: project });
+    assert.equal(listed.isError, false, listed.text);
+    assert.match(listed.text, /^Project «Names»/);
     assert.match(listed.text, /book_001.*Alessandro/);
     assert.match(listed.text, /book_002.*Marta/);
 

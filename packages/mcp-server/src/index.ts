@@ -104,9 +104,9 @@ const server = new McpServer({
  * Every tool that takes a `rootPath` works on a book folder. A repository of layout 2 is a project (`project.md`, books in `books/book_001/…`): its tools take the repository
  * as `rootPath` and the book as `bookFolder` (`book_001`, `books/book_001` or the book's uid; omitted, the only book of the project, and an error that lists the books when
  * there are several). One wrapper does this for all of them, so the tools themselves never know the layout. A repository of layout 1 is its own book folder: nothing changes.
- * `init_book_repo`, `init_project` and `add_project_book` act on the repository itself, so they take `rootPath` as it is.
+ * `init_book_repo`, `init_project`, `add_project_book` and `list_project_books` act on the repository itself, so they take `rootPath` as it is.
  */
-const BOOK_FOLDER_EXEMPT_TOOLS = new Set(["init_book_repo", "init_project", "add_project_book"]);
+const BOOK_FOLDER_EXEMPT_TOOLS = new Set(["init_book_repo", "init_project", "add_project_book", "list_project_books"]);
 const BOOK_FOLDER_DESCRIPTION =
   "rootPath is a book repository (layout 1) or the root of a project (layout 2: project.md and books/book_001/…); for a project, bookFolder chooses the book (book_001, books/book_001 or its uid; omitted: the only book).";
 
