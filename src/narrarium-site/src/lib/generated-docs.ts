@@ -690,16 +690,16 @@ export const docEntries: DocEntry[] = [
     "group": "reference",
     "groupLabel": "Reference",
     "sourcePath": "docs/sagas.md",
-    "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own, in its own repository.",
+    "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own.",
     "translations": {
       "en": {
         "title": "Sagas",
-        "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own, in its own repository.",
+        "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own.",
         "sourcePath": "docs/sagas.md"
       },
       "it": {
         "title": "Sagas",
-        "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own, in its own repository.",
+        "summary": "A **saga** groups books that share characters, places, secrets and decisions. The shared canon lives in the saga, and each volume stays a book of its own.",
         "sourcePath": "docs/sagas.md"
       }
     }

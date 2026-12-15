@@ -1,5 +1,37 @@
 [
   {
+    "version": "0.181.0",
+    "date": "2026-12-15",
+    "en": {
+      "title": "Books inside projects: a full review fixes sync, publishing, the reader update and the server",
+      "summary": "A review of everything built for the project layout (one repository with books/book_001…) found and fixed defects that only showed with real books: the reader update, publishing a local project to GitHub, the Copilot refresh after a write, books of a project that share one working copy, the personal server after a repository is migrated, and the text of the repository when it becomes public.",
+      "changes": [
+        "The reader update (reader/ and the Pages workflow) is written at the root of the repository, not under the book's folder, so a book of a project is no longer refused as «changed since read».",
+        "Publishing a local project to GitHub works from any book of the project and moves the whole project; connecting a repository that is already in the library only adds the books and sagas it lacks; a repository whose project.md cannot be used is refused with a clear message instead of being opened as a book.",
+        "After a Copilot write, an automatic sync or a conflict recovery, a book of a project reads its working copy through the right owner and folder: the app no longer reports a failure after the file was written, and a sibling book is refreshed after a pull.",
+        "The «what becomes public» list looks inside books/ and sagas/ folders, so secrets, director files, conversations and drafts of a project are listed before a repository is made public.",
+        "Moving a book of a project to the personal server sends its folder and identity, and refuses a server older than the layout-2 version. The server finds a migrated repository at the first registration and heals it.",
+        "The library no longer rewrites a book's identity to another book's, heals books added back to their saga, and a failed save after creating a project no longer makes the project twice.",
+        "The agent instructions generated for new projects, the MCP descriptions and the documentation now describe the project layout; the conversation export no longer drops the letter «s» from RESUME.md and CONTINUATION.md.",
+        "Added end-to-end checks of a project (heal of a book without folder, re-clone after a layout change, saga volumes) and a layout-2 lane in the checks."
+      ]
+    },
+    "it": {
+      "title": "Libri dentro i progetti: una revisione completa corregge sincronizzazione, pubblicazione, aggiornamento del lettore e server",
+      "summary": "Una revisione di tutto ciò che è stato costruito per il layout progetto (un repository con books/book_001…) ha trovato e corretto difetti che emergevano solo con libri reali: l'aggiornamento del lettore, la pubblicazione su GitHub di un progetto locale, l'aggiornamento del Copilot dopo una scrittura, i libri di un progetto che condividono una copia di lavoro, il server personale dopo la migrazione di un repository e l'elenco di ciò che diventa pubblico.",
+      "changes": [
+        "L'aggiornamento del lettore (reader/ e il flusso di Pages) si scrive alla radice del repository e non nella cartella del libro, così un libro di un progetto non viene più rifiutato come «cambiato dopo la lettura».",
+        "La pubblicazione su GitHub di un progetto locale funziona da qualunque libro del progetto e sposta tutto il progetto; collegare un repository già in libreria aggiunge solo i libri e le saghe che mancano; un repository con un project.md inutilizzabile viene rifiutato con un messaggio chiaro invece di essere aperto come libro.",
+        "Dopo una scrittura del Copilot, una sincronizzazione automatica o un recupero da conflitto, un libro di un progetto legge la sua copia di lavoro con il proprietario e la cartella giusti: l'app non segnala più un errore dopo che il file è stato scritto, e un libro fratello si aggiorna dopo un pull.",
+        "L'elenco «cosa diventa pubblico» guarda dentro le cartelle books/ e sagas/, quindi segreti, file del direttore, conversazioni e bozze di un progetto vengono elencati prima di rendere pubblico un repository.",
+        "Spostare un libro di un progetto sul server personale invia la sua cartella e la sua identità, e rifiuta un server più vecchio della versione con layout 2. Il server trova un repository migrato alla prima registrazione e lo ripara.",
+        "La libreria non riscrive più l'identità di un libro con quella di un altro, riporta nella saga i libri riaggiunti, e un salvataggio fallito dopo la creazione di un progetto non lo crea due volte.",
+        "Le istruzioni per gli agenti generate per i nuovi progetti, le descrizioni dell'MCP e la documentazione descrivono ora il layout progetto; l'esportazione delle conversazioni non toglie più la lettera «s» da RESUME.md e CONTINUATION.md.",
+        "Aggiunti controlli end-to-end di un progetto (riparazione di un libro senza cartella, reclone dopo un cambio di layout, volumi della saga) e una corsia per il layout 2 nei controlli."
+      ]
+    }
+  },
+  {
     "version": "0.180.1",
     "date": "2026-12-14",
     "en": {
