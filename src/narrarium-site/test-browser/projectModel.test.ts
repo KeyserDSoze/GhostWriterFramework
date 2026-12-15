@@ -249,4 +249,15 @@ describe("the library of projects", () => {
     expect(lacking.missing.map((item) => `${item.kind}:${item.root}`)).toEqual(["book:books/book_001", "book:books/book_002"]);
     expect(lacking.fixes).toEqual([]);
   });
+
+  it("reconcileLibrary never gives an entry the uid of another book: an entry whose uid the project does not list is an orphan, also when its folder holds another book; one uid is one entry", () => {
+    const stale = entry({ id: "stale", projectId: "s", root: `books/${bookA.folder}`, bookUid: "bk-oldoldoldold" });
+    const real = entry({ id: "real", projectId: "s", root: `books/${bookB.folder}`, bookUid: bookB.uid });
+    const twin = entry({ id: "twin", projectId: "s", root: `books/${bookB.folder}`, bookUid: bookB.uid });
+    const result = reconcileLibrary(manifest, [stale, real, twin]);
+    expect(result.orphans.map((orphan) => orphan.id)).toEqual(["stale", "twin"]);
+    expect(result.fixes.map((fix) => fix.id)).toEqual(["real"]);
+    expect(result.fixes[0].set.bookUid).toBeUndefined();
+    expect(result.missing.filter((item) => item.kind === "book").map((item) => item.item.uid)).toEqual([bookA.uid]);
+  });
 });

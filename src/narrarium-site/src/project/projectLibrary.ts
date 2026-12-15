@@ -5,7 +5,7 @@ import type { BookEntry } from "@/types/settings";
 
 /**
  * The library is a cache of `project.md`: this says where they disagree (pure; the host reads the manifest and the entries of the project and writes the result).
- * An entry is matched to a book or a saga of the manifest by its `bookUid`, else by its `root`; the manifest is the truth, the entry's `root` and `projectTitle` a cache.
+ * An entry is matched to a book or a saga of the manifest by its `bookUid`, or by its `root` when it has no uid; the manifest is the truth, the entry's `root` and `projectTitle` a cache.
  */
 
 export interface LibraryProjectItem {
@@ -46,10 +46,14 @@ export function reconcileLibrary(manifest: ProjectManifest, entries: readonly Bo
   const fixes: LibraryFix[] = [];
   const claimed = new Set<string>();
 
+  // The uid names the book when the entry has one (a folder that holds another book is not this book, and one uid is one entry); the folder names it only for an
+  // entry without a uid.
   const find = (entry: BookEntry): LibraryProjectItem | undefined => {
     const kind = entry.kind === "saga" ? "saga" : "book";
-    const byUid = entry.bookUid ? items.find((candidate) => candidate.kind === kind && candidate.item.uid === entry.bookUid) : undefined;
-    return byUid ?? (entry.root ? items.find((candidate) => candidate.kind === kind && candidate.root === entry.root && !claimed.has(candidate.item.uid)) : undefined);
+    const candidate = entry.bookUid
+      ? items.find((item) => item.kind === kind && item.item.uid === entry.bookUid)
+      : entry.root ? items.find((item) => item.kind === kind && item.root === entry.root) : undefined;
+    return candidate && !claimed.has(candidate.item.uid) ? candidate : undefined;
   };
 
   const orphans: BookEntry[] = [];
