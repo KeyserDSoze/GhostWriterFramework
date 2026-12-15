@@ -25,6 +25,15 @@ const repositoryFiles = (page: Page) => page.evaluate(() => new Promise<Array<{ 
   };
 }));
 
+async function closeCopilot(page: Page): Promise<void> {
+  const panel = page.locator('[data-assistant-mode="copilot"]');
+  await expect(async () => {
+    if (await panel.isVisible()) await panel.locator("textarea").click({ timeout: 2_000 });
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 /** Opens the Copilot (once), asks for something, and returns the card that comes back (the nth of the chat). */
 async function ask(page: Page, prompt: string, reply: typeof next, cardIndex: number) {
   next = reply;
@@ -52,7 +61,7 @@ test("the Copilot creates a saga with its first volume in ONE card, then adds a 
   // One request, ONE card: the project, the saga and the first book together.
   let { card, panel } = await ask(page, "Create a saga The Story of Names with the first volume Alessandro", { reply: "Here is the plan: a saga with its first volume.", calls: [{ tool: "propose_create_saga", args: { title: "The Story of Names", language: "en", books: ["Alessandro"] } }] }, 0);
   await expect(panel.locator("[data-project-action]")).toHaveCount(1);
-  await expect(panel.getByText("Create the project «The Story of Names» with a saga and its first book")).toBeVisible();
+  await expect(panel.locator("strong", { hasText: "Create the project «The Story of Names» with a saga and its first book" })).toBeVisible();
   expect(await repositoryFiles(page), "nothing is written before the confirm").toEqual([]);
   for (const name of ["Create the project", "Cancel"]) expect((await card.getByRole("button", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await card.getByRole("button", { name: "Create the project" }).click();
@@ -66,17 +75,19 @@ test("the Copilot creates a saga with its first volume in ONE card, then adds a 
   // Where the card leads: the saga, with its volume.
   await card.getByRole("button", { name: "Open the saga" }).click();
   await page.waitForURL(/\/app\/books\/[^/]+\/saga$/, { timeout: 30_000 });
+  await closeCopilot(page);
   const volumes = page.getByRole("list", { name: "Volumes in reading order" }).getByRole("listitem");
   await expect(volumes).toHaveCount(1, { timeout: 30_000 });
   await expect(volumes.first()).toContainText("Alessandro");
 
   // On the saga's page: a second volume, one card, one change, in the project's language.
   ({ card, panel } = await ask(page, "Add a second volume called Marta", { reply: "I add it.", calls: [{ tool: "propose_add_book", args: { title: "Marta" } }] }, 1));
-  await expect(panel.getByText("Folder: books/book_002")).toBeVisible();
-  await expect(panel.getByText("Language: en (the project's)")).toBeVisible();
+  await expect(panel.locator("li", { hasText: "Folder: books/book_002" })).toBeVisible();
+  await expect(panel.locator("li", { hasText: "Language: en (the project's)" })).toBeVisible();
   expect((await repositoryFiles(page)).some((file) => file.path === "books/book_002/book.md"), "nothing is written before the confirm").toBe(false);
   await card.getByRole("button", { name: "Add the book" }).click();
   await expect(card).toHaveAttribute("data-saga-action", "done", { timeout: 60_000 });
+  await closeCopilot(page);
   await expect(volumes).toHaveCount(2, { timeout: 30_000 });
   await expect(volumes.nth(1)).toContainText("Marta");
   const added = await repositoryFiles(page);
@@ -86,11 +97,13 @@ test("the Copilot creates a saga with its first volume in ONE card, then adds a 
 
   // Taking Marta out: the card, then the book and every file stay.
   ({ card, panel } = await ask(page, "Take the volume Marta out of this saga", { reply: "I take it out.", calls: [{ tool: "propose_remove_volume", args: { volume: "Marta" } }] }, 2));
-  await expect(panel.getByText("The book and every file of it stay").last()).toBeVisible();
+  await expect(panel.locator("li", { hasText: "The book and every file of it stay" })).toBeVisible();
   await card.getByRole("button", { name: "Take it out of the saga" }).click();
   await expect(card).toHaveAttribute("data-saga-action", "done", { timeout: 60_000 });
-  await expect(volumes).toHaveCount(1, { timeout: 30_000 });
   const removed = await repositoryFiles(page);
+  const sagaText = removed.find((file) => file.path === "sagas/saga_001/saga.md")!.text;
+  expect(sagaText.slice(0, sagaText.indexOf("removed:"))).not.toContain("title: Marta");
+  expect(sagaText.slice(sagaText.indexOf("removed:"))).toContain("Marta");
   expect(removed.find((file) => file.path === "books/book_002/book.md")!.text).not.toMatch(/^saga:/m);
   expect(removed.find((file) => file.path === "project.md")!.text).toContain("folder: book_002");
   expect(removed.some((file) => file.path === "book.md" || file.path.startsWith("chapters/"))).toBe(false);
