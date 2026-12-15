@@ -34,6 +34,10 @@ Structured work-item helpers include:
 - `promoteBookItem(...)`
 - `promoteChapterItem(...)`
 
+## Projects
+
+A repository that is a project (`project.md` at the root, the books in `books/book_001/…`) is read one book at a time: create the profile with `root: "books/book_001"` (also on `CreateGitHubProfileRequest` and `CreateAzureDevOpsProfileRequest` of `NarrariumApiClient`). Snapshot and workspace paths are relative to the book folder and a push writes under it; without a `root` a project is refused.
+
 ## Quick example
 
 ```ts

@@ -75,7 +75,7 @@ console.log(report.ok, report.issues);
 
 ## Projects (layout 2)
 
-A repository can be a project: `project.md` at the root lists its books, each in `books/book_001/…`. Everything that takes a `rootPath` keeps taking a **book folder**, so `validateBook`, `doctorBook`, `createChapter`… work unchanged on `books/book_001`. The project-level helpers: `detectLayout(repo)`, `resolveBookRoot(repo, { book? })`, `listProjectBooks`, `validateProject`, `doctorProject`, `initializeProjectRepo`, `addBookToProjectRepo`, `upgradeProjectRepo`, `initializeProjectTooling`, and the manifest functions (`parseProjectManifest`, `serializeProjectManifest`, `newProjectManifest`, `allocateProjectFolder`). `initializeBookRepo(root, { scope: "book", uid })` writes only the book (no repository tooling), for a book folder. A new book repository is still layout 1 unless a project is asked for. See `docs/repository-spec.md`, «Layout 2: projects».
+A repository can be a project: `project.md` at the root lists its books, each in `books/book_001/…`. Everything that takes a `rootPath` keeps taking a **book folder**, so `validateBook`, `doctorBook`, `createChapter`… work unchanged on `books/book_001`. The project-level helpers: `detectLayout(repo)`, `resolveBookRoot(repo, { book? })`, `listProjectBooks`, `validateProject`, `doctorProject`, `initializeProjectRepo`, `addBookToProjectRepo`, `upgradeProjectRepo`, `initializeProjectTooling`, and the manifest functions (`parseProjectManifest`, `serializeProjectManifest`, `newProjectManifest`, `allocateProjectFolder`). `initializeBookRepo(root, { scope: "book", uid })` writes only the book (no repository tooling), for a book folder. Every new repository is a project; a layout 1 repository (`book.md` at the root) is still read. The agent texts written for a project (`.github/copilot-instructions.md`, the skill, `/resume-book`) say that their paths are inside a book folder and that MCP tools take `bookFolder`. See `docs/repository-spec.md`, «Layout 2: projects».
 
 ## Hidden canon and assets
 
@@ -132,6 +132,8 @@ workspace.updateParagraph("paragraph:001-the-arrival:001-at-the-gate", {
 `GitHubRemoteProvider` can now resolve the branch head, read the Narrarium markdown tree, build a typed snapshot, and push workspace changes back with GitHub commits. `AzureDevOpsRemoteProvider` now supports the same load and direct push flow through the Azure DevOps Git REST API.
 
 For Azure DevOps, register `new AzureDevOpsRemoteProvider()` and create a profile with `organization`, `project`, `repository`, `branch`, and PAT token.
+
+For a repository that is a project (`project.md` at the root) give the profile the `root` of the book, for example `root: "books/book_001"`: the snapshot and the workspace paths are then relative to that folder, only that book's files are fetched, and a push writes under it. Without a `root`, loading a project is refused (it would be an empty book next to the tooling).
 
 ## Story state and continuity
 
