@@ -31,9 +31,9 @@ import { presetOutlineFiles } from "@/autopilot/outlineBrief";
 import type { AutopilotPresetId } from "narrarium-engine";
 import "@/i18n/saga";
 import { NewSagaForm } from "@/components/saga/NewSagaForm";
-import { libraryProjects, projectPageHref } from "@/project/projectCatalog";
+import { libraryProjects, projectKeyOf, projectPageHref } from "@/project/projectCatalog";
 import { addBookToProject, browserProjectPorts, createProject, entriesForPlan, planNewProject, type ProjectEntryBase, type ProjectOutcome } from "@/project/projectActions";
-import { entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
+import { connectToLibrary, entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
 import "@/i18n/project";
 import "@/i18n/addBook";
 
@@ -116,9 +116,14 @@ export function AddBookPage() {
       const found = await fetchRepositoryProject({ token: activeToken, owner: repository.owner, repo: repository.name, branch: repository.defaultBranch ?? "main" });
       const now = new Date();
       const entries: BookEntry[] = entriesForRepository(found, { name: repository.name }, base, { newId: () => crypto.randomUUID(), now });
-      patchSettings({ books: [...settings.books, ...entries] });
-      await save();
-      navigate(entries.length === 1 || !found.manifest ? `/app/books/${entries[0].id}` : projectPageHref(entries[0].id));
+      // A repository the library has already is one working copy: only what it lacks is added, to the project that owns it.
+      const { added, existing } = connectToLibrary(settings.books, entries);
+      if (added.length) {
+        patchSettings({ books: [...settings.books, ...added] });
+        await save();
+      }
+      const shown = [...existing, ...added];
+      navigate(shown.length === 1 || !found.manifest ? `/app/books/${shown[0].id}` : projectPageHref(projectKeyOf(shown[0])));
     } catch (err) {
       setCreateError(String(err));
     } finally {

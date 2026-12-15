@@ -10,8 +10,8 @@ import { attachLocalBookToGitHub } from "@/repository/repositoryService";
 import { BookRepositoryError, deleteEmptyBookRepository, isBookRepositoryError, type BookRepositoryProgress, type CreateCompleteBookRepositoryResult } from "@/github/bookRepository";
 import { defaultGitHubRepositoryChoices, ownerOf, preflightLogin, useGitHubPreflight, type GitHubRepositoryChoices } from "@/components/book/GitHubRepositoryPanel";
 import { credentialCacheKey, type RepositoryDecision } from "@/github/repositoryPickerModel";
-import { projectPageHref } from "@/project/projectCatalog";
-import { entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
+import { projectKeyOf, projectPageHref } from "@/project/projectCatalog";
+import { connectToLibrary, entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
 import { attachedProjectEntries } from "@/project/projectAttach";
 import { useProtectedReaderSetup } from "@/components/book/useProtectedReaderSetup";
 
@@ -52,9 +52,13 @@ export function useAttachToGitHub(book: BookEntry) {
         const base = { owner: repository.owner, repo: repository.name, tokenIndex: book.tokenIndex ?? null, bookToken: book.bookToken, bookTokenLabel: book.bookTokenLabel, useGitHubConnection: book.useGitHubConnection };
         const found = await fetchRepositoryProject({ token, owner: repository.owner, repo: repository.name, branch: repository.defaultBranch ?? "main" });
         const entries = entriesForRepository(found, { name: repository.name }, base, { newId: () => crypto.randomUUID(), now: new Date() });
-        patchSettings({ books: [...settings.books, ...entries] });
-        await save();
-        navigate(entries.length === 1 || !found.manifest ? `/app/books/${entries[0].id}` : projectPageHref(entries[0].id));
+        const { added, existing } = connectToLibrary(settings.books, entries);
+        if (added.length) {
+          patchSettings({ books: [...settings.books, ...added] });
+          await save();
+        }
+        const shown = [...existing, ...added];
+        navigate(shown.length === 1 || !found.manifest ? `/app/books/${shown[0].id}` : projectPageHref(projectKeyOf(shown[0])));
         return;
       }
       const existing = decision.mode === "existing";

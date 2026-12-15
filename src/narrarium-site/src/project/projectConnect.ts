@@ -1,7 +1,8 @@
 import { readProjectManifest, type ProjectManifest } from "narrarium-engine";
 import { createTrackedGitHubClient } from "@/repository/githubRequest";
 import type { BookEntry } from "@/types/settings";
-import { entriesForPlan, type ProjectEntryBase } from "@/project/projectActions";
+import { entriesForPlan, entryBaseOf, type ProjectEntryBase } from "@/project/projectActions";
+import { projectKeyOf, projectOwnerEntry } from "@/project/projectCatalog";
 import { entitiesOfManifest } from "@/project/projectLibrary";
 
 /**
@@ -47,4 +48,20 @@ export function entriesForRepository(found: { manifest: ProjectManifest | null; 
   const entries = entriesForConnectedProject(found.manifest, base, options);
   if (!entries.length) throw new ProjectConnectError(["project.md lists no book and no saga"]);
   return entries;
+}
+
+const sameRepository = (left: { owner: string; repo: string }, right: { owner: string; repo: string }) => Boolean(left.owner && left.repo) && left.owner.toLowerCase() === right.owner.toLowerCase() && left.repo.toLowerCase() === right.repo.toLowerCase();
+
+/**
+ * What a repository that the library already has adds to it: only the books and sagas it lacks, as entries of the project that already owns the working copy
+ * (one repository is one working copy: connecting it again never makes a second one). `existing` are the library's entries of that repository, `added` the new ones;
+ * a repository that is not in the library yet adds every entry as it is.
+ */
+export function connectToLibrary(books: readonly BookEntry[], entries: readonly BookEntry[]): { added: BookEntry[]; existing: BookEntry[] } {
+  const existing = books.filter((book) => entries.some((entry) => sameRepository(book, entry)));
+  if (!existing.length) return { added: [...entries], existing: [] };
+  const owner = projectOwnerEntry(existing, projectKeyOf(existing[0])) ?? existing[0];
+  const known = (entry: BookEntry) => existing.some((book) => (book.kind === "saga") === (entry.kind === "saga") && (entry.bookUid && book.bookUid ? book.bookUid === entry.bookUid : (book.root ?? "") === (entry.root ?? "")));
+  const added = entries.filter((entry) => !known(entry)).map((entry) => ({ ...entry, ...entryBaseOf(owner), projectId: projectKeyOf(owner) }) as BookEntry);
+  return { added, existing };
 }
