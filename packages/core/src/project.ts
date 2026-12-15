@@ -439,6 +439,9 @@ export async function initializeProjectRepo(
 ): Promise<{ rootPath: string; bookRootPath: string; folder: string; created: string[] }> {
   const root = path.resolve(rootPath);
   const created: string[] = [];
+  if ((await readIfPresent(path.join(root, PROJECT_FILE))) === null && (await readIfPresent(path.join(root, BOOK_FILE))) !== null) {
+    throw new Error(`${root} is a book repository of the older layout (${BOOK_FILE} at the root): a project would be written next to it and leave both layouts in one repository. Create the project in an empty folder.`);
+  }
   const tooling = await initializeProjectTooling(root, { createSkills: options.createSkills });
   created.push(...tooling.created);
 

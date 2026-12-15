@@ -374,3 +374,15 @@ test("upgradeProjectRepo reports what it created as paths inside the project, an
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a project is never written into a repository that is a book at its root (it would leave two layouts side by side)", async () => {
+  const root = await temp();
+  try {
+    await initializeBookRepo(root, { title: "Plain" });
+    await assert.rejects(() => initializeProjectRepo(root, { title: "Names" }), /older layout/);
+    assert.equal(await exists(path.join(root, "project.md")), false);
+    assert.equal(await exists(path.join(root, "books")), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
