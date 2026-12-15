@@ -44,7 +44,9 @@ const background = () => runtime.syncInBackground(BOOK.id);
 const lose = () => runtime.abandonBackgroundSyncs();
 const reconnect = () => runtime.afterReconnect({ shared: false, leader: false, id: "stream" });
 const sync = () => autopilotRuntime.syncWithServer(BOOK.id);
-const manifestAsked = (times: number) => vi.waitFor(() => expect(server.count("manifest")).toBe(times));
+// What is awaited is an event (the request reached the server): the wait is bounded by the test timeout, not by vitest's 1 s default, which a busy machine (the first sync also loads its modules) overruns.
+const WAIT = { timeout: 10_000 };
+const manifestAsked = (times: number) => vi.waitFor(() => expect(server.count("manifest")).toBe(times), WAIT);
 
 beforeAll(async () => {
   await loadAutopilotTranslations();
@@ -159,7 +161,7 @@ describe("a sync nobody asked for, when the connection it was sent on dies", () 
     local.write("notes.md", "my edit");
     server.hang("commitFiles", 2);
     const running = background();
-    await vi.waitFor(() => expect(server.count("commitFiles")).toBe(2));
+    await vi.waitFor(() => expect(server.count("commitFiles")).toBe(2), WAIT);
     lose();
     await running;
     expect(server.abandoned).toBe(1);
