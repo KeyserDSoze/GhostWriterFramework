@@ -71,6 +71,15 @@ test("tools take a project root plus bookFolder, and a book repository as before
     const validated = await call(client, "validate_book", { rootPath: project, bookFolder: "books/book_002" });
     assert.equal(validated.isError, false, validated.text);
 
+    // the book repository tool never writes a layout-1 book into a project, nor into one of its book folders
+    for (const rootPath of [project, path.join(project, "books", "book_002")]) {
+      const hybrid = await call(client, "init_book_repo", { rootPath, title: "Hybrid", language: "en" });
+      assert.equal(hybrid.isError, true, `init_book_repo on ${rootPath}`);
+      assert.match(hybrid.text, /add_project_book/);
+    }
+    assert.equal(await exists(path.join(project, "book.md")), false);
+    assert.equal(await exists(path.join(project, "books", "book_002", ".github")), false);
+
     // layout 1: the repository is the book, and a bookFolder has nothing to choose
     await call(client, "init_book_repo", { rootPath: flat, title: "Plain", language: "en" });
     const plain = await call(client, "create_chapter", { rootPath: flat, number: 1, title: "Opening" });

@@ -348,6 +348,12 @@ server.tool(
     createSkills: z.boolean().default(true),
   },
   async ({ rootPath, title, author, language, createSkills }) => {
+    // A book repository next to (or inside) a project's own files would leave a second, hybrid layout: refuse and say what to use.
+    const resolvedRoot = path.resolve(rootPath);
+    const insideProject = path.basename(path.dirname(resolvedRoot)) === "books" && (await detectLayout(path.dirname(path.dirname(resolvedRoot)))).schema !== 1;
+    if (insideProject || (await detectLayout(resolvedRoot)).schema !== 1) {
+      throw new Error(`${resolvedRoot} is, or is inside, a Narrarium project (project.md): init_book_repo writes a book repository of layout 1 and would leave book files next to project.md. Use add_project_book with rootPath = the project folder to add a book, or init_project for a new repository.`);
+    }
     const result = await initializeBookRepo(rootPath, {
       title,
       author,
@@ -440,15 +446,15 @@ server.tool(
 Use this tool when the user asks how to set up the framework, how to upgrade, or how to install Narrarium.
 
 ## Creating a new book
-Run from any empty folder:
+Every new repository is a project (\`project.md\`, the first book in \`books/book_001\`, the tooling once at the root). Run from any empty folder:
 \`\`\`
 npx create-narrarium-book . --title "My Book" --language en --author "Author Name"
 \`\`\`
 Answer **y** when npx asks to install the package.
 Add \`--with-reader\` to also scaffold the Astro reader site.
 
-## Upgrading an existing book repo
-Run from the **book root** (the folder that contains \`book.md\`):
+## Upgrading an existing repo
+Run from the **repository root** (the folder that contains \`project.md\`; for an older repository, the folder that contains \`book.md\`):
 \`\`\`
 npx create-narrarium-book . --upgrade
 \`\`\`
@@ -463,7 +469,7 @@ npm install
 ## Notes
 - The workflow file \`.github/workflows/deploy-reader-pages.yml\` is **never overwritten** on upgrade — your password secret and any manual edits are preserved.
 - The MCP server config (\`.vscode/mcp.json\`, \`opencode.jsonc\`) is also never overwritten.
-- Reader personas are seeded automatically on first create or upgrade if the \`personas/\` folder is empty.`,
+- Reader personas are seeded automatically on first create or upgrade if a book's \`personas/\` folder is empty.`,
   {
     projectName: z.string().optional(),
     title: z.string().optional(),
@@ -483,7 +489,7 @@ npm install
       const lines = [
         "## Upgrade steps",
         "",
-        "1. Open a terminal in the **book root** (the folder that contains `book.md`).",
+        "1. Open a terminal in the **repository root** (the folder that contains `project.md`; for an older repository, the folder that contains `book.md`).",
         "2. Run:",
         "   ```",
         `   ${upgradeCmd}`,
@@ -502,7 +508,7 @@ npm install
         "",
         "## What the upgrade does",
         "- Refreshes managed scaffold files (copilot instructions, OpenCode commands, plugins, skills).",
-        "- Seeds default reader personas if `personas/` is empty.",
+        "- Seeds default reader personas if a book's `personas/` is empty.",
         "- Migrates any legacy markdown links in chapter prose to plain-text canon mentions.",
         "- **Never overwrites** `.github/workflows/deploy-reader-pages.yml`, `.vscode/mcp.json`, or `opencode.jsonc`.",
         "",

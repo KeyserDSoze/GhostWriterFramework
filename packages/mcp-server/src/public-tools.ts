@@ -212,12 +212,12 @@ export function buildSetupInstructions(options: {
     .filter(Boolean)
     .join(" ");
 
-  const readerCommand = `npx narrarium-astro-reader ${readerDir} --book-root .. --package-name ${slugify(projectName)}-reader`;
+  const readerCommand = `npx narrarium-astro-reader ${readerDir} --book-root ../books/book_001 --package-name ${slugify(projectName)}-reader`;
 
   return [
     `Narrarium setup for ${projectName}`,
     "",
-    "1. Scaffold the book repository:",
+    "1. Scaffold the repository (a project: project.md, the first book in books/book_001, the tooling once at the root):",
     createBookCommand,
     "",
     "2. Move into the repository:",
@@ -241,6 +241,11 @@ export function buildSetupInstructions(options: {
 export function buildRepositorySpecSummary(): string {
   return [
     "Narrarium repository structure",
+    "",
+    "A repository is a project (layout 2): project.md at the root lists its books (books/book_001/, books/book_002/, …) and its sagas (sagas/saga_001/, …).",
+    "Everything below lives inside a book folder (books/book_001/); the paths are relative to it. With the Narrarium MCP tools pass rootPath = the repository and bookFolder = the book folder (book_001, books/book_001 or the book uid; omitted: the only book).",
+    "At the repository root only the tooling stays: project.md, README.md, .github/, .opencode/, .claude/, .vscode/, reader/, scripts/, opencode.jsonc, package.json. manuscript.yaml and build/ are each book's.",
+    "A repository without project.md and with book.md at the root is the older layout 1; its tools take that folder as rootPath and no bookFolder.",
     "",
     "- book.md",
     "- ghostwriters/<slug>.md for complete prose profiles selected by frontmatter",

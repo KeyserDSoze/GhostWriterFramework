@@ -495,6 +495,9 @@ Keep physicality close to the speaking body.
 
     assert.match(setupText, /npx create-narrarium-book/);
     assert.match(specText, /Narrarium repository structure/);
+    assert.match(specText, /project\.md/);
+    assert.match(specText, /bookFolder/);
+    assert.match(setupText, /--book-root \.\.\/books\/book_001/);
     assert.match(specText, /ghostwriters\/<slug>\.md/);
     assert.doesNotMatch(specText, /always use writing-style\.md/);
     assert.match(assetText, /Created asset prompt/);
