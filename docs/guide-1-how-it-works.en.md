@@ -8,7 +8,7 @@ Narrarium is a **fully front-end application**. There is no server of ours that 
 
 The "back-end" is made of two pieces that you provide:
 
-- **GitHub** = where the book lives. Each book is a GitHub repository made of Markdown files (chapters, paragraphs, characters, locations, secrets, scripts, drafts, and so on). Every change is a real commit on the repository.
+- **GitHub** = where the book lives. Each book lives in a GitHub repository (a *project*: one book, or several books and a saga) made of Markdown files, one folder per book (chapters, paragraphs, characters, locations, secrets, scripts, drafts, and so on). Every change is a real commit on the repository.
 - **Drive (Google Drive or OneDrive)** = where your settings and personal app data live: configuration, keys, Copilot chats, copy history, costs. Which one is used depends on the account you sign in with (Google → Google Drive, Microsoft → OneDrive).
 
 You **bring your own LLM (AI model)**: in settings you add your integration (OpenAI or Azure OpenAI) with your own key. Narrarium does not ship a model — it uses yours.
