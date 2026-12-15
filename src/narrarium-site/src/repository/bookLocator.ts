@@ -88,6 +88,19 @@ export function workingCopyOwnerId(book: { id: string; projectId?: string }): st
   return book.projectId ?? book.id;
 }
 
+/**
+ * What a registration on the personal server says of where the book lives in its repository: the folder, the uid and the entry that owns the working copy. Nothing for a book at the root of its
+ * own repository, so that its registration is what it always was; the server resolves the only book of a project by itself, but a project of several books needs all three.
+ */
+export function serverLayoutOf(book: { id: string; root?: string; projectId?: string; bookUid?: string }): { root?: string; projectId?: string; bookUid?: string } {
+  const root = bookRoot(book);
+  return {
+    ...(root ? { root } : {}),
+    ...(book.bookUid ? { bookUid: book.bookUid } : {}),
+    ...(root && book.projectId && book.projectId !== book.id ? { projectId: book.projectId } : {}),
+  };
+}
+
 /** The entries of a repository (files, tree nodes) that belong to a book, with book-relative paths; the same entries, untouched, for a book at the root. */
 export function scopeToBookRoot<T extends { path?: string }>(entries: readonly T[], root: string): T[] {
   if (!root) return [...entries];

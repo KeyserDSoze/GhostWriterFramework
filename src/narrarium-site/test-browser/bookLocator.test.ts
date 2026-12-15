@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookCacheKey, bookLocatorOf, bookPathOf, bookPathsOf, bookRoot, inBook, inBookDir, inProject, inRoot } from "@/repository/bookLocator";
+import { bookCacheKey, bookLocatorOf, bookPathOf, bookPathsOf, bookRoot, inBook, inBookDir, inProject, inRoot, serverLayoutOf } from "@/repository/bookLocator";
 
 describe("the book locator", () => {
   it("is the identity for a book at the root of its repository, whatever the path", () => {
@@ -43,5 +43,12 @@ describe("the book locator", () => {
   it("leaves the files of the project itself where they are", () => {
     expect(inProject("project.md")).toBe("project.md");
     expect(inProject("sagas/saga_001/saga.md")).toBe("sagas/saga_001/saga.md");
+  });
+
+  it("tells the server where a book lives, and nothing for a book at the root", () => {
+    expect(serverLayoutOf({ id: "a" })).toEqual({});
+    expect(serverLayoutOf({ id: "a", root: "", projectId: "a" })).toEqual({});
+    expect(serverLayoutOf({ id: "b", root: "books/book_002", projectId: "a", bookUid: "bk-b" })).toEqual({ root: "books/book_002", projectId: "a", bookUid: "bk-b" });
+    expect(serverLayoutOf({ id: "a", root: "books/book_001", projectId: "a" })).toEqual({ root: "books/book_001" });
   });
 });

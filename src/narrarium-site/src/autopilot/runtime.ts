@@ -1,5 +1,5 @@
 import { AUTOPILOT_LOCK_PREFIX } from "@/branches/locks";
-import { workingCopyOwnerId } from "@/repository/bookLocator";
+import { serverLayoutOf, workingCopyOwnerId } from "@/repository/bookLocator";
 import {
   AutopilotBusyError,
   AutopilotSession,
@@ -1831,7 +1831,7 @@ export class BrowserAutopilotRuntime {
     }
     // The publication above can take a while: the server proves itself again before it receives the book (and the token).
     const { client } = await this.requireServer();
-    const summary = await client.registerBook(book.id, { title: book.name, storage, ...(githubToken ? { githubToken } : {}), ...(githubAuth ? { githubAuth } : {}) });
+    const summary = await client.registerBook(book.id, { title: book.name, storage, ...(storage.kind === "github" ? serverLayoutOf(book) : {}), ...(githubToken ? { githubToken } : {}), ...(githubAuth ? { githubAuth } : {}) });
     if (storage.kind === "local") {
       // Files the server already has and that differ from these are not overwritten: the author settles them first.
       const outcome = await this.syncNow(bookId, { message: "Upload from Narrarium", throwOnError: true });
