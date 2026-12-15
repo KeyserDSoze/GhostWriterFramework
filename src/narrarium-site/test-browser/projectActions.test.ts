@@ -223,3 +223,25 @@ describe("healLibrary adds what the library lacks with the saga cache", () => {
     expect(healing.added.every((entry) => entry.sagaId === saga.id && entry.projectId === saga.projectId)).toBe(true);
   });
 });
+
+describe("the first book of a saga-only project over the real working copy (IndexedDB)", () => {
+  beforeEach(async () => {
+    await resetLocalWorkspace();
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [] } });
+  });
+
+  it("brings the tooling (code and dot files included) into the working copy, as new files that a sync would publish", async () => {
+    const ports = browserProjectPorts({ save: vi.fn(async () => true) });
+    const created = await createProject(ports, { storage: "local-only", title: "Names", language: "en", saga: { title: "Names" } });
+    const outcome = await addBookToProject(ports, created.entries[0], { title: "Alessandro", sagaUid: created.entries[0].bookUid });
+    expect(outcome.status).toBe("done");
+    const { listLocalFiles, getLocalRepository } = await import("@/repository/localRepository");
+    const { captureRepositoryOperationScope } = await import("@/repository/repositoryOperationScope");
+    const meta = await getLocalRepository("", "", created.entries[0].activeBranch!, captureRepositoryOperationScope());
+    const paths = (await listLocalFiles(meta!.id)).map((file) => file.path);
+    expect(paths).toContain("package.json");
+    expect(paths.some((path) => path.startsWith("reader/"))).toBe(true);
+    expect(paths).toContain("books/book_001/book.md");
+    expect(paths.some((path) => /^books\/book_001\/manuscript\.yaml$/.test(path))).toBe(true);
+  });
+});
