@@ -177,6 +177,13 @@ export function AddBookPage() {
       const books = [{ title, startPreset: startSize ?? undefined, startFiles: startSize ? presetOutlineFiles(startSize) : undefined }];
       if (storageMode === "local-only") {
         const created = await createProject(browserProjectPorts({ save }), { storage: "local-only", title, language: settings.ui.language, books });
+        if (created.warning) {
+          // The book is made on this device; the library is saved with the next save. Stay, say so and offer the book.
+          setCreateError(t("project.add.libraryNotSaved", { reason: created.warning }));
+          setAddedToProject({ title, project: title, bookId: created.entries[0].id });
+          setNewBookTitle("");
+          return;
+        }
         navigate(`/app/books/${created.entries[0].id}`);
         return;
       }

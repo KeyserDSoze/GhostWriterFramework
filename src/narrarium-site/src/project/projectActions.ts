@@ -165,6 +165,8 @@ export interface CreatedProject {
   entities: PlannedEntity[];
   /** The files written, by repository path. */
   created: string[];
+  /** The project exists on this device but the library could not be saved: its entries are in the library as it is now and are saved with the next save. */
+  warning?: string;
 }
 
 /**
@@ -182,8 +184,14 @@ export async function createProject(ports: ProjectPorts, input: CreateProjectInp
   const base: ProjectEntryBase = { storageMode: "local-only", localRepositoryId, owner: "", repo: "", tokenIndex: null, activeBranch: `local:${localRepositoryId}` };
   const entries = entriesForPlan(plan.entities, base, { projectTitle: plan.manifest.title, newId: ports.newId, now });
   await ports.createLocalRepository(entries[0], plan.files);
-  await ports.addBooks(entries);
-  return { projectId: entries[0].projectId as string, entries, entities: plan.entities, created: plan.files.map((file) => file.path) };
+  const done = { projectId: entries[0].projectId as string, entries, entities: plan.entities, created: plan.files.map((file) => file.path) };
+  // The repository is made: a library that cannot be saved is said, not thrown, so that the project is not made a second time by a retry.
+  try {
+    await ports.addBooks(entries);
+  } catch (error) {
+    return { ...done, warning: reasonOf(error) };
+  }
+  return done;
 }
 
 // ─── A project that exists ──────────────────────────────────────────────────

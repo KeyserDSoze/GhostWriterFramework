@@ -63,6 +63,17 @@ describe("createProject", () => {
   });
 });
 
+describe("createProject when the library cannot be saved", () => {
+  it("the project is made: it is returned with a warning, not thrown, so that a retry does not make it twice", async () => {
+    const { ports, store } = fakePorts();
+    ports.addBooks = async () => { throw new Error("disk full"); };
+    const created = await createProject(ports, { storage: "local-only", title: "Solo", language: "en", books: [{ title: "Solo" }] });
+    expect(created.warning).toBe("disk full");
+    expect(created.entries).toHaveLength(1);
+    expect(await store().read("project.md")).not.toBeNull();
+  });
+});
+
 describe("addBookToProject and addSagaToProject", () => {
   let fixture: ReturnType<typeof fakePorts>;
   beforeEach(() => { fixture = fakePorts(); });
