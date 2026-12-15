@@ -52,7 +52,7 @@ export function bookPathOf(book: BookRootCarrier | null | undefined, repoPath: s
   return stripRoot(bookRoot(book), repoPath);
 }
 
-/** Whether a repository path is inside a folder of the book (`drafts/`): the folder is looked for under the book's root, not at the root of the repository. */
+/** Whether a repository path is inside a folder of the book (its folder name with a trailing slash): the folder is looked for under the book's root, not at the root of the repository. */
 export function isInBookFolder(book: BookRootCarrier | null | undefined, repoPath: string, folder: string): boolean {
   return bookPathOf(book, repoPath)?.startsWith(folder) ?? false;
 }
