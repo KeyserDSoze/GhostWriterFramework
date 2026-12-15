@@ -2,11 +2,13 @@
 
 Narrarium treats a repository as the source of truth for a book project.
 
-## Root structure
+Every new repository is a **project**: `project.md` at the root lists the books (`books/book_001/`, `books/book_002/`, …) and the sagas (`sagas/saga_001/`, …) it holds, and the tooling (`.github/`, `.opencode/`, `.claude/`, `.vscode/`, `reader/`, `scripts/`, `opencode.jsonc`, `package.json`) is written once at the root. A single book is a project with one book. See [Projects (layout 2)](#layout-2-projects) for the whole shape. The tree below is what **one book folder** holds (`books/book_001/`): every path in it is relative to that folder, except the tooling entries (`.opencode/`, `.claude/`) at its end, which sit at the project root. A repository without `project.md` and with `book.md` at the root is the older layout 1, which is still read; nothing creates it any more.
+
+## Book folder structure
 
 ```text
 book.md
-saga.md            (only in the repository of a saga)
+saga.md            (only in the folder of a saga, sagas/saga_001/)
 context.md
 ideas.md
 story-design.md
@@ -54,11 +56,6 @@ conversations/
   RESUME.md
   CONTINUATION.md
   sessions/
-.opencode/
-  commands/
-    resume-book.md
-  plugins/
-    conversation-export.js
 resumes/
   total.md
   chapters/
@@ -169,23 +166,34 @@ assets/
   timelines/events/
   secrets/
   chapters/
-.opencode/skills/narrarium-book/SKILL.md
+manuscript.yaml     (the manuscript export settings of this book)
+build/              (the exported manuscript; written by the export)
+```
+
+The repository tooling is not in the book folder; it sits at the project root:
+
+```text
+.opencode/
+  commands/
+    resume-book.md
+  plugins/
+    conversation-export.js
+  skills/narrarium-book/SKILL.md
 .claude/skills/narrarium-book/SKILL.md
+.github/copilot-instructions.md
 ```
 
 ## Layout 2: projects
 
-Everything above describes **layout 1**: the repository root is the book (`book.md` at the root). It stays the default and every tool keeps working on it.
-
-**Layout 2** makes the repository a *project*. `project.md` at the root (`type: project`, `schema_version: 2`, `uid: pj-…`) lists the books and sagas it holds; each book is the whole of what layout 1 has at the root, one folder down:
+A repository is a *project*. `project.md` at the root (`type: project`, `schema_version: 2`, `uid: pj-…`) lists the books and sagas it holds; each book is the whole of the tree above, in its own folder:
 
 ```text
 project.md                    the manifest: title, language, books[], sagas[] (uid, folder, title), removed[]
 README.md
-.github/  .opencode/  .claude/  .vscode/  reader/  package.json  opencode.jsonc  manuscript.yaml
+.github/  .opencode/  .claude/  .vscode/  reader/  package.json  opencode.jsonc
 scripts/                      tooling only (build_manuscript.py, run-manuscript.mjs, sync-script-ledger.mjs)
 books/
-  book_001/                   book.md (with `uid: bk-…`), chapters/, characters/, … outline/, autopilot/, editorial/, memory/ …
+  book_001/                   book.md (with `uid: bk-…`), chapters/, characters/, … outline/, autopilot/, editorial/, memory/ …, manuscript.yaml, build/
   book_002/
 sagas/
   saga_001/                   saga.md, book.md (kind: saga) and the shared canon
@@ -193,10 +201,13 @@ canon/                        reserved, not read
 ```
 
 - The folder of a book is `book_NNN` (three digits at least), never renamed and never reused; the title lives in the manifest (a cache of the book's own `book.md`, which is the truth).
-- A repository **without** `project.md` is layout 1. A `project.md` this version cannot read whole, or of a newer `schema_version`, is never treated as layout 1 and never rewritten.
+- `manuscript.yaml` and `build/` are each book's, inside its folder: nothing creates a `manuscript.yaml` at the project root. `node scripts/run-manuscript.mjs --book book_001` exports one book (`--book` is needed when the project has several).
+- A repository **without** `project.md` is the older layout 1 (the repository root is the book: `book.md` at the root): it is still read and every tool keeps working on it, but nothing creates it any more. A `project.md` this version cannot read whole, or of a newer `schema_version`, is never treated as layout 1 and never rewritten.
 - Every function of `narrarium` that takes a `rootPath` takes the **book folder**: `validateBook(path.join(repo, "books/book_001"))`. `detectLayout(repo)`, `resolveBookRoot(repo, { book })` (a folder, `books/<folder>` or a uid; the only book when omitted; an error listing the books when ambiguous), `listProjectBooks`, `validateProject` / `doctorProject` (the manifest against the tree, then each book), `initializeProjectRepo`, `addBookToProjectRepo` and `upgradeProjectRepo` are the project-level helpers.
 - The MCP tools take the project as `rootPath` and the book as `bookFolder`.
-- `create-narrarium-book --layout 2` scaffolds a project; the reader's `NARRARIUM_BOOK_ROOT` (and the Pages workflow's) is `../books/book_001`.
+- `create-narrarium-book` scaffolds a project (the `--layout` option was removed); the reader's `NARRARIUM_BOOK_ROOT` (and the Pages workflow's) is `../books/book_001`. `--upgrade` of a project upgrades the tooling once at the root and each book in its own folder, and keeps the reader on the book it shows.
+- The agent texts (`.github/copilot-instructions.md`, the `narrarium-book` skill, `/resume-book`) written for a project say that the paths they name are inside a book folder and that the MCP tools take `bookFolder`.
+- The `narrarium-sdk` providers (`GitHubRemoteProvider`, `AzureDevOpsRemoteProvider`, and the .NET ones) read one book of a project through the connection profile's `root` (`books/book_001`); without it a project is refused rather than loaded as an empty book.
 - The shape and the rules of `project.md` are the engine's (`narrarium-engine`, `project/manifest.ts`); `narrarium` repeats the minimum it needs because the engine depends on it. The design is in `docs-internal/repo-structure-spec.md`.
 
 ## Naming rules
@@ -339,9 +350,9 @@ Mara climbs to the lamp room at dusk and finds the logbook torn out.
 
 ## Editorial work, sagas and quality
 
-The editorial work of a book (its runs, the drafts they leave, the memory of the room, the auditors, the sandboxes) lives in the book's own repository, syncs like every file, and never changes the final text or the Synopsis by itself.
+The editorial work of a book (its runs, the drafts they leave, the memory of the room, the auditors, the sandboxes) lives in the book's own folder of the repository, syncs like every file, and never changes the final text or the Synopsis by itself.
 
-- `book.md` may carry `uid: bk-…` (the stable identity of the book) and `saga: saga:<uid>` (the saga it belongs to, one at a time). The repository of a saga has `book.md` with `kind: saga`, `saga.md` (the manifest: `type: saga`, `id: saga:<uid>`, `uid: sg-…`, `schema_version`, `title`, `language`, the volumes in `books` with `reading_order`, `publication_order`, `chronology`, `status`, `role` and `added_at`, and `removed`) and the canon the volumes share in the usual folders. A book without `saga` is a book as it always was. See [Sagas](sagas.md).
+- `book.md` may carry `uid: bk-…` (the stable identity of the book) and `saga: saga:<uid>` (the saga it belongs to, one at a time). The folder of a saga (`sagas/saga_001/`; an older saga repository has the same files at its root) has `book.md` with `kind: saga`, `saga.md` (the manifest: `type: saga`, `id: saga:<uid>`, `uid: sg-…`, `schema_version`, `title`, `language`, the volumes in `books` with `reading_order`, `publication_order`, `chronology`, `status`, `role` and `added_at`, and `removed`) and the canon the volumes share in the usual folders. A book without `saga` is a book as it always was. See [Sagas](sagas.md).
 - `editorial/runs/<run-id>/run.json` (`type: editorial-run`, `schemaVersion: 2`, JSON; a file of schema 1 is migrated when it is read): the state of an editorial run, its configuration, its rounds with every contribution and the Director's decisions, its steps, usage, regressions, research and lease. Next to it, one file per version: `base.json`, `cand-r<N>.json`, and `cand-r<N>f.json` for the final version of a forced final decision; and `checkpoints/<scope>/<requestId>.json`, the replies of a phase not saved yet (see [Checkpoints](checkpoints.md)). See [Editorial engine](editorial-engine.md).
 - `editorial/candidates/synopsis/<id>.md` (`type: synopsis-candidate`): a draft of an entry of the Synopsis, of the description or of a new entry, made on the active file it names (`base_hash`, `base_digest`) and outside `outline/`, so that no reader of the Synopsis takes it for an entry. See [Editorial memory](editorial-memory.md#versions).
 - `editorial/candidates/prose/<id>/` (`candidate.md`, one `<NNN-slug>.md` per scene with its `base_hash`, and `chapter.md` when it proposes the chapter's own text): a proposal of a chapter's prose, never in `drafts/` (D11). Using it keeps the frontmatter of each final and archives its previous text in `history/prose/<chapter>/<slot>/<when>.md`; a proposal made for the working draft archives the draft it replaces in `history/drafts/<chapter>/<slot>/<when>.md`. Proposals an older version left in `drafts/` (with `candidate:`) are moved out on request. See [Writing](writing.md).
@@ -569,6 +580,7 @@ Treat `state_changes` as the chapter delta, not as a full-world snapshot.
 
 ## Operational rules for the agent
 
+- in a project, pass `rootPath` = the repository and `bookFolder` = the book (`book_001`, `books/book_001` or its uid) to every MCP tool that takes a `rootPath`; every path named in these rules is inside the book folder; `list_project_books` lists the books; never run `init_book_repo` in a project (`add_project_book` adds a book)
 - search the repository before inventing canon
 - use `start_wizard` for guided creation when the brief is incomplete and multiple fields still need collecting
 - use `character_wizard` before `create_character` when character information is incomplete
@@ -579,7 +591,7 @@ Treat `state_changes` as the chapter delta, not as a full-world snapshot.
 - use `chapter_writing_context` and `paragraph_writing_context` before drafting polished prose from rough material
 - use `resume_book_context` or `/resume-book` when restarting from exported conversation history
 - use `create_chapter_from_draft` and `create_paragraph_from_draft` when promoting rough material into final story files
-- use `sync_plot` to refresh the root plot map after story progression, reveal timing, or timeline changes
+- use `sync_plot` to refresh the book's plot map after story progression, reveal timing, or timeline changes
 - use `location_wizard`, `faction_wizard`, `item_wizard`, and `secret_wizard` before creating rich canon files when briefs are incomplete
 - use `query_canon` when the agent needs an answer like where someone is, what they know, who holds a secret, when something first appears, or how a relationship/condition/open loop changes across a chapter range
 - see `docs/query-canon.md` for a dedicated guide with examples, scope controls, and limits
