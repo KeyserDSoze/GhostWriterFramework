@@ -80,4 +80,62 @@ public sealed class GitHubBookRemoteProviderTests
         Assert.Contains("context.md", push.ChangedPaths);
         Assert.Contains(handler.Requests, request => request.Method == HttpMethod.Post && request.Url == "https://api.github.com/repos/owner/book/git/trees");
     }
+
+    [Fact]
+    public async Task GitHub_provider_reads_and_writes_one_book_of_a_project_through_the_profile_root()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.AddJson(HttpMethod.Get, "https://api.github.com/repos/owner/book/git/ref/heads%2Fmain", new { @ref = "refs/heads/main", @object = new { sha = "commit-1" } });
+        handler.AddJson(HttpMethod.Get, "https://api.github.com/repos/owner/book/git/commits/commit-1", new { sha = "commit-1", tree = new { sha = "tree-1" } });
+        handler.AddJson(HttpMethod.Get, "https://api.github.com/repos/owner/book/git/trees/tree-1?recursive=1", new
+        {
+            sha = "tree-1",
+            truncated = false,
+            tree = new[]
+            {
+                new { path = "project.md", mode = "100644", type = "blob", sha = "blob-project" },
+                new { path = ".opencode/commands/resume-book.md", mode = "100644", type = "blob", sha = "blob-command" },
+                new { path = "books/book_001/book.md", mode = "100644", type = "blob", sha = "blob-book" },
+                new { path = "books/book_002/book.md", mode = "100644", type = "blob", sha = "blob-other" },
+            },
+        });
+        handler.AddJson(HttpMethod.Get, "https://api.github.com/repos/owner/book/git/blobs/blob-book", new
+        {
+            sha = "blob-book",
+            encoding = "base64",
+            content = Convert.ToBase64String(Encoding.UTF8.GetBytes("---\ntype: book\nid: book\ntitle: Names\nlanguage: it\ncanon: draft\n---\n\n# Premise\n")),
+        });
+        handler.AddJson(HttpMethod.Post, "https://api.github.com/repos/owner/book/git/trees", new { sha = "tree-2" });
+        handler.AddJson(HttpMethod.Post, "https://api.github.com/repos/owner/book/git/commits", new { sha = "commit-2" });
+        handler.AddJson(HttpMethod.Patch, "https://api.github.com/repos/owner/book/git/refs/heads%2Fmain", new { @ref = "refs/heads/main", @object = new { sha = "commit-2" } });
+
+        var provider = new GitHubBookRemoteProvider(new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") });
+        var profile = new GitHubBookConnectionProfile
+        {
+            Id = "profile",
+            Name = "Book",
+            Owner = "owner",
+            Repository = "book",
+            Branch = "main",
+            Token = "token",
+            IsDefault = true,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.LoadBookAsync(profile));
+        Assert.Contains("books/book_001", error.Message);
+
+        var rooted = profile with { Root = "books/book_001" };
+        var snapshot = await provider.LoadBookAsync(rooted);
+        Assert.Equal("Names", snapshot.Book?.Frontmatter["title"]?.GetValue<string>());
+        Assert.Equal(["book.md"], snapshot.DocumentsByPath.Keys.ToArray());
+        Assert.DoesNotContain(handler.Requests, request => request.Url.EndsWith("blob-other", StringComparison.Ordinal));
+
+        var workspace = new BookWorkspace(snapshot);
+        workspace.UpsertMarkdown("notes.md", "# Notes\n");
+        await provider.CommitAndPushAsync(rooted, snapshot, workspace, new BookCommitRequest { Message = "Add notes" });
+        var treeRequest = handler.Requests.Single(request => request.Method == HttpMethod.Post && request.Url.EndsWith("/git/trees", StringComparison.Ordinal));
+        Assert.Contains("\"path\":\"books/book_001/notes.md\"", treeRequest.Body);
+    }
 }

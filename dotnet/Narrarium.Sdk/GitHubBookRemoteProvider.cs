@@ -45,11 +45,15 @@ public sealed class GitHubBookRemoteProvider : IBookRemoteProvider
             throw new InvalidOperationException($"GitHub tree response was truncated for {gitHub.Owner}/{gitHub.Repository} at {gitHub.Branch}.");
         }
 
+        BookRoot.AssertForRepository(tree.Tree.Select(static entry => entry.Path), gitHub.Root, $"{gitHub.Owner}/{gitHub.Repository}");
         var documents = new List<RemoteMarkdownDocument>();
-        foreach (var entry in tree.Tree
-            .Where(static entry => string.Equals(entry.Type, "blob", StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(entry.Sha)
-                && entry.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+        foreach (var entry in BookRoot.Scope(
+                tree.Tree.Where(static entry => string.Equals(entry.Type, "blob", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(entry.Sha)
+                    && entry.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)),
+                gitHub.Root,
+                static entry => entry.Path,
+                static (entry, path) => entry with { Path = path })
             .OrderBy(static entry => entry.Path, StringComparer.Ordinal))
         {
             var blob = await RequestJsonAsync<GitHubBlobResponse>(
@@ -107,7 +111,7 @@ public sealed class GitHubBookRemoteProvider : IBookRemoteProvider
                 {
                     return (object)new
                     {
-                        path = change.Path,
+                        path = BookRoot.RepositoryPath(gitHub.Root, change.Path),
                         mode = "100644",
                         type = "blob",
                         sha = (string?)null,
@@ -122,7 +126,7 @@ public sealed class GitHubBookRemoteProvider : IBookRemoteProvider
 
                 return new
                 {
-                    path = change.Path,
+                    path = BookRoot.RepositoryPath(gitHub.Root, change.Path),
                     mode = "100644",
                     type = "blob",
                     content,

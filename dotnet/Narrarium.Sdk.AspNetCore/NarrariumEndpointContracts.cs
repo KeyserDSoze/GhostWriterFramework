@@ -17,6 +17,9 @@ public sealed record CreateGitHubProfileRequest
 
     public string? Ref { get; init; }
 
+    /// <summary>The book folder of a project (<c>books/book_001</c>); omit for a repository whose root is the book.</summary>
+    public string? Root { get; init; }
+
     public bool? IsDefault { get; init; }
 
     public string? Id { get; init; }
@@ -37,6 +40,9 @@ public sealed record CreateAzureDevOpsProfileRequest
     public required string Token { get; init; }
 
     public string? Ref { get; init; }
+
+    /// <summary>The book folder of a project (<c>books/book_001</c>); omit for a repository whose root is the book.</summary>
+    public string? Root { get; init; }
 
     public bool? IsDefault { get; init; }
 
@@ -136,6 +142,8 @@ public sealed record BookConnectionProfileResponse
 
     public string? Ref { get; init; }
 
+    public string? Root { get; init; }
+
     public required bool IsDefault { get; init; }
 
     public required DateTimeOffset CreatedAt { get; init; }
@@ -163,6 +171,7 @@ public sealed record BookConnectionProfileResponse
                 Provider = "github",
                 Branch = gitHub.Branch,
                 Ref = gitHub.Ref,
+                Root = gitHub.Root,
                 IsDefault = gitHub.IsDefault,
                 CreatedAt = gitHub.CreatedAt,
                 UpdatedAt = gitHub.UpdatedAt,
@@ -177,6 +186,7 @@ public sealed record BookConnectionProfileResponse
                 Provider = "azure-devops",
                 Branch = azure.Branch,
                 Ref = azure.Ref,
+                Root = azure.Root,
                 IsDefault = azure.IsDefault,
                 CreatedAt = azure.CreatedAt,
                 UpdatedAt = azure.UpdatedAt,

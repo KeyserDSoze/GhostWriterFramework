@@ -11,7 +11,10 @@ export {
   buildNarrariumBookSnapshot,
   classifyNarrariumDocumentKind,
   createEmptyBookSnapshot,
+  narrariumRepositoryPath,
   normalizeNarrariumDocumentPath,
+  normalizeNarrariumRoot,
+  scopeNarrariumDocumentsToRoot,
   parseNarrariumMarkdownDocument,
   serializeNarrariumDocument,
 } from "narrarium";

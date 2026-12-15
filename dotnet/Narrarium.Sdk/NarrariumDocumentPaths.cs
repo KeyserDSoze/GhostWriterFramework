@@ -7,6 +7,18 @@ internal static class NarrariumDocumentPaths
         return value.Replace('\\', '/').TrimStart('.').TrimStart('/');
     }
 
+    /// <summary>Slashes normalised and a leading <c>./</c> or <c>/</c> removed, dot folders kept (<c>.github/…</c>).</summary>
+    public static string NormalizeKeepingDots(string value)
+    {
+        var normalized = value.Replace('\\', '/');
+        while (normalized.StartsWith("./", StringComparison.Ordinal))
+        {
+            normalized = normalized[2..];
+        }
+
+        return normalized.TrimStart('/');
+    }
+
     public static BookDocumentKind Classify(string path)
     {
         var normalizedPath = Normalize(path);

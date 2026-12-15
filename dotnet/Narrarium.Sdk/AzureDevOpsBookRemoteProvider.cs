@@ -49,16 +49,21 @@ public sealed class AzureDevOpsBookRemoteProvider : IBookRemoteProvider
             ["versionDescriptor.versionType"] = "commit",
         }, cancellationToken: cancellationToken);
 
+        BookRoot.AssertForRepository((items.Value ?? []).Select(static item => item.Path), azure.Root, $"{azure.Organization}/{azure.Project}/{azure.Repository}");
+        var rootPrefix = BookRoot.Normalize(azure.Root);
         var documents = new List<RemoteMarkdownDocument>();
-        foreach (var item in (items.Value ?? [])
-            .Where(static item => item.IsFolder != true
-                && string.Equals(item.GitObjectType, "blob", StringComparison.OrdinalIgnoreCase)
-                && item.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+        foreach (var item in BookRoot.Scope(
+                (items.Value ?? []).Where(static item => item.IsFolder != true
+                    && string.Equals(item.GitObjectType, "blob", StringComparison.OrdinalIgnoreCase)
+                    && item.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)),
+                azure.Root,
+                static item => item.Path,
+                static (item, path) => item with { Path = path })
             .OrderBy(static item => item.Path, StringComparer.Ordinal))
         {
             var itemResponse = await RequestJsonAsync<AzureItemResponse>(azure, "/items", new Dictionary<string, string>
             {
-                ["path"] = item.Path,
+                ["path"] = rootPrefix.Length == 0 ? item.Path : $"/{rootPrefix}/{NormalizeItemPath(item.Path)}",
                 ["includeContent"] = "true",
                 ["$format"] = "json",
                 ["versionDescriptor.version"] = reference.ObjectId,
@@ -117,7 +122,7 @@ public sealed class AzureDevOpsBookRemoteProvider : IBookRemoteProvider
                     changeType = "delete",
                     item = new
                     {
-                        path = ToServerPath(change.Path),
+                        path = ToServerPath(BookRoot.RepositoryPath(azure.Root, change.Path)),
                     },
                 };
             }
@@ -133,7 +138,7 @@ public sealed class AzureDevOpsBookRemoteProvider : IBookRemoteProvider
                 changeType = snapshot.DocumentsByPath.ContainsKey(change.Path) ? "edit" : "add",
                 item = new
                 {
-                    path = ToServerPath(change.Path),
+                    path = ToServerPath(BookRoot.RepositoryPath(azure.Root, change.Path)),
                 },
                 newContent = new
                 {

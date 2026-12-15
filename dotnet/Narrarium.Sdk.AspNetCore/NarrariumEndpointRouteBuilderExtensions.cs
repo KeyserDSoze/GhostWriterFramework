@@ -51,7 +51,8 @@ public static class NarrariumEndpointRouteBuilderExtensions
                 request.Ref,
                 request.IsDefault,
                 request.Id,
-                cancellationToken);
+                cancellationToken,
+                request.Root);
             return TypedResults.Ok(BookConnectionProfileResponse.FromProfile(profile));
         }).RequireAuthorization(options.ProfilesPolicyName);
 
@@ -67,7 +68,8 @@ public static class NarrariumEndpointRouteBuilderExtensions
                 request.Ref,
                 request.IsDefault,
                 request.Id,
-                cancellationToken);
+                cancellationToken,
+                request.Root);
             return TypedResults.Ok(BookConnectionProfileResponse.FromProfile(profile));
         }).RequireAuthorization(options.ProfilesPolicyName);
 

@@ -43,7 +43,8 @@ public sealed class BookManager
         string? reference = null,
         bool? isDefault = null,
         string? id = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? root = null)
     {
         var profiles = await _profileStore.ListAsync(cancellationToken);
         var timestamp = UtcNow();
@@ -55,6 +56,7 @@ public sealed class BookManager
             Repository = repository,
             Branch = branch,
             Ref = reference,
+            Root = string.IsNullOrWhiteSpace(root) ? null : root,
             Token = token,
             IsDefault = isDefault ?? profiles.Count == 0,
             CreatedAt = timestamp,
@@ -74,7 +76,8 @@ public sealed class BookManager
         string? reference = null,
         bool? isDefault = null,
         string? id = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? root = null)
     {
         var profiles = await _profileStore.ListAsync(cancellationToken);
         var timestamp = UtcNow();
@@ -87,6 +90,7 @@ public sealed class BookManager
             Repository = repository,
             Branch = branch,
             Ref = reference,
+            Root = string.IsNullOrWhiteSpace(root) ? null : root,
             Token = token,
             IsDefault = isDefault ?? profiles.Count == 0,
             CreatedAt = timestamp,
