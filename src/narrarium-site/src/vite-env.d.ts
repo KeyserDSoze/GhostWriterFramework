@@ -27,6 +27,8 @@ interface Window {
     /** One measured call of `cost` (in USD) that the book on the screen paid for: what the top bar shows as spent. */
     recordSpend(cost: number): Promise<void>;
     setPilotCapabilities(capabilities: { writingCreateRoom: boolean }): Promise<void>;
+    /** The library entries of the account's settings as the app holds them now (the folder `root` of a book of a project, its `bookUid`). */
+    libraryEntries(): Array<{ id: string; root?: string; bookUid?: string; projectId?: string }>;
   };
 }
 

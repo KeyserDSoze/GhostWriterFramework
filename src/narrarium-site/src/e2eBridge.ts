@@ -4,6 +4,7 @@ import { captureRepositoryOperationScope } from "@/repository/repositoryOperatio
 import { crashNextMaintenanceRemovalForTests, forceRemoveRepositoryWithoutBackup, type RepositoryMaintenanceTarget } from "@/repository/repositoryMaintenance";
 import { installAccountScopeIsolation } from "@/auth/accountScope";
 import { useSaveStore } from "@/store/saveStore";
+import { useSettingsStore } from "@/store/settingsStore";
 
 export interface E2eStorageUpgradeResult {
   repository: Awaited<ReturnType<typeof getLocalRepositoryById>>;
@@ -68,6 +69,7 @@ export async function installE2eBridge(): Promise<void> {
     resumeForceRemoval: (target) => forceRemoveRepositoryWithoutBackup(target, `FORCE RECLONE ${target.owner}/${target.repo}#${target.branch}`),
     recordSpend: async (cost) => { const { recordUsage } = await import("@/costs/recordUsage"); recordUsage({ capability: "chat", model: "e2e-model", usage: { inputTokens: 1000, cachedTokens: 0, outputTokens: 500 }, usageKnown: true, cost, costKnown: true, priced: true, currency: "USD" }); },
     setPilotCapabilities: async (capabilities) => { const { PILOT_CAPABILITIES } = await import("narrarium-engine"); Object.assign(PILOT_CAPABILITIES, capabilities); },
+    libraryEntries: () => useSettingsStore.getState().settings.books,
     markDirty: () => useSaveStore.getState().setCurrent({ dirty: true, save: () => true }),
     failNextSave: (message) => useSaveStore.getState().setCurrent({ dirty: true, save: () => Promise.reject(new Error(message)) }),
     inspectRepository: async (repoId, accountIdentity) => ({ repository: await getLocalRepositoryById(repoId, accountIdentity), files: await listAllLocalFiles(repoId) }),

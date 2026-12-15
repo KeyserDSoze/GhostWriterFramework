@@ -289,12 +289,12 @@ export function routedSettingsOf(first: RoutedIntegration, second: RoutedIntegra
  * The signed-in local workspace, its settings, and the books of this browser in their local repositories, before the app starts; the Google reads
  * the settings load with. A request to the real OpenAI (the integration without its endpoint) fails the spec where it happens, with that reason.
  */
-export async function seed(target: Page | BrowserContext, settingsInput: ReturnType<typeof settingsOf> | ReturnType<typeof routedSettingsOf>, booksInput: readonly SeedBook[], options: { /** The repository layout of the seeded books: 1 (default, or `LAYOUT` of the run) the repository is the book; 2 a project with the book in `books/book_001/`. */ layout?: SeedLayout; recordingOff?: string[]; marker?: string; githubApp?: { token: string; login: string; /** The account data of the device sync with narrarium.settings (off unless asked). */ accountSync?: boolean } } = {}): Promise<{ openAi: string[] }> {
+export async function seed(target: Page | BrowserContext, settingsInput: ReturnType<typeof settingsOf> | ReturnType<typeof routedSettingsOf>, booksInput: readonly SeedBook[], options: { /** The repository layout of the seeded books: 1 (default, or `LAYOUT` of the run) the repository is the book; 2 a project with the book in `books/book_001/`. */ layout?: SeedLayout; /** The library entries are written as the app wrote them before the repository became a project: no `root` (a layout-2 copy whose entry never learned its folder). */ entryWithoutRoot?: boolean; recordingOff?: string[]; marker?: string; githubApp?: { token: string; login: string; /** The account data of the device sync with narrarium.settings (off unless asked). */ accountSync?: boolean } } = {}): Promise<{ openAi: string[] }> {
   const layout = resolveLayout(options.layout);
   const laid = new Map<string, LaidOutBook>();
   for (const book of booksInput) laid.set(book.id, await layoutFiles(book.files, layout));
   const books = booksInput.map((book) => ({ ...book, files: laid.get(book.id)!.files }));
-  const settings = settingsWithRoots(settingsInput, laid);
+  const settings = options.entryWithoutRoot ? settingsInput : settingsWithRoots(settingsInput, laid);
   const openAi: string[] = [];
   await target.route("https://api.openai.com/**", (route) => { openAi.push(route.request().url()); return route.fulfill({ status: 599, json: { error: { message: "The spec's integration has no endpoint: the request went to api.openai.com." } } }); });
   await target.route("https://www.googleapis.com/**", async (route) => {

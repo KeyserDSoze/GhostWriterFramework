@@ -131,7 +131,7 @@ export async function mockNetwork(page: Page, options: { owner: string; repo: st
 }
 
 /** The working copy of this device: the three files changed here, or (`attached`) a book made on this device that was then put on GitHub, with the id it had. */
-export async function seed(page: Page, options: { repositoryId: string; owner: string; repo: string; branch: string; conflicts: boolean; book: Record<string, unknown>; /** A plain file this device edited, that GitHub did not change. */ localEdit?: string; /** 1 (default, or `LAYOUT` of the run) or 2: the working copy of a project, the book entry carrying `root`. */ layout?: SeedLayout }): Promise<void> {
+export async function seed(page: Page, options: { repositoryId: string; owner: string; repo: string; branch: string; conflicts: boolean; book: Record<string, unknown>; /** A plain file this device edited, that GitHub did not change. */ localEdit?: string; /** 1 (default, or `LAYOUT` of the run) or 2: the working copy of a project, the book entry carrying `root`. */ layout?: SeedLayout; /** The library entry as it was before the repository became a project: no `root`, whatever the layout of the files. */ entryWithoutRoot?: boolean }): Promise<void> {
   const layout = resolveLayout(options.layout);
   const at = (path: string) => repositoryPath(layout, path);
   const projectContent = layout === 2 ? await projectFile() : null;
@@ -140,8 +140,8 @@ export async function seed(page: Page, options: { repositoryId: string; owner: s
     ...conflicted.map((file, index) => ({ path: at(file.path), base: file.make("base"), local: file.make(options.conflicts ? "local" : "base"), baseSha: `base-${index}` })),
     ...(projectContent ? [{ path: "project.md", base: projectContent, local: projectContent, baseSha: "project-0" }] : []),
   ];
-  const { layout: _layout, ...rest } = options;
-  const book = layout === 2 ? { ...options.book, root: "books/book_001" } : options.book;
+  const { layout: _layout, entryWithoutRoot, ...rest } = options;
+  const book = layout === 2 && !entryWithoutRoot ? { ...options.book, root: "books/book_001" } : options.book;
   await page.addInitScript(({ files, accountIdentity, workspaceId, repositoryId, owner, repo, branch, book, now }) => {
     const target = window as unknown as { __narrariumE2eSeedReady?: Promise<void> };
     const marker = "narrarium-repository-conflicts-seeded-v1";
