@@ -10,6 +10,7 @@ import * as testing from "../dist/testing.mjs";
 import { until, withServer } from "./helpers.mjs";
 import { finished, seedBookFilesWithChapters, seededBook } from "./fake-provider.mjs";
 import { HELD, STEPS, fakeAi, holdingAi, startOf } from "./hold.mjs";
+import { inBook, inProject } from "./project-remote.mjs";
 
 // Where a server publishes a GitHub book (S4-2): after every step and again when a chapter is closed, after every chapter, or never; the
 // author changes it while a run goes on. The remote is a bare repository on this machine, and every `git push` of the server is counted.
@@ -31,7 +32,7 @@ async function seedOrigin(files = seedBookFilesWithChapters()) {
   const seed = await temporary("narrarium-seed-");
   execFileSync("git", ["init", "--quiet", "--bare", origin]);
   execFileSync("git", ["init", "--quiet", "-b", "main", seed]);
-  for (const [file, content] of Object.entries(files)) {
+  for (const [file, content] of Object.entries(inProject(files))) {
     await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
     await writeFile(path.join(seed, file), content);
   }
@@ -79,8 +80,8 @@ const originFiles = (origin) => git(origin, "ls-tree", "-r", "--name-only", "mai
 /** The files that the server's copy has and GitHub has not: what a publish after the last step still has to carry. */
 const unpublished = (folder, origin) => git(folder, "diff", "--name-only", git(origin, "rev-parse", "main"), "HEAD").split("\n").filter(Boolean);
 const commitsOf = (directory, revision) => Number(git(directory, "rev-list", "--count", revision));
-const FIRST_SCENE = "chapters/001-chapter-title-1/001-scene-1-title.md";
-const SECOND_SCENE = "chapters/002-chapter-title-2/001-scene-1-title.md";
+const FIRST_SCENE = inBook("chapters/001-chapter-title-1/001-scene-1-title.md");
+const SECOND_SCENE = inBook("chapters/002-chapter-title-2/001-scene-1-title.md");
 
 // ---------------------------------------------------------------------------------------------
 // The three ways of publishing
@@ -94,7 +95,7 @@ test("S4-2: by default a server publishes after every step, and again when a cha
     assert.equal(done.summary.publish, "step");
     assert.equal(watch.pushes.length, STEPS(1) + 1, "one push after each of the steps, and one for the chapter that was closed");
     assert.deepEqual(closings(watch.pushes), ["1", "1"], "the step that closes the chapter is pushed, and then the chapter");
-    assert.deepEqual(unpublished(folder, seeded.origin), ["autopilot/state.json"], "GitHub has every step; only the commit that records how the run ended waits for the next push");
+    assert.deepEqual(unpublished(folder, seeded.origin), [inBook("autopilot/state.json")], "GitHub has every step; only the commit that records how the run ended waits for the next push");
     assert.match(git(seeded.origin, "log", "-1", "--format=%s", "main"), /reviews the whole book/, "the last step is the one GitHub ends with");
     assert.ok(originFiles(seeded.origin).includes(FIRST_SCENE));
     const summary = (await client.listBooks())[0];
@@ -114,7 +115,7 @@ test("S4-2: a book whose state is older (no `publishEvery`, `syncAfterChapter` o
     const done = await settled(client);
     assert.equal(done.state.status, "completed");
     assert.equal(watch.pushes.length, STEPS(1) + 1);
-    assert.deepEqual(unpublished(folder, seeded.origin), ["autopilot/state.json"]);
+    assert.deepEqual(unpublished(folder, seeded.origin), [inBook("autopilot/state.json")]);
   });
 });
 
@@ -223,7 +224,7 @@ test("S4-2: from `off` to `step` in the middle of the run: the next step publish
     const done = await settled(client);
     assert.equal(done.state.status, "completed");
     assert.equal(watch.pushes.length, STEPS(1) - 4 + 1, "one push after each step that was left, and one for the chapter");
-    assert.deepEqual(unpublished(folder, seeded.origin), ["autopilot/state.json"], "and the first push carried the commits of the steps that were not published before it");
+    assert.deepEqual(unpublished(folder, seeded.origin), [inBook("autopilot/state.json")], "and the first push carried the commits of the steps that were not published before it");
   }, { ai });
 });
 
@@ -320,7 +321,7 @@ test("S4-2: when the next push works, `lastSync` is right again without a sync",
       GitRepository.prototype.push = original;
     }
     assert.equal((await client.listBooks())[0].lastSync.ok, true, "the later pushes worked");
-    assert.deepEqual(unpublished(folder, seeded.origin), ["autopilot/state.json"], "and carried what the first ones could not");
+    assert.deepEqual(unpublished(folder, seeded.origin), [inBook("autopilot/state.json")], "and carried what the first ones could not");
   });
 });
 
@@ -334,7 +335,7 @@ test("S4-2: with `off`, an author's change to another file on GitHub is rebased 
     await client.updateAutopilotOptions("gh", { publishEvery: "off" });
     await client.startAutopilot("gh", startOf(1));
     await held(ai);
-    await writeFile(path.join(seeded.seed, "author-note.md"), "# A note from the author\n");
+    await writeFile(path.join(seeded.seed, inBook("author-note.md")), "# A note from the author\n");
     git(seeded.seed, "add", "-A");
     git(seeded.seed, "commit", "--quiet", "-m", "author: a note");
     git(seeded.seed, "push", "--quiet", seeded.origin, "main");
@@ -342,7 +343,7 @@ test("S4-2: with `off`, an author's change to another file on GitHub is rebased 
     ai.release();
     const done = await settled(client);
     assert.equal(done.state.status, "completed", done.state.message ?? "");
-    assert.equal(await readFile(path.join(folder, "author-note.md"), "utf8"), "# A note from the author\n", "the author's file came in");
+    assert.equal(await readFile(path.join(folder, inBook("author-note.md")), "utf8"), "# A note from the author\n", "the author's file came in");
     assert.doesNotThrow(() => git(folder, "merge-base", "--is-ancestor", authorHead, "HEAD"), "under the server's commits");
     assert.equal(git(folder, "status", "--porcelain"), "");
     assert.equal(git(seeded.origin, "rev-parse", "main"), authorHead, "and the server published nothing");
@@ -357,8 +358,8 @@ test("S4-2: with `off`, a change on GitHub to a file the server also changed sto
     await held(ai);
     // The concept rewrote story-design.md on the server (not published); the author rewrites it on GitHub. (J: the autopilot's own files would not
     // stop the run: the server's win while it runs. See github-conflicts.test.mjs.)
-    const original = await readFile(path.join(seeded.seed, "story-design.md"), "utf8");
-    await writeFile(path.join(seeded.seed, "story-design.md"), "# Story Design\n\nWritten by the author on another device.\n");
+    const original = await readFile(path.join(seeded.seed, inBook("story-design.md")), "utf8");
+    await writeFile(path.join(seeded.seed, inBook("story-design.md")), "# Story Design\n\nWritten by the author on another device.\n");
     git(seeded.seed, "add", "-A");
     git(seeded.seed, "commit", "--quiet", "-m", "another device: the design");
     git(seeded.seed, "push", "--quiet", seeded.origin, "main");
@@ -387,7 +388,7 @@ test("S4-2: with `off`, a change on GitHub to a file the server also changed sto
     assert.equal((await client.listBooks())[0].lastSync.ok, false);
 
     // The author settles it on GitHub (here: the design is put back as it was), the conflict is gone by itself, and the run resumes where it stopped.
-    await writeFile(path.join(seeded.seed, "story-design.md"), original);
+    await writeFile(path.join(seeded.seed, inBook("story-design.md")), original);
     git(seeded.seed, "add", "-A");
     git(seeded.seed, "commit", "--quiet", "-m", "settled");
     git(seeded.seed, "push", "--quiet", seeded.origin, "main");
@@ -435,7 +436,7 @@ async function review(client) {
 }
 
 /** The proposals of the run (the run\'s own files are made by the author\'s commit, which the server publishes by itself): the drafts it wrote beside the Synopsis. */
-const proposalsOn = (origin) => originFiles(origin).filter((file) => file.startsWith("editorial/candidates/"));
+const proposalsOn = (origin) => originFiles(origin).filter((file) => file.startsWith(inBook("editorial/candidates/")));
 
 test("S4-2: the proposals of an editorial run reach GitHub when the book is published by chapter (a review closes no chapter), so that the other devices see them", async () => {
   await scenario(async ({ client, seeded }) => {
@@ -444,7 +445,7 @@ test("S4-2: the proposals of an editorial run reach GitHub when the book is publ
     const done = await review(client);
     assert.equal(done.state.status, "paused", done.state.message ?? "");
     assert.ok(proposalsOn(seeded.origin).length > 0, "the run's proposals are on GitHub");
-    assert.ok(originFiles(seeded.origin).includes("autopilot/state.json"), "and the state in which the run ended");
+    assert.ok(originFiles(seeded.origin).includes(inBook("autopilot/state.json")), "and the state in which the run ended");
     assert.equal((await client.listBooks())[0].lastSync.ok, true);
   }, { ai: editorialAi() });
 });

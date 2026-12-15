@@ -9,6 +9,7 @@ import { remoteBookStore, syncBookStores } from "narrarium-engine";
 import { MemoryBookStore, seedBookFiles } from "narrarium-engine/testing";
 import { DataDirectory, GitError, GitRepository, runGit, startNarrariumServer } from "../dist/testing.mjs";
 import { gatedAi, noRelease, until, withServer } from "./helpers.mjs";
+import { inBook, inProject } from "./project-remote.mjs";
 
 const posix = process.platform !== "win32";
 const DAY = 24 * 60 * 60 * 1000;
@@ -29,18 +30,21 @@ async function link(target, location) {
   }
 }
 
-/** A bare repository holding one commit on `main`; `links` (name -> target) are symbolic links in that commit. */
+/** A bare repository holding one commit on `main`: a project, the book in `books/book_001`; `links` (name -> target) are symbolic links in the book's folder in that commit. */
 async function seedOrigin(files, links = {}) {
   const origin = await temporary("narrarium-origin-");
   const seed = await temporary("narrarium-seed-");
   execFileSync("git", ["init", "--quiet", "--bare", origin]);
   execFileSync("git", ["init", "--quiet", "-b", "main", seed]);
-  for (const [file, content] of Object.entries(files)) {
+  for (const [file, content] of Object.entries(inProject(files))) {
     await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
     await writeFile(path.join(seed, file), content);
   }
   let linked = true;
-  for (const [name, target] of Object.entries(links)) linked = (await link(target, path.join(seed, name))) && linked;
+  for (const [name, target] of Object.entries(links)) {
+    await mkdir(path.dirname(path.join(seed, inBook(name))), { recursive: true });
+    linked = (await link(target, path.join(seed, inBook(name)))) && linked;
+  }
   git(seed, "add", "-A");
   git(seed, "commit", "--quiet", "-m", "seed");
   git(seed, "push", "--quiet", origin, "main");
@@ -208,7 +212,7 @@ test("C12: a clone never creates symbolic links, and a new repository is told no
     const repository = new GitRepository(path.join(work, "clone"), { owner: "o", repo: "r", branch: "main", token: () => undefined, url: seeded.origin });
     await repository.clone();
     for (const name of ["link.md", "x"]) {
-      const info = await lstat(path.join(work, "clone", name));
+      const info = await lstat(path.join(work, "clone", inBook(name)));
       assert.equal(info.isSymbolicLink(), false, `${name} is a plain file`);
       assert.equal(info.isFile(), true);
     }
@@ -344,8 +348,9 @@ test("C14: a successful move builds the new copy first and puts the old one in t
       assert.equal(moved.storage.kind, "github");
       assert.equal(moved.lastSync.ok, true);
       const folder = server.data.bookDirectory("m");
-      assert.equal(await exists(path.join(folder, "book.md")), true);
+      assert.equal(await exists(path.join(folder, inBook("book.md"))), true);
       assert.equal(await exists(path.join(folder, "local-only.md")), false);
+      assert.equal(await exists(path.join(folder, inBook("local-only.md"))), false);
       const trash = path.join(server.data.root, "books", ".trash");
       const entries = await readdir(trash);
       assert.equal(entries.length, 1);
@@ -400,7 +405,7 @@ test("C14: a failed first clone leaves no half-built folder, and nothing else (R
       const retried = await client.registerBook("late", { title: "Late", storage: GITHUB, githubToken: "ghp_x" });
       assert.equal(retried.lastSync.ok, true);
       assert.equal(retried.error, undefined);
-      assert.equal(await exists(path.join(server.data.bookDirectory("late"), "book.md")), true);
+      assert.equal(await exists(path.join(server.data.bookDirectory("late"), inBook("book.md"))), true);
       assert.deepEqual(await readdir(path.dirname(server.data.bookDirectory("late"))), ["repo"]);
     }, { githubRemoteUrl: () => remote });
   } finally {

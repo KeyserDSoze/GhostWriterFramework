@@ -10,6 +10,7 @@ import { until, withServer } from "./helpers.mjs";
 import { attempt } from "./api-helpers.mjs";
 import { enableMcp, issueToken, mcpClient } from "./mcp-helpers.mjs";
 import { done } from "./mcp-outline-helpers.mjs";
+import { inBook, inProject } from "./project-remote.mjs";
 
 // What becomes of the Director's choices on a book that the server hosts when GitHub moved meanwhile (the report of a book of 37 chapters: «25 used» and nothing in the Studio). The
 // book is a working copy of a bare repository on this machine, which stands in for GitHub. The facts this file keeps: the choices are committed in the SERVER's copy whatever happens
@@ -21,6 +22,7 @@ const IDENTITY = ["-c", "user.name=test", "-c", "user.email=test@example.invalid
 const ENV = { ...process.env };
 const git = (cwd, ...args) => execFileSync("git", [...IDENTITY, "-C", cwd, ...args], { encoding: "utf8", env: ENV, stdio: ["pipe", "pipe", "pipe"] }).trim();
 const ENTRY = "outline/chapters/002.md";
+const ENTRY_PATH = inBook(ENTRY);
 const original = serializeOutlineChapter({ number: 2, title: "The storm", body: "The harbor takes a wave." });
 
 function ai() {
@@ -42,7 +44,7 @@ async function scenario(run) {
   execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", origin], { env: ENV });
   execFileSync("git", ["init", "--quiet", "-b", "main", seed], { env: ENV });
   const files = { ...seedBookFiles(), "outline/chapters/001.md": serializeOutlineChapter({ number: 1, title: "Arrival", body: "Mira reaches the harbor." }), [ENTRY]: original };
-  for (const [file, content] of Object.entries(files)) {
+  for (const [file, content] of Object.entries(inProject(files))) {
     await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
     await writeFile(path.join(seed, file), content);
   }
@@ -75,7 +77,7 @@ test("the choices are published when GitHub did not move: the result says so, an
     assert.equal(status.state, "done", JSON.stringify(status));
     assert.deepEqual(status.result.drafts.map((entry) => entry.outcome), ["used"]);
     assert.deepEqual(status.result.publication, { published: true });
-    assert.equal(git(origin, "show", `main:${ENTRY}`).includes("RESOLVE-DRAFT"), true, "GitHub holds the Director's choice");
+    assert.equal(git(origin, "show", `main:${ENTRY_PATH}`).includes("RESOLVE-DRAFT"), true, "GitHub holds the Director's choice");
     assert.equal(git(folder, "rev-parse", "HEAD"), git(origin, "rev-parse", "main"));
   });
 });
@@ -86,7 +88,7 @@ test("GitHub moved on the same entry: «used» is committed in the server's copy
     // The author's own edit of the same entry reaches GitHub (from the browser) before the job ends.
     git(seed, "fetch", "--quiet", origin, "main");
     git(seed, "merge", "--quiet", "--ff-only", "FETCH_HEAD");
-    await writeFile(path.join(seed, ENTRY), serializeOutlineChapter({ number: 2, title: "The storm", body: "The author's own storm." }));
+    await writeFile(path.join(seed, ENTRY_PATH), serializeOutlineChapter({ number: 2, title: "The storm", body: "The author's own storm." }));
     git(seed, "add", "-A");
     git(seed, "commit", "--quiet", "-m", "author: an edit of the entry");
     git(seed, "push", "--quiet", origin, "main");
@@ -99,9 +101,9 @@ test("GitHub moved on the same entry: «used» is committed in the server's copy
     assert.equal(status.result.publication?.published, false, "and says it was not published");
     assert.match(status.result.publication?.error ?? "", /changed on GitHub|conflict/i);
 
-    assert.match(git(folder, "show", `HEAD:${ENTRY}`), /RESOLVE-DRAFT/, "the choice is committed in the server's copy");
+    assert.match(git(folder, "show", `HEAD:${ENTRY_PATH}`), /RESOLVE-DRAFT/, "the choice is committed in the server's copy");
     assert.equal(git(origin, "rev-parse", "main"), githubHead, "GitHub has nothing of it: the browser would pull nothing");
-    assert.doesNotMatch(git(origin, "show", `main:${ENTRY}`), /RESOLVE-DRAFT/);
+    assert.doesNotMatch(git(origin, "show", `main:${ENTRY_PATH}`), /RESOLVE-DRAFT/);
 
     const synced = await attempt(() => client.syncGitHub("gh"));
     assert.deepEqual([synced.status, synced.code], [409, "github_conflict"]);
@@ -109,6 +111,6 @@ test("GitHub moved on the same entry: «used» is committed in the server's copy
     assert.equal(summary.lastSync.ok, false);
     assert.equal(summary.lastSync.conflicts, 1);
     const listed = await client.listGithubConflicts("gh");
-    assert.deepEqual(listed.conflicts.map((entry) => entry.path), [ENTRY]);
+    assert.deepEqual(listed.conflicts.map((entry) => entry.path), [ENTRY_PATH]);
   });
 });

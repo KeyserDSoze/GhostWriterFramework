@@ -10,6 +10,7 @@ import { MemoryBookStore, createFakeAutopilotAi, seedBookFiles } from "narrarium
 // New exports are read through the namespace, so a missing one fails the test that needs it and nothing else.
 import * as testing from "../dist/testing.mjs";
 import { adminLogin, gatedAi, until, withServer } from "./helpers.mjs";
+import { inBook, inProject } from "./project-remote.mjs";
 import { ONE_CHAPTER, aiConfigFor, approve, fakeProvider, finished, seedBookFilesWithChapters, seededBook } from "./fake-provider.mjs";
 
 const shape = ({ status, code, message }) => ({ status, code, message });
@@ -232,7 +233,7 @@ async function seedOrigin() {
   const seed = await mkdtemp(path.join(os.tmpdir(), "narrarium-seed-"));
   await gitFile("git", ["init", "--quiet", "--bare", origin]);
   await gitFile("git", ["init", "--quiet", "-b", "main", seed]);
-  for (const [file, content] of Object.entries(seedBookFilesWithChapters())) {
+  for (const [file, content] of Object.entries(inProject(seedBookFilesWithChapters()))) {
     await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
     await writeFile(path.join(seed, file), content);
   }
@@ -273,7 +274,7 @@ test("S1: heartbeat commits made during a long step are ordinary commits: git pu
         await until(async () => (await heartbeats()) >= 2, TWO_HEARTBEATS_MS);
 
         // The author writes on GitHub while the run works, and the server syncs with heartbeats among its local commits and more arriving.
-        await writeFile(path.join(seeded.seed, "notes-by-the-author.md"), "---\ntype: note\nid: note:author\ntitle: Author\n---\n\nA line written on GitHub.\n");
+        await writeFile(path.join(seeded.seed, inBook("notes-by-the-author.md")), "---\ntype: note\nid: note:author\ntitle: Author\n---\n\nA line written on GitHub.\n");
         await git(seeded.seed, "add", "-A");
         await git(seeded.seed, "commit", "--quiet", "-m", "author edit");
         await git(seeded.seed, "push", "--quiet", seeded.origin, "main");

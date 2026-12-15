@@ -8,6 +8,7 @@ import path from "node:path";
 import { seedBookFiles } from "narrarium-engine/testing";
 import * as testing from "../dist/testing.mjs";
 import { gatedAi, until, withServer } from "./helpers.mjs";
+import { inBook, inProject } from "./project-remote.mjs";
 
 const { DataDirectory, GitRepository } = testing;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,7 +24,7 @@ async function seedOrigin(files = seedBookFilesWithChapters()) {
   const seed = await temporary("narrarium-seed-");
   execFileSync("git", ["init", "--quiet", "--bare", origin]);
   execFileSync("git", ["init", "--quiet", "-b", "main", seed]);
-  for (const [file, content] of Object.entries(files)) {
+  for (const [file, content] of Object.entries(inProject(files))) {
     await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
     await writeFile(path.join(seed, file), content);
   }
@@ -310,7 +311,7 @@ test("R13: a retry after a failed first clone starts clean and works", async () 
       remote = seeded.origin;
       const retried = await client.registerBook("late", { title: "Late", storage: GITHUB, githubToken: "ghp_x" });
       assert.equal(retried.lastSync.ok, true);
-      assert.equal(await exists(path.join(server.data.bookDirectory("late"), "book.md")), true);
+      assert.equal(await exists(path.join(server.data.bookDirectory("late"), inBook("book.md"))), true);
       assert.deepEqual((await readdir(path.dirname(server.data.bookDirectory("late")))).sort(), ["repo"]);
     }, { githubRemoteUrl: () => remote });
   } finally {

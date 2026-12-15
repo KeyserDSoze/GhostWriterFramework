@@ -7,6 +7,7 @@ import path from "node:path";
 import { seedBookFiles } from "narrarium-engine/testing";
 import { fakeBrowser } from "./fake-browser.mjs";
 import { adminLogin, until, withServer } from "./helpers.mjs";
+import { inBook, inProject } from "./project-remote.mjs";
 import { BROKER, CLIENT_ID, fakeWorld, secretsOf } from "./github-connection-fakes.mjs";
 
 // The "GitHub connection" card of the admin panel (on the Books page): the panel's script runs in a small fake browser against a real server with a fake GitHub and broker in the process. What each
@@ -262,7 +263,7 @@ test("P15 github: with a book on the connection the panel counts it, and the con
   try {
     execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", origin], { env: ENV });
     execFileSync("git", ["init", "--quiet", "-b", "main", seed], { env: ENV });
-    for (const [file, content] of Object.entries(seedBookFiles())) {
+    for (const [file, content] of Object.entries(inProject(seedBookFiles()))) {
       await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
       await writeFile(path.join(seed, file), content);
     }

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { seedBookFiles } from "narrarium-engine/testing";
 import { until, withServer } from "./helpers.mjs";
+import { inBook, inProject } from "./project-remote.mjs";
 import { rawApi } from "./api-helpers.mjs";
 import { finished, seedBookFilesWithChapters } from "./fake-provider.mjs";
 import { startOf } from "./hold.mjs";
@@ -33,7 +34,7 @@ async function seedOrigin(files = { ...seedBookFilesWithChapters() }) {
   const seed = await temporary("narrarium-ghconn-seed-");
   execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", origin], { env: ENV });
   execFileSync("git", ["init", "--quiet", "-b", "main", seed], { env: ENV });
-  for (const [file, content] of Object.entries(files)) {
+  for (const [file, content] of Object.entries(inProject(files))) {
     await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
     await writeFile(path.join(seed, file), content);
   }

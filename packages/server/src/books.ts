@@ -20,7 +20,6 @@ import {
   type GithubConflictsResponse,
   GITHUB_AUTH_MODES,
   GITHUB_CONNECTION_ERROR_CODES,
-  BOOK_FILE,
   PROJECT_FILE,
   layoutRefusal,
   RootedStorePathError,
@@ -193,9 +192,8 @@ async function readLayout(directory: string, storage: StoredBook["storage"]): Pr
   });
   if (!present) {
     if (storage.kind !== "github") return { kind: "folder" };
-    const atRoot = await Promise.all([BOOK_FILE, "saga.md"].map((name) => lstat(path.join(directory, name)).then(() => true, () => false)));
-    const files = new Set(atRoot.some(Boolean) ? [BOOK_FILE] : ["unknown"]);
-    return { kind: "legacy", refusal: layoutRefusal(detectLayout(() => null, files)) };
+    const entries = (await readdir(directory).catch(() => [] as string[])).filter((name) => name !== ".git");
+    return { kind: "legacy", refusal: layoutRefusal(detectLayout(() => null, new Set(entries))) };
   }
   const content = (await new FileBookStore(directory).read(PROJECT_FILE))?.content ?? null;
   const layout = detectLayout((name) => (name === PROJECT_FILE ? content : null), new Set([PROJECT_FILE]));
@@ -235,16 +233,18 @@ function layoutRequest(bookId: string, request: RegisterBookRequest, existing: S
   if (projectId !== undefined && typeof projectId !== "string") throw new HttpError(400, "invalid_request", "`projectId` must be a book id.");
   if (root !== undefined && typeof root !== "string") throw new HttpError(400, "invalid_request", "`root` must be a folder path of the repository.");
   if (bookUid !== undefined && (typeof bookUid !== "string" || !/^[A-Za-z0-9._:-]{1,80}$/.test(bookUid))) throw new HttpError(400, "invalid_request", "`bookUid` must be the uid of the book in its project.md.");
+  // A book that moves to the server's own storage leaves its repository: what it had there (the root, the uid, the shared working copy) is not carried over.
+  const leaving = request.storage?.kind === "local" && projectId === undefined && root === undefined;
   let normalized = "";
   try {
-    normalized = root === undefined ? existing?.root ?? "" : normalizeRoot(root);
+    normalized = leaving ? "" : root === undefined ? existing?.root ?? "" : normalizeRoot(root);
   } catch (error) {
     if (error instanceof RootedStorePathError) throw new HttpError(400, "invalid_root", "`root` must be a safe folder path of the repository, like `books/book_001`.");
     throw error;
   }
-  const owner = projectId === undefined ? existing ? projectOf(existing) : bookId : assertBookId(projectId);
+  const owner = projectId === undefined ? existing && !leaving ? projectOf(existing) : bookId : assertBookId(projectId);
   if (owner !== bookId && !existing) assertNewBookId(owner);
-  return { projectId: owner, root: normalized, ...(bookUid !== undefined ? { bookUid } : root === undefined && existing?.bookUid ? { bookUid: existing.bookUid } : {}) };
+  return { projectId: owner, root: normalized, ...(bookUid !== undefined ? { bookUid } : root === undefined && !leaving && existing?.bookUid ? { bookUid: existing.bookUid } : {}) };
 }
 
 /** Books hosted by the server, each with its working copy and its autopilot session. */

@@ -9,6 +9,7 @@ import { parseMarkdown } from "narrarium-engine";
 import { createFakeAutopilotAi, seedBookFiles } from "narrarium-engine/testing";
 import * as testing from "../dist/testing.mjs";
 import { adminLogin, until, withServer } from "./helpers.mjs";
+import { inBook, inProject } from "./project-remote.mjs";
 import { ONE_CHAPTER, finished, seededBook } from "./fake-provider.mjs";
 import { holdingAi, startOf } from "./hold.mjs";
 import { TITLE, commitCount, enableMcp, issueToken, lastCommit, mcpClient, mcpFixture } from "./mcp-helpers.mjs";
@@ -625,7 +626,7 @@ async function seedOrigin() {
   const seed = await mkdtemp(path.join(os.tmpdir(), "narrarium-mcp-seed-"));
   execFileSync("git", ["init", "--quiet", "--bare", origin]);
   execFileSync("git", ["init", "--quiet", "-b", "main", seed]);
-  for (const [file, content] of Object.entries(seedBookFiles())) {
+  for (const [file, content] of Object.entries(inProject(seedBookFiles()))) {
     await mkdir(path.dirname(path.join(seed, file)), { recursive: true });
     await writeFile(path.join(seed, file), content);
   }
@@ -644,7 +645,7 @@ test("S7: a write to a book on GitHub is published as a commit from the app is: 
       const rpc = mcpClient(server, slug, await issueToken(server));
       done(await rpc.call("write_file", { path: "notes.md", content: "# From the MCP\n" }));
       assert.equal(git(seeded.origin, "log", "-1", "--format=%s", "main"), "MCP (Claude Code): write notes.md", "GitHub has the commit");
-      assert.equal(git(seeded.origin, "show", "main:notes.md"), "# From the MCP");
+      assert.equal(git(seeded.origin, "show", `main:${inBook("notes.md")}`), "# From the MCP");
       assert.equal(done(await rpc.call("book_info")).storage, "github");
     }, { githubRemoteUrl: () => seeded.origin });
   } finally {

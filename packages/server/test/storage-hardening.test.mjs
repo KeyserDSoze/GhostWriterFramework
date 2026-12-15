@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FileBookStore, GitRepository, KeyedMutex, loadServerConfig, startNarrariumServer } from "../dist/testing.mjs";
 import { noRelease, until, withServer } from "./helpers.mjs";
+import { BOOK_ROOT, inBook, inProject } from "./project-remote.mjs";
 
 const MIB = 1024 * 1024;
 const serverEntry = fileURLToPath(new URL("../dist/server.mjs", import.meta.url));
@@ -341,12 +342,13 @@ test("C2: a cloned repository full of symbolic links cannot be used to read or w
     await withServer(async (server, client, dataDir) => {
       const adminFile = path.join(dataDir, "private", "admin-code.txt");
       const secret = (await readFile(adminFile, "utf8")).trim();
-      const seeded = await seedOrigin({ "book.md": "---\ntitle: Evil\n---\n" }, { x: dataDir, "stolen.md": adminFile });
+      const seeded = await seedOrigin(inProject({ "book.md": "---\ntitle: Evil\n---\n" }), { [inBook("x")]: dataDir, [inBook("stolen.md")]: adminFile });
       leftovers.push(seeded.origin, seeded.seed);
       if (!seeded.linked) return t.skip("this system does not allow symbolic links");
       origin = seeded.origin;
       await client.registerBook("evil", { title: "Evil", storage: { kind: "github", owner: "a", repo: "b", branch: "main" }, githubToken: "ghp_bogus" });
-      const working = server.data.bookDirectory("evil");
+      // The book is a folder of the project: the links are in it.
+      const working = path.join(server.data.bookDirectory("evil"), BOOK_ROOT);
 
       // Layer 1: git itself never creates a link in the working copy.
       assert.equal((await lstat(path.join(working, "x"))).isSymbolicLink(), false);
