@@ -200,3 +200,15 @@ describe("over the real working copy of a project on this device (IndexedDB)", (
     expect((await readProjectSagaState(project.store)).problems).toEqual([]);
   });
 });
+
+describe("healLibrary adds what the library lacks with the saga cache", () => {
+  it("a book the library lacks comes back in its saga (sagaId), with the saga's own entry", async () => {
+    const { ports, library } = fakePorts();
+    await createProject(ports, { storage: "local-only", title: "Names", language: "en", saga: { title: "Names" }, books: [{ title: "Alessandro" }, { title: "Marta" }] });
+    const saga = library[0];
+    library.splice(1, 2);
+    const healing = await healLibrary(ports, saga);
+    expect(healing.added.map((entry) => entry.name)).toEqual(["Alessandro", "Marta"]);
+    expect(healing.added.every((entry) => entry.sagaId === saga.id && entry.projectId === saga.projectId)).toBe(true);
+  });
+});

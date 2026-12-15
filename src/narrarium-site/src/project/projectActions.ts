@@ -3,7 +3,10 @@ import {
   PROJECT_FILE,
   SAGA_FILE,
   projectCommit,
+  projectRootOf,
   readProjectManifest,
+  readSagaManifest,
+  sagaBookUid,
   type BookStore,
   type ProjectManifest,
 } from "narrarium-engine";
@@ -263,7 +266,16 @@ export async function healLibrary(ports: ProjectPorts, entry: BookEntry, options
   const reconciliation = reconcileLibrary(project.manifest, project.entries);
   const sagaEntryIds: Record<string, string> = {};
   for (const item of project.entries) if (item.kind === "saga" && item.bookUid) sagaEntryIds[`saga:${item.bookUid}`] = item.id;
-  const entities: PlannedEntity[] = reconciliation.missing.map((missing) => ({ kind: missing.kind, uid: missing.item.uid, folder: missing.item.folder, root: missing.root, title: missing.item.title }));
+  // A book the library lacks is cached with its saga (`sagaId`) as the saga's `saga.md` lists it, as a book added here is.
+  const sagaOfBook = new Map<string, string>();
+  if (options.addMissing !== false && reconciliation.missing.some((missing) => missing.kind === "book")) {
+    for (const sagaItem of project.manifest.sagas) {
+      const file = await project.store.read(`${projectRootOf("saga", sagaItem.folder)}/${SAGA_FILE}`).catch(() => null);
+      if (!file) continue;
+      for (const volume of readSagaManifest(file.content).value.books) sagaOfBook.set(sagaBookUid(volume.ref) ?? volume.ref, `saga:${sagaItem.uid}`);
+    }
+  }
+  const entities: PlannedEntity[] = reconciliation.missing.map((missing) => ({ kind: missing.kind, uid: missing.item.uid, folder: missing.item.folder, root: missing.root, title: missing.item.title, ...(missing.kind === "book" && sagaOfBook.has(missing.item.uid) ? { sagaRef: sagaOfBook.get(missing.item.uid) } : {}) }));
   const added = options.addMissing === false ? [] : entriesForPlan(entities, entryBaseOf(project.owner), { projectTitle: project.manifest.title, newId: ports.newId, now: ports.now(), ownerId: project.projectId, sagaEntryIds });
   if (reconciliation.fixes.length) await ports.updateBooks(reconciliation.fixes.map((fix) => ({ id: fix.id, set: fix.set })));
   if (added.length) await ports.addBooks(added);
