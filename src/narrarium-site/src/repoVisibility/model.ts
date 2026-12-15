@@ -55,9 +55,15 @@ export const KEPT_IN_REPOSITORY: ReadonlyArray<{ path: string; kind: "folder" | 
 
 export interface KeptItem { path: string; kind: "folder" | "file"; count: number }
 
-/** Of what Narrarium keeps, what this repository has, from the paths of its working copy. */
+/** The path of a file as the book sees it: a repository path inside a project (`books/book_001/…`, `sagas/saga_001/…`) loses its folder, a path at the root stays. */
+function withoutEntityFolder(path: string): string {
+  return path.replace(/^(?:books|sagas)\/[^/]+\//, "");
+}
+
+/** Of what Narrarium keeps, what this repository has, from the paths of its working copy (every book and saga of a project count: the visibility is the repository's). */
 export function summarizeKept(paths: readonly string[]): KeptItem[] {
-  return KEPT_IN_REPOSITORY.map((item) => ({ ...item, count: item.kind === "file" ? paths.filter((path) => path === item.path).length : paths.filter((path) => path.startsWith(item.path)).length }))
+  const own = paths.map(withoutEntityFolder);
+  return KEPT_IN_REPOSITORY.map((item) => ({ ...item, count: item.kind === "file" ? own.filter((path) => path === item.path).length : own.filter((path) => path.startsWith(item.path)).length }))
     .filter((item) => item.count > 0);
 }
 

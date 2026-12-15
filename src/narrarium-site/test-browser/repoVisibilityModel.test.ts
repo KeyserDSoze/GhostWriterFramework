@@ -60,6 +60,16 @@ describe("what Narrarium keeps in the repository", () => {
     ]);
     expect(summarizeKept(["book.md"])).toEqual([]);
   });
+
+  it("looks inside the folders of the books and sagas of a project, where a project keeps them", () => {
+    const paths = ["project.md", "books/book_001/book.md", "books/book_001/secrets/the-key.md", "books/book_001/director.md", "books/book_002/secrets/other.md", "sagas/saga_001/secrets/saga-secret.md", "books/book_001/conversations/a.md", "books/book_001/drafts/001/a.md", "reader/secrets/x.md"];
+    expect(summarizeKept(paths)).toEqual([
+      { path: "secrets/", kind: "folder", count: 3 },
+      { path: "director.md", kind: "file", count: 1 },
+      { path: "conversations/", kind: "folder", count: 1 },
+      { path: "drafts/", kind: "folder", count: 1 },
+    ]);
+  });
 });
 
 describe("a refusal to change the visibility", () => {
