@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { detectLayout, validateBook, validateProject } from "narrarium";
+import { addBookToProjectRepo, detectLayout, validateBook, validateProject } from "narrarium";
 
 const cliPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 const run = (args, cwd) => spawnSync(process.execPath, [cliPath, ...args], { encoding: "utf8", cwd });
@@ -92,6 +92,25 @@ test("--upgrade of a project upgrades the tooling at the root and the book in it
     assert.match(await readFile(path.join(root, ".github/workflows/deploy-reader-pages.yml"), "utf8"), /NARRARIUM_BOOK_ROOT: \.\.\/books\/book_001/);
     assert.match(await readFile(path.join(root, "scripts/sync-script-ledger.mjs"), "utf8"), /"books\/book_001"/);
     assert.equal((await validateProject(root)).valid, true);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("--upgrade of a project whose reader shows its second book keeps the reader on that book", async () => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-layout2-upgrade-second-"));
+  try {
+    assert.equal(run(["repo", ...COMMON], cwd).status, 0);
+    const root = path.join(cwd, "repo");
+    await addBookToProjectRepo(root, { title: "Second" });
+    for (const file of ["reader/scripts/book-config.mjs", "reader/src/lib/book-config.ts"]) {
+      const target = path.join(root, file);
+      await writeFile(target, (await readFile(target, "utf8")).replace("book_001", "book_002"));
+    }
+    const result = run(["--upgrade", "repo", "--with-reader", "--skip-install"], cwd);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(await readFile(path.join(root, "reader/scripts/book-config.mjs"), "utf8"), 'export const defaultBookRoot = "../books/book_002";\n');
+    assert.equal(await readFile(path.join(root, "reader/src/lib/book-config.ts"), "utf8"), 'export const defaultBookRoot = "../books/book_002";\n');
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

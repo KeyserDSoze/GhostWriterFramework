@@ -187,7 +187,8 @@ async function runUpgrade(args: ParsedArgs) {
 
   if (resolved.withReader) {
     const readerDir = path.join(targetPath, resolved.readerDir);
-    const readerBookRoot = inferReaderBookRoot(readerDir, project ? firstBookPath : targetPath);
+    // A project's reader keeps the book it shows (any book of the project); only an unreadable or foreign root falls back to the first book.
+    const readerBookRoot = inferReaderBookRoot(readerDir, project ? firstBookPath : targetPath, project ? project.books.map((item) => path.join(targetPath, "books", item.folder)) : []);
     const readerPackageName = inferReaderPackageName(targetPath, resolved.readerDir, title);
     const pagesDomain = resolved.pagesDomain ?? inferReaderPagesDomain(targetPath, resolved.readerDir);
     const bookFolder = project ? path.relative(targetPath, firstBookPath).split(path.sep).join("/") : "";
@@ -666,7 +667,7 @@ async function writeManagedFile(targetRoot: string, relativePath: string, conten
   await writeFile(targetFilePath, content, "utf8");
 }
 
-function inferReaderBookRoot(readerDir: string, targetPath: string): string {
+function inferReaderBookRoot(readerDir: string, targetPath: string, alsoAccepted: string[] = []): string {
   const readerRoot = path.resolve(readerDir);
   const fallback = path.relative(readerRoot, targetPath) || ".";
   const bookConfigCandidates = [
@@ -680,7 +681,7 @@ function inferReaderBookRoot(readerDir: string, targetPath: string): string {
     const match = raw.match(/defaultBookRoot\s*=\s*["'`](.+?)["'`]/);
     if (match?.[1]) {
       const resolvedCandidate = path.resolve(readerRoot, match[1]);
-      if (samePath(resolvedCandidate, targetPath)) {
+      if (samePath(resolvedCandidate, targetPath) || alsoAccepted.some((accepted) => samePath(resolvedCandidate, accepted))) {
         return match[1];
       }
     }
