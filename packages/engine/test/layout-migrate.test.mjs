@@ -295,3 +295,18 @@ test("verifier: a plan that is not executable verifies nothing", async () => {
   const result = await verifyLayoutMigration({ before: new MemoryBookStore({}), after: new MemoryBookStore({}), plan });
   assert.deepEqual(codes(result), ["plan_not_executable"]);
 });
+
+test("audit: a book.md with `uid: \"\"` gets one uid, not two", () => {
+  const raw = '---\ntitle: T\nuid: ""\nlanguage: en\n---\nBody\n';
+  const out = withBookUid(raw, "bk-aaaaaaaaaaaa");
+  assert.equal((out.match(/^uid:/gm) ?? []).length, 1, out);
+  assert.match(out, /^uid: bk-aaaaaaaaaaaa$/m);
+  assert.equal(withBookUid("---\ntitle: T\nuid: ''\n---\nB\n", "bk-aaaaaaaaaaaa").match(/^uid:/gm).length, 1);
+});
+
+test("audit: a top-level folder that differs from `books` or `sagas` only by case is refused", () => {
+  for (const name of ["Books", "SAGAS"]) {
+    const plan = planLayoutMigration({ paths: ["book.md", "chapters/001/chapter.md", `${name}/x.md`], read: (path) => (path === "book.md" ? "---\ntitle: T\n---\n" : null), now: new Date("2026-12-14T10:00:00Z"), newUid: () => "bk-aaaaaaaaaaaa" });
+    assert.equal(plan.status, "refused", name);
+  }
+});

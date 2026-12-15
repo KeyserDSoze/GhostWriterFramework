@@ -125,7 +125,7 @@ export function withBookUid(raw: string, uid: string): string {
   if (!open) return raw;
   const frontmatterEnd = raw.indexOf(`${eol}---`, open[0].length - eol.length);
   const head = raw.slice(0, frontmatterEnd < 0 ? raw.length : frontmatterEnd);
-  const empty = /^uid:[ \t]*(?:#[^\r\n]*)?(?=\r?$)/m.exec(head);
+  const empty = /^uid:[ \t]*(?:""|'')?[ \t]*(?:#[^\r\n]*)?(?=\r?$)/m.exec(head);
   if (empty) return `${raw.slice(0, empty.index)}uid: ${uid}${raw.slice(empty.index + empty[0].length)}`;
   return `${open[1]}uid: ${uid}${eol}${raw.slice(open[1].length)}`;
 }
@@ -252,7 +252,7 @@ export function planLayoutMigration(input: LayoutPlanInput): LayoutPlan {
   // Conflicts.
   for (const path of paths) {
     const top = path.split("/")[0];
-    if (top === BOOKS_DIRECTORY || top === SAGAS_DIRECTORY) refusals.push(issue("target_in_use", `«${path}» is under ${top}/, which the project layout uses for its folders`, path));
+    if (top.toLowerCase() === BOOKS_DIRECTORY || top.toLowerCase() === SAGAS_DIRECTORY) refusals.push(issue("target_in_use", `«${path}» is under ${top}/, which the project layout uses for its folders`, path));
   }
   const folded = new Map<string, string[]>();
   for (const final of [...target.values(), PROJECT_FILE]) {
