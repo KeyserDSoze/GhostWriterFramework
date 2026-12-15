@@ -7,8 +7,8 @@ import { doctorBook, initializeBookRepo, initializeProjectTooling, seedDefaultPe
 import { renderMarkdown } from "./templates.js";
 
 /**
- * Layout 2: a repository is a project. `project.md` at its root (`schema_version: 2`) lists the books (`books/book_001/…`) and the sagas (`sagas/saga_001/…`);
- * each book folder is what a whole repository was in layout 1, so every function of this package that takes a `rootPath` keeps working on a book folder.
+ * A repository is a project. `project.md` at its root (`schema_version: 2`) lists the books (`books/book_001/…`) and the sagas (`sagas/saga_001/…`);
+ * each book folder holds one whole book, so every function of this package that takes a `rootPath` keeps working on a book folder.
  *
  * The manifest rules here (the shape of `project.md`, the folder names, the checks of the manifest against the tree) are the ones of `narrarium-engine`
  * (`packages/engine/src/project/manifest.ts`, the contract of docs-internal/repo-structure-spec.md §I). The engine depends on this package, so this package cannot

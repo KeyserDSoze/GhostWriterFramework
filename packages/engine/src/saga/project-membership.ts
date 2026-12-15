@@ -120,7 +120,7 @@ export function projectReorderVolumes(input: { saga: ProjectSagaSide; refs: read
 
 /** What the sagas and the books of a project say of each other, read through the roots of one store. */
 export interface ProjectSagaState {
-  /** `false`: the repository is not a project (schema 1) or its `project.md` cannot be used. */
+  /** `false`: the repository is not a project (no `project.md`) or its `project.md` cannot be used. */
   project: boolean;
   sagas: Array<{ root: string; uid?: string; manifest: SagaManifest }>;
   books: Array<SagaMembershipBook & { root: string }>;
