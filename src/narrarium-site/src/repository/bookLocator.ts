@@ -52,6 +52,11 @@ export function bookPathOf(book: BookRootCarrier | null | undefined, repoPath: s
   return stripRoot(bookRoot(book), repoPath);
 }
 
+/** Whether a repository path is inside a folder of the book (`drafts/`): the folder is looked for under the book's root, not at the root of the repository. */
+export function isInBookFolder(book: BookRootCarrier | null | undefined, repoPath: string, folder: string): boolean {
+  return bookPathOf(book, repoPath)?.startsWith(folder) ?? false;
+}
+
 /** The repository paths of a list, as the book sees them; paths outside the book are dropped. */
 export function bookPathsOf(book: BookRootCarrier | null | undefined, repoPaths: readonly string[]): string[] {
   const root = bookRoot(book);

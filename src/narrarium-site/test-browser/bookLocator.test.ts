@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookCacheKey, bookLocatorOf, bookPathOf, bookPathsOf, bookRoot, inBook, inBookDir, inProject, inRoot, serverLayoutOf } from "@/repository/bookLocator";
+import { bookCacheKey, bookLocatorOf, bookPathOf, bookPathsOf, bookRoot, inBook, isInBookFolder, inBookDir, inProject, inRoot, serverLayoutOf } from "@/repository/bookLocator";
 
 describe("the book locator", () => {
   it("is the identity for a book at the root of its repository, whatever the path", () => {
@@ -50,5 +50,15 @@ describe("the book locator", () => {
     expect(serverLayoutOf({ id: "a", root: "", projectId: "a" })).toEqual({});
     expect(serverLayoutOf({ id: "b", root: "books/book_002", projectId: "a", bookUid: "bk-b" })).toEqual({ root: "books/book_002", projectId: "a", bookUid: "bk-b" });
     expect(serverLayoutOf({ id: "a", root: "books/book_001", projectId: "a" })).toEqual({ root: "books/book_001" });
+  });
+});
+
+describe("a folder of the book among the paths of a repository", () => {
+  it("is looked for under the book's root, and a sibling's folder is not the book's", () => {
+    const book = { root: "books/book_001" };
+    expect(isInBookFolder(book, "books/book_001/drafts/001/a.md", "drafts/")).toBe(true);
+    expect(isInBookFolder(book, "books/book_002/drafts/001/a.md", "drafts/")).toBe(false);
+    expect(isInBookFolder(book, "drafts/001/a.md", "drafts/")).toBe(false);
+    expect(isInBookFolder({}, "drafts/001/a.md", "drafts/")).toBe(true);
   });
 });

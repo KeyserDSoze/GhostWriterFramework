@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { workingCopyOwnerId } from "@/repository/bookLocator";
+import { isInBookFolder, workingCopyOwnerId } from "@/repository/bookLocator";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { GitCommit, GitPullRequest, Loader2, RefreshCcw, RotateCcw, Trash2, UploadCloud, ShieldCheck } from "lucide-react";
@@ -116,7 +116,7 @@ export function RepositoryStatusDialog({ open, onOpenChange, book, branch, setti
     return true;
   };
   const storageHigh = Boolean(storage.usage && storage.quota && storage.usage / storage.quota > 0.8);
-  const draftDirtyFiles = useMemo(() => dirtyFiles.filter((file) => file.path.startsWith("drafts/")), [dirtyFiles]);
+  const draftDirtyFiles = useMemo(() => dirtyFiles.filter((file) => isInBookFolder(book, file.path, "drafts/")), [book, dirtyFiles]);
   const remoteStatus = repoMeta ? effectiveRemoteStatus(repoMeta) : null;
 
   const defaultMessage = useMemo(() => {
