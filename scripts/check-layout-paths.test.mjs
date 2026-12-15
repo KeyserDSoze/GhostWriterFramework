@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CLASSIFY_PATH, classificationNames, compare, countOccurrences, inScope, pathPattern, readBaseline, scan, serializeBaseline } from "./check-layout-paths.mjs";
+import { CLASSIFY_PATH, classificationNames, compare, countOccurrences, inScope, pathPattern, readBaseline, scan, serializeBaseline, stripComments } from "./check-layout-paths.mjs";
 
 const names = classificationNames(readFileSync(new URL(`../${CLASSIFY_PATH}`, import.meta.url), "utf8"));
 const pattern = pathPattern(names);
@@ -23,6 +23,15 @@ test("what is not a book path is not counted: a bare folder word, a path that me
   assert.equal(count(`const kind = "state"; const x = "notes"; const y = "history";`), 0);
   assert.equal(count(`const a = "src/chapters/x"; const b = "mybook.md"; const c = "book.mdx"; const d = "/chapters/x";`), 0);
   assert.equal(count(`import x from "./characters/index";`), 0);
+});
+
+// Deliberate change of the scanner: a comment that names a book path in backticks was counted as a literal (about half of the old baseline), which hid the real ones.
+test("comments are not code: a path named in a comment is not counted, a path in a string is, even next to a // inside a string", () => {
+  assert.equal(count(stripComments("// reads `book.md` and \"chapters/x\"\nconst a = 1;")), 0);
+  assert.equal(count(stripComments("/** The `outline/` folder,\n * and `plot.md`. */\nconst a = \"plot.md\";")), 1);
+  assert.equal(count(stripComments("const url = \"https://x.test/a\"; const p = \"chapters/1\"; // `book.md`")), 1);
+  assert.equal(count(stripComments("const t = `memory/${x}.md`; /* `plot.md` */ read('book.md');")), 2);
+  assert.equal(stripComments("a /* x\ny */ b").split("\n").length, 2, "the line numbers stay");
 });
 
 test("the scope: the site, the engine outside layout/ and testing/, the server; tests, declarations and texts are out", () => {

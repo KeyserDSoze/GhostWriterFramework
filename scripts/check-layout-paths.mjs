@@ -3,7 +3,7 @@
 // belong; anywhere else a literal book path is a candidate bug. This check counts, per file, the string literals that START with a name of the engine's classification
 // table (packages/engine/src/layout/classify.ts: `BOOK_LEVEL_FILES` and `BOOK_LEVEL_FOLDERS`) in src/narrarium-site/src, packages/engine/src (outside layout/ and testing/) and
 // packages/server/src, and compares them with the baseline of what is there today (scripts/layout-paths.baseline.json). It fails when a count INCREASES or a file that is not
-// in the baseline has any; a count that goes down is welcome (`--update` lowers the baseline). Regex over text, no TypeScript: it runs in a second.
+// in the baseline has any (comments are not counted: they document a path, they do not write one); a count that goes down is welcome (`--update` lowers the baseline). Regex over text, no TypeScript: it runs in a second.
 //   node scripts/check-layout-paths.mjs             check against the baseline (exit 1 on a new literal path)
 //   node scripts/check-layout-paths.mjs --update    rewrite the baseline with the current counts
 //   node scripts/check-layout-paths.mjs --list      print the current counts per file
@@ -49,6 +49,43 @@ export function pathPattern({ files, folders }) {
   return new RegExp(`(["'\`])(?:(?:${folder})/|(?:${file})\\1)`, "g");
 }
 
+/**
+ * The code of a source file without its comments (they keep their line breaks): a comment that names `saga.md` or `outline/` in backticks is documentation, not a path
+ * the code writes. Strings are walked so that a `//` inside one (a URL) is not taken for a comment; a quote closes at the end of its line, a template at its backtick.
+ */
+export function stripComments(text) {
+  let out = "";
+  let index = 0;
+  let quote = null;
+  while (index < text.length) {
+    const char = text[index];
+    const next = text[index + 1];
+    if (quote === null) {
+      if (char === "/" && next === "/") {
+        while (index < text.length && text[index] !== "\n") index += 1;
+        continue;
+      }
+      if (char === "/" && next === "*") {
+        const end = text.indexOf("*/", index + 2);
+        const stop = end < 0 ? text.length : end + 2;
+        out += text.slice(index, stop).replace(/[^\n]/g, " ");
+        index = stop;
+        continue;
+      }
+      if (char === '"' || char === "'" || char === "`") quote = char;
+    } else if (char === "\\") {
+      out += char + (next ?? "");
+      index += 2;
+      continue;
+    } else if (char === quote || (char === "\n" && quote !== "`")) {
+      quote = null;
+    }
+    out += char;
+    index += 1;
+  }
+  return out;
+}
+
 /** How many literals of `text` start with a book path. */
 export function countOccurrences(text, pattern) {
   return [...text.matchAll(pattern)].length;
@@ -64,7 +101,7 @@ export function inScope(path) {
 export function scan(paths, read, pattern) {
   const counts = {};
   for (const path of [...paths].filter(inScope).sort()) {
-    const count = countOccurrences(read(path), pattern);
+    const count = countOccurrences(stripComments(read(path)), pattern);
     if (count > 0) counts[path] = count;
   }
   return counts;
