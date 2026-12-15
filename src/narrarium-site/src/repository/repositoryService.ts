@@ -623,8 +623,10 @@ export async function attachLocalBookToGitHub(input: {
   octokit?: Octokit;
 }): Promise<AttachLocalBookResult> {
   if (input.book.storageMode !== "local-only") throw new Error("Only a local-only book can be attached with this operation.");
-  const scope = operationScope({ bookId: input.book.id, owner: "", repo: "", branch: input.book.activeBranch ?? `local:${input.book.localRepositoryId ?? input.book.id}`, accountIdentity: localWorkspaceScope() });
-  const local = await getLocalRepositoryByBook(input.book.id, scope.accountIdentity);
+  // The working copy of a project is recorded under the entry that owns it, whichever entry of the project is published.
+  const ownerId = workingCopyOwnerId(input.book);
+  const scope = operationScope({ bookId: ownerId, owner: "", repo: "", branch: input.book.activeBranch ?? `local:${input.book.localRepositoryId ?? ownerId}`, accountIdentity: localWorkspaceScope() });
+  const local = await getLocalRepositoryByBook(ownerId, scope.accountIdentity);
   if (!local || local.remoteKind !== "none") throw new Error("The local-only working copy is unavailable or already connected.");
   // The commits are read before the files: a commit made while the book uploads is not among those marked as published, and the next sync publishes it.
   const commits = await listUnpushedLocalCommits(local.id);
