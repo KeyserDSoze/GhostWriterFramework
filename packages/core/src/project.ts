@@ -501,7 +501,7 @@ export async function addBookToProjectRepo(
 export async function upgradeProjectRepo(
   rootPath: string,
   options?: { createSkills?: boolean },
-): Promise<{ rootPath: string; created: string[]; updated: string[]; migrated: string[] }> {
+): Promise<{ rootPath: string; created: string[]; updated: string[]; migrated: string[]; skipped: string[] }> {
   const root = path.resolve(rootPath);
   const layout = await detectLayout(root);
   if (layout.schema !== 2) throw new Error(`${root} is not a project: there is no usable ${PROJECT_FILE}.`);
@@ -511,6 +511,7 @@ export async function upgradeProjectRepo(
   const tooling = await upgradeProjectTooling(root, { createSkills: options?.createSkills });
   created.push(...tooling.created);
   updated.push(...tooling.updated);
+  const skipped = [...tooling.skipped];
   for (const item of layout.manifest.books) {
     const folderPath = path.join(root, BOOKS_DIRECTORY, item.folder);
     if ((await readIfPresent(path.join(folderPath, BOOK_FILE))) === null) continue;
@@ -520,5 +521,5 @@ export async function upgradeProjectRepo(
     updated.push(...result.updated.map((file) => prefix + file));
     migrated.push(...result.migrated.map((file) => prefix + file));
   }
-  return { rootPath: root, created, updated, migrated };
+  return { rootPath: root, created, updated, migrated, skipped };
 }

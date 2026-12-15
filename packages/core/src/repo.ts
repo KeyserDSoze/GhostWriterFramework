@@ -1411,7 +1411,7 @@ export async function upgradeBookRepo(
 }
 
 /** Brings the managed scaffold files (and the two managed lines of `opencode.jsonc`) of a root up to date: `book` only the files of a book, `tooling` only the repository's, `all` both. Returns what changed. */
-async function syncManagedScaffold(root: string, createSkills: boolean, which: "all" | "book" | "tooling"): Promise<string[]> {
+async function syncManagedScaffold(root: string, createSkills: boolean, which: "all" | "book" | "tooling", skipped: string[] = []): Promise<string[]> {
   const updated: string[] = [];
   for (const file of getManagedBookScaffoldFiles(createSkills, which === "tooling")) {
     const tooling = isRepositoryToolingPath(file.relativePath);
@@ -1439,6 +1439,17 @@ async function syncManagedScaffold(root: string, createSkills: boolean, which: "
       await writeFile(opencodeConfigPath, exaPatched.content, "utf8");
       if (!updated.includes("opencode.jsonc")) updated.push("opencode.jsonc");
     }
+    // A project's conversations live in each book's folder: the watcher must leave them alone (only the text is added; the author's other changes stay).
+    if (which === "tooling") {
+      const current = await readFile(opencodeConfigPath, "utf8");
+      const watched = ensureOpencodeWatcherIgnore(current, CONVERSATIONS_WATCHER_GLOB);
+      if (watched.updated) {
+        await writeFile(opencodeConfigPath, watched.content, "utf8");
+        if (!updated.includes("opencode.jsonc")) updated.push("opencode.jsonc");
+      } else if (watched.unreadable) {
+        skipped.push(`opencode.jsonc was not changed: it cannot be read as JSONC (or its watcher is not a list), so the watcher ignore \`${CONVERSATIONS_WATCHER_GLOB}\` for the conversations was not added. Add it by hand.`);
+      }
+    }
   }
   return updated;
 }
@@ -1447,11 +1458,12 @@ async function syncManagedScaffold(root: string, createSkills: boolean, which: "
 export async function upgradeProjectTooling(
   rootPath: string,
   options?: { createSkills?: boolean },
-): Promise<{ rootPath: string; created: string[]; updated: string[] }> {
+): Promise<{ rootPath: string; created: string[]; updated: string[]; skipped: string[] }> {
   const root = path.resolve(rootPath);
   const created = (await initializeProjectTooling(root, options)).created;
-  const updated = await syncManagedScaffold(root, options?.createSkills ?? true, "tooling");
-  return { rootPath: root, created, updated };
+  const skipped: string[] = [];
+  const updated = await syncManagedScaffold(root, options?.createSkills ?? true, "tooling", skipped);
+  return { rootPath: root, created, updated, skipped };
 }
 
 async function removeLegacyStyleFiles(root: string): Promise<string[]> {
@@ -11427,6 +11439,9 @@ function buildTimelineEventBody(input: CreateTimelineEventProfileInput): string 
   ].join("\n");
 }
 
+/** What a project's `opencode.jsonc` tells the file watcher to leave alone: every file of every book's conversations (the export plugin writes them while OpenCode runs). */
+const CONVERSATIONS_WATCHER_GLOB = "**/conversations/**";
+
 function buildOpencodeProjectConfig(project = false): string {
   return [
     "{",
@@ -11457,7 +11472,7 @@ function buildOpencodeProjectConfig(project = false): string {
     '  },',
     '  "watcher": {',
     project
-      ? '    "ignore": ["**/conversations/sessions/**", "**/conversations/*.json"]'
+      ? `    "ignore": ["${CONVERSATIONS_WATCHER_GLOB}"]`
       : '    "ignore": ["conversations/sessions/**", "conversations/*.json"]',
     '  },',
     '  "mcp": {',
@@ -11537,6 +11552,99 @@ function ensureOpencodeEnvExa(content: string): { content: string; updated: bool
     content: `${JSON.stringify(parsed, null, 2)}\n`,
     updated: true,
   };
+}
+
+/** The index after whitespace and comments (JSONC) from `index`. */
+function skipJsoncTrivia(text: string, index: number): number {
+  let i = index;
+  for (;;) {
+    while (i < text.length && /\s/.test(text[i])) i += 1;
+    if (text[i] === "/" && text[i + 1] === "/") { while (i < text.length && text[i] !== "\n") i += 1; continue; }
+    if (text[i] === "/" && text[i + 1] === "*") { const end = text.indexOf("*/", i + 2); i = end < 0 ? text.length : end + 2; continue; }
+    return i;
+  }
+}
+
+/** The index just after the JSON value that starts at `index` (a string, a literal or number, an array or an object). */
+function jsoncValueEnd(text: string, index: number): number {
+  const first = text[index];
+  if (first === '"') {
+    let i = index + 1;
+    while (i < text.length && text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+    return i + 1;
+  }
+  if (first === "{" || first === "[") {
+    let i = skipJsoncTrivia(text, index + 1);
+    while (i < text.length && text[i] !== (first === "{" ? "}" : "]")) {
+      if (first === "{") { i = jsoncValueEnd(text, i); i = skipJsoncTrivia(text, i); if (text[i] === ":") i = skipJsoncTrivia(text, i + 1); }
+      i = jsoncValueEnd(text, i);
+      i = skipJsoncTrivia(text, i);
+      if (text[i] === ",") i = skipJsoncTrivia(text, i + 1);
+    }
+    return i + 1;
+  }
+  let i = index;
+  while (i < text.length && !/[\s,}\]/]/.test(text[i])) i += 1;
+  return i;
+}
+
+/** The members of the JSONC object that starts at `start` (its `{`), with where each value is, and where the object closes. */
+function jsoncObjectMembers(text: string, start: number): { members: Array<{ key: string; valueStart: number; valueEnd: number }>; close: number } {
+  const members: Array<{ key: string; valueStart: number; valueEnd: number }> = [];
+  let i = skipJsoncTrivia(text, start + 1);
+  while (i < text.length && text[i] !== "}") {
+    const keyEnd = jsoncValueEnd(text, i);
+    const key = JSON.parse(text.slice(i, keyEnd)) as string;
+    i = skipJsoncTrivia(text, keyEnd);
+    i = skipJsoncTrivia(text, i + 1);
+    const valueEnd = jsoncValueEnd(text, i);
+    members.push({ key, valueStart: i, valueEnd });
+    i = skipJsoncTrivia(text, valueEnd);
+    if (text[i] === ",") i = skipJsoncTrivia(text, i + 1);
+  }
+  return { members, close: i };
+}
+
+/**
+ * `opencode.jsonc` with `glob` in `watcher.ignore`, by inserting text only: the author's comments, keys and layout stay as written. `unreadable` when the file
+ * cannot be read as JSONC or has a `watcher` that is not an object (or an `ignore` that is not a list): it is then left untouched.
+ */
+function ensureOpencodeWatcherIgnore(content: string, glob: string): { content: string; updated: boolean; unreadable: boolean } {
+  const parsed = tryParseJsoncObject(content);
+  if (!parsed) return { content, updated: false, unreadable: true };
+  const watcher = parsed.watcher;
+  if (watcher !== undefined && (!watcher || typeof watcher !== "object" || Array.isArray(watcher))) return { content, updated: false, unreadable: true };
+  const ignore = (watcher as Record<string, unknown> | undefined)?.ignore;
+  if (ignore !== undefined && !Array.isArray(ignore)) return { content, updated: false, unreadable: true };
+  if (Array.isArray(ignore) && ignore.includes(glob)) return { content, updated: false, unreadable: false };
+  try {
+    const rootStart = skipJsoncTrivia(content, 0);
+    const root = jsoncObjectMembers(content, rootStart);
+    const item = JSON.stringify(glob);
+    const watcherMember = root.members.find((member) => member.key === "watcher");
+    if (!watcherMember) {
+      const text = `\n  "watcher": { "ignore": [${item}] }${root.members.length ? "," : "\n"}`;
+      return { content: `${content.slice(0, rootStart + 1)}${text}${content.slice(rootStart + 1)}`, updated: true, unreadable: false };
+    }
+    const inner = jsoncObjectMembers(content, watcherMember.valueStart);
+    const ignoreMember = inner.members.find((member) => member.key === "ignore");
+    if (!ignoreMember) {
+      const text = ` "ignore": [${item}]${inner.members.length ? "," : " "}`;
+      return { content: `${content.slice(0, watcherMember.valueStart + 1)}${text}${content.slice(watcherMember.valueStart + 1)}`, updated: true, unreadable: false };
+    }
+    const close = ignoreMember.valueEnd - 1;
+    let last = skipJsoncTrivia(content, ignoreMember.valueStart + 1);
+    let lastEnd = -1;
+    while (last < close) {
+      lastEnd = jsoncValueEnd(content, last);
+      last = skipJsoncTrivia(content, lastEnd);
+      if (content[last] === ",") last = skipJsoncTrivia(content, last + 1);
+    }
+    const at = lastEnd < 0 ? ignoreMember.valueStart + 1 : lastEnd;
+    return { content: `${content.slice(0, at)}${lastEnd < 0 ? "" : ", "}${item}${content.slice(at)}`, updated: true, unreadable: false };
+  } catch {
+    return { content, updated: false, unreadable: true };
+  }
 }
 
 function tryParseJsoncObject(content: string): Record<string, unknown> | null {

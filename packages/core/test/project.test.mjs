@@ -21,6 +21,7 @@ import {
   seedDefaultPersonas,
   serializeProjectManifest,
   upgradeProjectRepo,
+  upgradeProjectTooling,
   validateBook,
   validateProject,
 } from "../dist/index.js";
@@ -325,7 +326,7 @@ test("the agent texts written for a project say that the paths are inside a book
     assert.match(resume, /project\.md/);
     assert.match(resume, /bookFolder/);
     assert.doesNotMatch(await readFile(path.join(flat, ".opencode/commands/resume-book.md"), "utf8"), /bookFolder/);
-    assert.match(await readFile(path.join(root, "opencode.jsonc"), "utf8"), /"\*\*\/conversations\/sessions\/\*\*"/, "the watcher ignores the conversations of every book");
+    assert.match(await readFile(path.join(root, "opencode.jsonc"), "utf8"), /"\*\*\/conversations\/\*\*"/, "the watcher ignores every file of the conversations of every book");
     assert.match(await readFile(path.join(flat, "opencode.jsonc"), "utf8"), /"conversations\/sessions\/\*\*"/);
 
     // an upgrade refreshes them
@@ -431,6 +432,85 @@ test("the conversation export of a project with no book yet (a saga only) writes
     await writeFile(path.join(root, "project.md"), serializeProjectManifest(newProjectManifest({ title: "Names", language: "en" })), "utf8");
     await assert.rejects(exportOnce(root, undefined), /NARRARIUM_BOOK/);
     assert.equal(await exists(path.join(root, "conversations")), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+const GLOB = "**/conversations/**";
+const opencodeOf = (root) => path.join(root, "opencode.jsonc");
+
+test("a new project ignores every file of its conversations in the watcher of opencode.jsonc", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names" });
+    const config = JSON.parse((await readFile(opencodeOf(root), "utf8")).replace(/^\s*\/\/.*$/gm, ""));
+    assert.ok(config.watcher.ignore.includes(GLOB), JSON.stringify(config.watcher));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("upgrading a project adds the conversations glob to the watcher of opencode.jsonc and keeps everything else the author wrote, comments included", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names" });
+    const mine = `{
+  // my own notes: keep me
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [".github/copilot-instructions.md", "docs/my-rules.md"], /* trailing */
+  "model": "my/model",
+  "watcher": {
+    "ignore": ["node_modules/**", "**/conversations/sessions/**"]
+  },
+  "mcp": { "narrarium": { "type": "local", "command": ["npx", "narrarium-mcp-server"], "enabled": true, "environment": { "OPENCODE_ENABLE_EXA": "1" } } }
+}
+`;
+    await writeFile(opencodeOf(root), mine, "utf8");
+    const first = await upgradeProjectTooling(root, {});
+    assert.ok(first.updated.includes("opencode.jsonc"));
+    const after = await readFile(opencodeOf(root), "utf8");
+    assert.equal(after, mine.replace('"**/conversations/sessions/**"]', `"**/conversations/sessions/**", "${GLOB}"]`), "only the glob is added");
+    const second = await upgradeProjectTooling(root, {});
+    assert.equal(second.updated.includes("opencode.jsonc"), false, "idempotent");
+    assert.equal(await readFile(opencodeOf(root), "utf8"), after);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("upgrading adds the watcher to an opencode.jsonc that has none, and the glob to an empty ignore list", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names" });
+    await writeFile(opencodeOf(root), '{\n  "model": "my/model",\n  "instructions": [".github/copilot-instructions.md"]\n}\n', "utf8");
+    await upgradeProjectTooling(root, {});
+    let parsed = JSON.parse(await readFile(opencodeOf(root), "utf8"));
+    assert.equal(parsed.model, "my/model");
+    assert.deepEqual(parsed.watcher.ignore, [GLOB]);
+    await writeFile(opencodeOf(root), '{ "instructions": [".github/copilot-instructions.md"], "watcher": { "ignore": [] } }\n', "utf8");
+    await upgradeProjectTooling(root, {});
+    parsed = JSON.parse(await readFile(opencodeOf(root), "utf8"));
+    assert.deepEqual(parsed.watcher.ignore, [GLOB]);
+    await writeFile(opencodeOf(root), '{ "instructions": [".github/copilot-instructions.md"], "watcher": { "other": 1 } }\n', "utf8");
+    await upgradeProjectTooling(root, {});
+    parsed = JSON.parse(await readFile(opencodeOf(root), "utf8"));
+    assert.deepEqual(parsed.watcher, { other: 1, ignore: [GLOB] });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("an opencode.jsonc that cannot be read is left exactly as it is, and the upgrade says so", async () => {
+  const root = await temp();
+  try {
+    await initializeProjectRepo(root, { title: "Names" });
+    const broken = '{ "instructions": [".github/copilot-instructions.md"], "watcher": { "ignore": [ }\n';
+    await writeFile(opencodeOf(root), broken, "utf8");
+    const result = await upgradeProjectTooling(root, {});
+    assert.equal(await readFile(opencodeOf(root), "utf8"), broken);
+    assert.equal(result.updated.includes("opencode.jsonc"), false);
+    assert.ok(result.skipped.some((note) => /opencode\.jsonc/.test(note) && /conversations/.test(note)), JSON.stringify(result.skipped));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

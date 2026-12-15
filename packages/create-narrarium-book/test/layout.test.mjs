@@ -115,3 +115,26 @@ test("--upgrade of a project whose reader shows its second book keeps the reader
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test("--upgrade of a project adds the conversations glob to the watcher of opencode.jsonc without touching the author's other changes, and says when it cannot", async () => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "create-narrarium-layout2-watcher-"));
+  try {
+    assert.equal(run(["repo", ...COMMON, "--no-reader"], cwd).status, 0);
+    const root = path.join(cwd, "repo");
+    const mine = '{\n  // mine\n  "model": "my/model",\n  "instructions": [".github/copilot-instructions.md"],\n  "watcher": { "ignore": ["node_modules/**"] }\n}\n';
+    await writeFile(path.join(root, "opencode.jsonc"), mine, "utf8");
+    const result = run(["--upgrade", "repo", "--no-reader", "--skip-install"], cwd);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(await readFile(path.join(root, "opencode.jsonc"), "utf8"), mine.replace('"node_modules/**"]', '"node_modules/**", "**/conversations/**"]'));
+    assert.match(result.stdout, /Updated managed files:.*opencode\.jsonc/);
+
+    const broken = '{ "watcher": { "ignore": [ }\n';
+    await writeFile(path.join(root, "opencode.jsonc"), broken, "utf8");
+    const second = run(["--upgrade", "repo", "--no-reader", "--skip-install"], cwd);
+    assert.equal(second.status, 0, second.stderr || second.stdout);
+    assert.equal(await readFile(path.join(root, "opencode.jsonc"), "utf8"), broken);
+    assert.match(second.stdout, /opencode\.jsonc was not changed/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});

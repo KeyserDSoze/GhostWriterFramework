@@ -177,6 +177,7 @@ async function runUpgrade(args: ParsedArgs) {
   // Layout 2: the tooling is upgraded once at the root and each book in its own folder; the reader keeps pointing at its book.
   const upgrade = project ? await upgradeProjectRepo(targetPath, { createSkills: true }) : await upgradeBookRepo(targetPath, { createSkills: true });
   const migrated = (upgrade as { migrated?: string[] }).migrated ?? [];
+  const skipped = (upgrade as { skipped?: string[] }).skipped ?? [];
   const firstBookPath = project?.books[0] ? path.join(targetPath, "books", project.books[0].folder) : targetPath;
   const book = project ? null : await readBook(targetPath);
   const title = project?.title ?? book?.frontmatter.title ?? path.basename(targetPath);
@@ -214,6 +215,7 @@ async function runUpgrade(args: ParsedArgs) {
         : "- No legacy story prose links needed migration.",
       ...(readerPath ? [`- Reader scaffold upgraded at ${readerPath}`] : ["- Reader scaffold not touched. Pass `--with-reader` to refresh it too."]),
       ...(readerInstalled ? ["- Reader dependencies were reinstalled automatically"] : []),
+      ...skipped.map((note) => `- ${note}`),
       ...pagesWorkflowNotes,
       ...(manuscriptDepsInstalled ? ["- Python manuscript dependencies installed/updated automatically"] : []),
       "",
