@@ -1,6 +1,7 @@
 ---
 type: book
 id: book
+uid: bk-exampl3b00k1
 title: Example Book
 author: Ghost Writer
 language: en

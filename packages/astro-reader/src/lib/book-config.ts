@@ -1,1 +1,1 @@
-export const defaultBookRoot = "../../example-book";
+export const defaultBookRoot = "../../example-book/books/book_001";
