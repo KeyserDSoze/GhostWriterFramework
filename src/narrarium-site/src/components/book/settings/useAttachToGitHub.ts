@@ -10,6 +10,8 @@ import { attachLocalBookToGitHub } from "@/repository/repositoryService";
 import { BookRepositoryError, deleteEmptyBookRepository, isBookRepositoryError, type BookRepositoryProgress, type CreateCompleteBookRepositoryResult } from "@/github/bookRepository";
 import { defaultGitHubRepositoryChoices, ownerOf, preflightLogin, useGitHubPreflight, type GitHubRepositoryChoices } from "@/components/book/GitHubRepositoryPanel";
 import { credentialCacheKey, type RepositoryDecision } from "@/github/repositoryPickerModel";
+import { projectPageHref } from "@/project/projectCatalog";
+import { entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
 import { attachedProjectEntries } from "@/project/projectAttach";
 import { useProtectedReaderSetup } from "@/components/book/useProtectedReaderSetup";
 
@@ -47,10 +49,12 @@ export function useAttachToGitHub(book: BookEntry) {
       // A repository that is a Narrarium book already is added as a book of its own: the book of this device stays as it is, and nothing is written to it.
       if (decision.outcome?.kind === "connect-book" && decision.repository) {
         const repository = decision.repository;
-        const entry: BookEntry = { id: crypto.randomUUID(), owner: repository.owner, repo: repository.name, name: repository.name, tokenIndex: book.tokenIndex ?? null, bookToken: book.bookToken, bookTokenLabel: book.bookTokenLabel, useGitHubConnection: book.useGitHubConnection, addedAt: new Date().toISOString() };
-        patchSettings({ books: [...settings.books, entry] });
+        const base = { owner: repository.owner, repo: repository.name, tokenIndex: book.tokenIndex ?? null, bookToken: book.bookToken, bookTokenLabel: book.bookTokenLabel, useGitHubConnection: book.useGitHubConnection };
+        const found = await fetchRepositoryProject({ token, owner: repository.owner, repo: repository.name, branch: repository.defaultBranch ?? "main" });
+        const entries = entriesForRepository(found, { name: repository.name }, base, { newId: () => crypto.randomUUID(), now: new Date() });
+        patchSettings({ books: [...settings.books, ...entries] });
         await save();
-        navigate(`/app/books/${entry.id}`);
+        navigate(entries.length === 1 || !found.manifest ? `/app/books/${entries[0].id}` : projectPageHref(entries[0].id));
         return;
       }
       const existing = decision.mode === "existing";

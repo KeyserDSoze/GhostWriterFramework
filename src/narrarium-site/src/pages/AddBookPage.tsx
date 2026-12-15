@@ -33,7 +33,7 @@ import "@/i18n/saga";
 import { NewSagaForm } from "@/components/saga/NewSagaForm";
 import { libraryProjects, projectPageHref } from "@/project/projectCatalog";
 import { addBookToProject, browserProjectPorts, createProject, entriesForPlan, planNewProject, type ProjectEntryBase, type ProjectOutcome } from "@/project/projectActions";
-import { entriesForConnectedProject, fetchRepositoryProject } from "@/project/projectConnect";
+import { entriesForRepository, fetchRepositoryProject } from "@/project/projectConnect";
 import "@/i18n/project";
 import "@/i18n/addBook";
 
@@ -115,9 +115,7 @@ export function AddBookPage() {
       const base = entryBase({ owner: repository.owner, repo: repository.name });
       const found = await fetchRepositoryProject({ token: activeToken, owner: repository.owner, repo: repository.name, branch: repository.defaultBranch ?? "main" });
       const now = new Date();
-      const entries: BookEntry[] = found.manifest
-        ? entriesForConnectedProject(found.manifest, base, { newId: () => crypto.randomUUID(), now })
-        : [{ ...base, id: crypto.randomUUID(), name: repository.name, addedAt: now.toISOString() } as BookEntry];
+      const entries: BookEntry[] = entriesForRepository(found, { name: repository.name }, base, { newId: () => crypto.randomUUID(), now });
       patchSettings({ books: [...settings.books, ...entries] });
       await save();
       navigate(entries.length === 1 || !found.manifest ? `/app/books/${entries[0].id}` : projectPageHref(entries[0].id));

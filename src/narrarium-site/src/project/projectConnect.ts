@@ -28,3 +28,23 @@ export async function fetchRepositoryProject(input: { token: string; owner: stri
 export function entriesForConnectedProject(manifest: ProjectManifest, base: ProjectEntryBase, options: { newId: () => string; now: Date }): BookEntry[] {
   return entriesForPlan(entitiesOfManifest(manifest), base, { projectTitle: manifest.title, newId: options.newId, now: options.now });
 }
+
+/** A repository that cannot be connected as it is: its `project.md` cannot be used (unreadable, a newer schema) or lists nothing. `problems` are in English. */
+export class ProjectConnectError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`This repository cannot be connected: ${problems.join("; ")}.`);
+    this.name = "ProjectConnectError";
+  }
+}
+
+/**
+ * The entries of a repository picked to be connected, from what `fetchRepositoryProject` read: a project's books and sagas, or (no `project.md`) the one entry of the
+ * old layout. A `project.md` that cannot be used is never taken for a book at the root, and a project that lists nothing has nothing to connect.
+ */
+export function entriesForRepository(found: { manifest: ProjectManifest | null; problems: string[] }, repository: { name: string }, base: ProjectEntryBase, options: { newId: () => string; now: Date }): BookEntry[] {
+  if (!found.manifest && found.problems.length) throw new ProjectConnectError(found.problems);
+  if (!found.manifest) return [{ ...base, id: options.newId(), name: repository.name, addedAt: options.now.toISOString() } as BookEntry];
+  const entries = entriesForConnectedProject(found.manifest, base, options);
+  if (!entries.length) throw new ProjectConnectError(["project.md lists no book and no saga"]);
+  return entries;
+}
