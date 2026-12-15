@@ -240,6 +240,44 @@ jobs:
           SITE_BASE: /
         run: node scripts/e2e-shards.mjs run ${{ matrix.shard }} 3
 
+  # The specs that touch book paths, run again with the books laid out as projects (LAYOUT=2: project.md and books/book_001/…): e2e/layout2.json lists them.
+  e2e-layout2:
+    name: E2E layout 2 (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          # The site's release gate (scripts/check-patch-notes.mjs) compares with the parent commit.
+          fetch-depth: 0
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+        with:
+          chromium: "true"
+
+      - name: Build the personal server
+        run: npm run build -w narrarium-server
+
+      - name: Build E2E site
+        env:
+          SITE_BASE: /
+          SITE_URL: https://narrarium.net
+          MCP_PUBLIC_URL: https://narrarium.space/mcp
+          MCP_HEALTH_URL: https://narrarium.space/health
+          VITE_GITHUB_MODELS_BASE: ${{ vars.VITE_GITHUB_MODELS_BASE }}
+        run: npm run test:e2e:build
+
+      - name: Run the layout-2 E2E files of this shard
+        env:
+          SITE_BASE: /
+        run: node scripts/e2e-layout2.mjs run ${{ matrix.shard }} 2
+
   e2e-basename:
     name: E2E (GitHub Pages basename)
     runs-on: ubuntu-latest
@@ -261,7 +299,7 @@ jobs:
 
   passed:
     name: All checks passed
-    needs: [policy, packages, server, publish-base, site-unit, site-coverage, e2e, e2e-basename]
+    needs: [policy, packages, server, publish-base, site-unit, site-coverage, e2e, e2e-layout2, e2e-basename]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:

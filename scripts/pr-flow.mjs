@@ -65,6 +65,7 @@ export const REQUIRED_CHECKS = [
   ...[1, 2, 3, 4].map((shard) => `Checks / Site component tests (${shard}/4)`),
   "Checks / Site component tests (all shards, coverage gate)",
   ...[1, 2, 3].map((shard) => `Checks / E2E (${shard}/3)`),
+  ...[1, 2].map((shard) => `Checks / E2E layout 2 (${shard}/2)`),
   "Checks / E2E (GitHub Pages basename)",
   "Checks / All checks passed",
 ];

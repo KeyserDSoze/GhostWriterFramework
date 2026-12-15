@@ -1,6 +1,6 @@
 {
  "_about": "The E2E specs that touch book paths, and the ones that run for layout 2. `pathTouching` is every spec with a literal book path or a seeding/reading helper (scripts/e2e-layout2.test.mjs fails for a spec that matches the pattern and is not listed). `specs` are run for layout 2 (`LAYOUT=2`: the seeding helpers of e2e/helpers lay the same book out as a project, `books/book_001/`). `enabled` is false until the site reads layout 2 (WP3): the layout-2 run is wired (`node scripts/e2e-shards.mjs layout2 list|run`, `LAYOUT=2 npx playwright test <spec>`) but is not in the required shards; the lead sets `enabled` to true.",
- "enabled": false,
+ "enabled": true,
  "specs": [
   "e2e/full-book.spec.ts",
   "e2e/scripting.spec.ts",

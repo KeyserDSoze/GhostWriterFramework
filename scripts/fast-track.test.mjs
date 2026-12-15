@@ -184,7 +184,7 @@ test("the publication: build and upload are never conditional, and only a run of
 
 test("the full checks: the same suites as before, the component tests and the E2E in shards that add up to the whole", async () => {
   const checks = await workflow("checks.yml");
-  assert.deepEqual(Object.keys(checks.jobs), ["policy", "packages", "server", "publish-base", "site-unit", "site-browser", "site-coverage", "e2e", "e2e-basename", "passed"]);
+  assert.deepEqual(Object.keys(checks.jobs), ["policy", "packages", "server", "publish-base", "site-unit", "site-browser", "site-coverage", "e2e", "e2e-layout2", "e2e-basename", "passed"]);
   const { jobs } = checks;
   const runs = (name) => jobs[name].steps.map((entry) => entry.run).filter(Boolean).join("\n");
   assert.match(runs("policy"), /npm run dependency:check/);
@@ -205,8 +205,10 @@ test("the full checks: the same suites as before, the component tests and the E2
   assert.equal(step(jobs["site-coverage"], "Upload Narrarium site coverage").with.name, "narrarium-site-coverage");
   assert.deepEqual(jobs.e2e.strategy.matrix.shard, [1, 2, 3]);
   assert.match(runs("e2e"), /npm run test:e2e:build\nnode scripts\/e2e-shards\.mjs run \$\{\{ matrix\.shard \}\} 3/);
+  assert.deepEqual(jobs["e2e-layout2"].strategy.matrix.shard, [1, 2]);
+  assert.match(runs("e2e-layout2"), /npm run test:e2e:build\nnode scripts\/e2e-layout2\.mjs run \$\{\{ matrix\.shard \}\} 2/);
   assert.match(runs("e2e-basename"), /npm run test:e2e:basename/);
-  assert.deepEqual([jobs.passed.needs, jobs.passed.if], [["policy", "packages", "server", "publish-base", "site-unit", "site-coverage", "e2e", "e2e-basename"], "${{ always() }}"]);
+  assert.deepEqual([jobs.passed.needs, jobs.passed.if], [["policy", "packages", "server", "publish-base", "site-unit", "site-coverage", "e2e", "e2e-layout2", "e2e-basename"], "${{ always() }}"]);
   for (const [name, job] of Object.entries(jobs)) {
     assert.equal(job.if ?? "${{ always() }}", "${{ always() }}", `${name} is never skipped`);
     for (const entry of job.steps) assert.equal(entry.if, undefined, `${name}: ${entry.name} is never skipped`);

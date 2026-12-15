@@ -1,6 +1,6 @@
 // The layout-2 run of the E2E suite: the specs that touch book paths, run again with `LAYOUT=2` (the seeding helpers of e2e/helpers lay the same book out as a
-// project: project.md and books/book_001/…, the library entry carrying `root`). The list and the switch are in e2e/layout2.json; while `enabled` is false
-// (the site does not read layout 2 yet) the run is wired and listed but never part of the required shards.
+// project: project.md and books/book_001/…, the library entry carrying `root`). The list and the switch are in e2e/layout2.json; the run is the `e2e-layout2` job of
+// .github/workflows/checks.yml, a required check. While `enabled` is false it is listed but `run` does nothing.
 //   node scripts/e2e-layout2.mjs list [total]       the specs of the layout-2 run (in `total` shards of about the same time), as JSON
 //   node scripts/e2e-layout2.mjs run <index> <total> run one shard (refused while `enabled` is false; `--force` runs it anyway)
 import { spawnSync } from "node:child_process";
