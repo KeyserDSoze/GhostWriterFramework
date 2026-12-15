@@ -45,6 +45,39 @@ export interface BuildNarrariumBookSnapshotInput {
   }>;
 }
 
+/** A book folder inside a repository, as a prefix: `""` for a repository whose root is the book, otherwise `books/book_001` without slashes at the ends. */
+export function normalizeNarrariumRoot(root: string | undefined): string {
+  const value = (root ?? "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+|\/+$/g, "");
+  if (value.split("/").some((part) => part === ".." || part === "." || part === "")) {
+    if (value !== "") throw new Error(`The book root «${root}» is not a folder inside the repository.`);
+  }
+  return value;
+}
+
+/** The documents of a repository that sit under `root`, with the prefix stripped; with a root, paths outside it (the project's tooling, the other books) are left out. */
+export function scopeNarrariumDocumentsToRoot<T extends { path: string }>(documents: T[], root: string | undefined): T[] {
+  const prefix = normalizeNarrariumRoot(root);
+  if (!prefix) return documents;
+  return documents
+    .filter((document) => normalizeNarrariumDocumentPath(document.path).startsWith(`${prefix}/`))
+    .map((document) => ({ ...document, path: normalizeNarrariumDocumentPath(document.path).slice(prefix.length + 1) }));
+}
+
+/** The repository path of a path of the book: under `root` for a project. */
+export function narrariumRepositoryPath(root: string | undefined, path: string): string {
+  const prefix = normalizeNarrariumRoot(root);
+  const relative = normalizeNarrariumDocumentPath(path);
+  return prefix ? `${prefix}/${relative}` : relative;
+}
+
+/** A project (`project.md` at the root) is read through the profile's `root`: without one the snapshot would be an empty book next to the project's tooling. */
+export function assertNarrariumRootForRepository(paths: readonly string[], root: string | undefined, where: string): void {
+  if (normalizeNarrariumRoot(root)) return;
+  if (paths.some((entry) => normalizeNarrariumDocumentPath(entry).toLowerCase() === "project.md")) {
+    throw new Error(`${where} is a Narrarium project (project.md at the root): its books are in books/book_001, books/book_002, …. Set the profile's root to the book folder, for example "books/book_001".`);
+  }
+}
+
 export function normalizeNarrariumDocumentPath(value: string): string {
   return value.replace(/\\/g, "/").replace(/^\.\//, "");
 }

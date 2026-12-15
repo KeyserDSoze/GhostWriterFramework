@@ -236,3 +236,54 @@ test("GitHubRemoteProvider creates tree, commit, and ref update for direct push"
   assert.equal(requests[4].body.sha, "commit-2");
   assert.equal(requests[4].body.force, false);
 });
+
+test("GitHubRemoteProvider reads and writes one book of a project through the profile root", async () => {
+  const requests = [];
+  const book = `---\ntype: book\nid: book\ntitle: Names\nlanguage: it\ncanon: draft\n---\n\n# Premise\n`;
+  const tree = [
+    { path: "project.md", type: "blob", mode: "100644", sha: "blob-project" },
+    { path: "README.md", type: "blob", mode: "100644", sha: "blob-readme" },
+    { path: ".opencode/commands/resume-book.md", type: "blob", mode: "100644", sha: "blob-command" },
+    { path: "books/book_001/book.md", type: "blob", mode: "100644", sha: "blob-book" },
+    { path: "books/book_001/chapters/001-a/chapter.md", type: "blob", mode: "100644", sha: "blob-chapter" },
+    { path: "books/book_002/book.md", type: "blob", mode: "100644", sha: "blob-other" },
+  ];
+  const fetchMock = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input.url;
+    const method = init.method ?? "GET";
+    requests.push({ method, url, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
+    if (url.endsWith("/git/ref/heads%2Fmain")) return jsonResponse({ ref: "refs/heads/main", object: { sha: "commit-1" } });
+    if (url.endsWith("/git/commits/commit-1")) return jsonResponse({ sha: "commit-1", tree: { sha: "tree-1" } });
+    if (url.endsWith("/git/trees/tree-1?recursive=1")) return jsonResponse({ sha: "tree-1", truncated: false, tree });
+    if (url.endsWith("/git/blobs/blob-book")) return jsonResponse({ sha: "blob-book", encoding: "base64", content: markdownToBase64(book) });
+    if (url.endsWith("/git/blobs/blob-chapter")) {
+      return jsonResponse({ sha: "blob-chapter", encoding: "base64", content: markdownToBase64(`---\ntype: chapter\nid: chapter:001-a\nnumber: 1\ntitle: A\ncanon: draft\npov: []\nprose_mode: []\ntags: []\n---\n\n# Purpose\n`) });
+    }
+    if (method === "POST" && url.endsWith("/git/trees")) return jsonResponse({ sha: "tree-2" });
+    if (method === "POST" && url.endsWith("/git/commits")) return jsonResponse({ sha: "commit-2" });
+    if (method === "PATCH") return jsonResponse({ ref: "refs/heads/main", object: { sha: "commit-2" } });
+    throw new Error(`Unhandled fetch request: ${method} ${url}`);
+  };
+  const provider = new GitHubRemoteProvider({ fetch: fetchMock });
+  const manager = new BookManager({ providers: [provider] });
+  const base = { name: "Project", owner: "o", repository: "r", branch: "main", token: "t" };
+
+  // without a root a project is refused (the snapshot would be an empty book beside the tooling)
+  const unscoped = await manager.createGitHubProfile(base);
+  await assert.rejects(() => manager.loadBook(unscoped), /project.*books\/book_001/is);
+
+  const profile = await manager.createGitHubProfile({ ...base, root: "books/book_001" });
+  const snapshot = await manager.loadBook(profile);
+  assert.equal(snapshot.book?.frontmatter.title, "Names");
+  assert.equal(snapshot.chapters.length, 1);
+  assert.deepEqual(Object.keys(snapshot.documentsByPath).sort(), ["book.md", "chapters/001-a/chapter.md"]);
+  assert.equal(requests.filter((entry) => entry.url.includes("/git/blobs/")).length, 2, "only the book's files are fetched");
+
+  const workspace = manager.beginWorkspace(snapshot);
+  workspace.upsertMarkdown("notes.md", "# Notes\n");
+  workspace.deleteDocument("ideas.md");
+  const before = requests.length;
+  await provider.commitAndPush({ profile, snapshot, workspace, request: { message: "m" } });
+  const treeRequest = requests.slice(before).find((entry) => entry.url.endsWith("/git/trees"));
+  assert.deepEqual(treeRequest.body.tree.map((entry) => entry.path).sort(), ["books/book_001/ideas.md", "books/book_001/notes.md"]);
+});

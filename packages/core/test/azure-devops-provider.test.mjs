@@ -259,3 +259,50 @@ test("AzureDevOpsRemoteProvider pushes workspace changes directly to the configu
     ],
   });
 });
+
+test("AzureDevOpsRemoteProvider reads and writes one book of a project through the profile root", async () => {
+  const requests = [];
+  const fetchMock = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input.url;
+    const method = init.method ?? "GET";
+    requests.push({ method, url, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
+    if (method === "GET" && url.includes("/refs?")) return jsonResponse({ count: 1, value: [{ name: "refs/heads/main", objectId: "commit-az-1" }] });
+    if (method === "GET" && url.includes("recursionLevel=Full")) {
+      return jsonResponse({
+        count: 4,
+        value: [
+          { path: "/project.md", gitObjectType: "blob", isFolder: false },
+          { path: "/README.md", gitObjectType: "blob", isFolder: false },
+          { path: "/books/book_001/book.md", gitObjectType: "blob", isFolder: false },
+          { path: "/books/book_002/book.md", gitObjectType: "blob", isFolder: false },
+        ],
+      });
+    }
+    if (method === "GET" && url.includes("path=%2Fbooks%2Fbook_001%2Fbook.md")) {
+      return jsonResponse({ path: "/books/book_001/book.md", content: `---\ntype: book\nid: book\ntitle: Names\nlanguage: it\ncanon: draft\n---\n\n# Premise\n` });
+    }
+    if (method === "POST" && url.includes("/pushes?")) return jsonResponse({ commits: [{ commitId: "commit-az-2" }], refUpdates: [{ name: "refs/heads/main", newObjectId: "commit-az-2" }] });
+    throw new Error(`Unhandled Azure DevOps request: ${method} ${url}`);
+  };
+  const provider = new AzureDevOpsRemoteProvider({ fetch: fetchMock });
+  const manager = new BookManager({ providers: [provider] });
+  const base = { name: "Azure", organization: "o", project: "p", repository: "book-repo", branch: "main", token: "t" };
+
+  const unscoped = await manager.createAzureDevOpsProfile(base);
+  await assert.rejects(() => manager.loadBook(unscoped), /project.*books\/book_001/is);
+  const profile = await manager.createAzureDevOpsProfile({ ...base, root: "books/book_001" });
+  const snapshot = await manager.loadBook(profile);
+  assert.equal(snapshot.book?.frontmatter.title, "Names");
+  assert.deepEqual(Object.keys(snapshot.documentsByPath), ["book.md"]);
+
+  const workspace = manager.beginWorkspace(snapshot);
+  workspace.upsertMarkdown("book.md", "---\ntype: book\nid: book\ntitle: Names 2\nlanguage: it\ncanon: draft\n---\n\n# Premise\n");
+  workspace.upsertMarkdown("notes.md", "# Notes\n");
+  const before = requests.length;
+  await provider.commitAndPush({ profile, snapshot, workspace, request: { message: "m" } });
+  const push = requests.slice(before).find((entry) => entry.method === "POST");
+  assert.deepEqual(push.body.commits[0].changes.map((change) => [change.changeType, change.item.path]), [
+    ["edit", "/books/book_001/book.md"],
+    ["add", "/books/book_001/notes.md"],
+  ]);
+});

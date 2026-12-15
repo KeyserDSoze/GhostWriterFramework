@@ -33,6 +33,11 @@ export interface BaseBookConnectionProfile {
   provider: BookProviderKind;
   branch: string;
   ref?: string;
+  /**
+   * The folder of the book inside the repository: `books/book_001` for a project (layout 2: `project.md` at the root). Empty or absent for a repository whose root is the
+   * book (layout 1). The snapshot and the workspace paths are relative to it, and a push writes under it.
+   */
+  root?: string;
   isDefault: boolean;
   createdAt: string;
   updatedAt: string;
@@ -63,6 +68,8 @@ export interface CreateGitHubBookConnectionProfileInput {
   branch: string;
   token: string;
   ref?: string;
+  /** The book folder of a project (`books/book_001`); omit for a repository whose root is the book. */
+  root?: string;
   isDefault?: boolean;
 }
 
@@ -75,6 +82,8 @@ export interface CreateAzureDevOpsBookConnectionProfileInput {
   branch: string;
   token: string;
   ref?: string;
+  /** The book folder of a project (`books/book_001`); omit for a repository whose root is the book. */
+  root?: string;
   isDefault?: boolean;
 }
 
@@ -654,6 +663,7 @@ export class BookManager {
       repository: input.repository,
       branch: input.branch,
       ref: input.ref,
+      ...(input.root ? { root: input.root } : {}),
       token: input.token,
       isDefault: input.isDefault ?? profiles.length === 0,
       createdAt: timestamp,
@@ -677,6 +687,7 @@ export class BookManager {
       repository: input.repository,
       branch: input.branch,
       ref: input.ref,
+      ...(input.root ? { root: input.root } : {}),
       token: input.token,
       isDefault: input.isDefault ?? profiles.length === 0,
       createdAt: timestamp,

@@ -8,7 +8,7 @@ import type {
   NarrariumRemoteProviderCommitArgs,
   NarrariumRemoteProviderLoadArgs,
 } from "./book-manager.js";
-import { buildNarrariumBookSnapshot, serializeNarrariumDocument } from "./book-snapshot.js";
+import { assertNarrariumRootForRepository, buildNarrariumBookSnapshot, narrariumRepositoryPath, scopeNarrariumDocumentsToRoot, serializeNarrariumDocument } from "./book-snapshot.js";
 
 type FetchLike = typeof fetch;
 
@@ -92,7 +92,11 @@ export class GitHubRemoteProvider implements NarrariumRemoteProvider {
       throw new Error(`GitHub tree response was truncated for ${profile.owner}/${profile.repository} at ${profile.branch}`);
     }
 
-    const markdownEntries = tree.tree.filter((entry) => entry.type === "blob" && typeof entry.sha === "string" && entry.path.toLowerCase().endsWith(".md"));
+    assertNarrariumRootForRepository(tree.tree.map((entry) => entry.path), profile.root, `${profile.owner}/${profile.repository}`);
+    const markdownEntries = scopeNarrariumDocumentsToRoot(
+      tree.tree.filter((entry) => entry.type === "blob" && typeof entry.sha === "string" && entry.path.toLowerCase().endsWith(".md")),
+      profile.root,
+    );
     const documents = await mapWithConcurrency(markdownEntries, this.concurrency, async (entry) => {
       const blob = await this.requestJson<GitHubBlobResponse>(profile, `/repos/${encodeURIComponent(profile.owner)}/${encodeURIComponent(profile.repository)}/git/blobs/${encodeURIComponent(entry.sha as string)}`);
       return {
@@ -136,7 +140,7 @@ export class GitHubRemoteProvider implements NarrariumRemoteProvider {
       tree: workspace.listChanges().map((change) => {
         if (change.kind === "delete") {
           return {
-            path: change.path,
+            path: narrariumRepositoryPath(profile.root, change.path),
             mode: "100644",
             type: "blob",
             sha: null,
@@ -149,7 +153,7 @@ export class GitHubRemoteProvider implements NarrariumRemoteProvider {
         }
 
         return {
-          path: change.path,
+          path: narrariumRepositoryPath(profile.root, change.path),
           mode: "100644",
           type: "blob",
           content,

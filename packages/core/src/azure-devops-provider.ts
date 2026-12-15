@@ -8,7 +8,7 @@ import type {
   NarrariumRemoteProviderCommitArgs,
   NarrariumRemoteProviderLoadArgs,
 } from "./book-manager.js";
-import { buildNarrariumBookSnapshot, serializeNarrariumDocument } from "./book-snapshot.js";
+import { assertNarrariumRootForRepository, buildNarrariumBookSnapshot, narrariumRepositoryPath, scopeNarrariumDocumentsToRoot, serializeNarrariumDocument } from "./book-snapshot.js";
 
 type FetchLike = typeof fetch;
 
@@ -105,8 +105,12 @@ export class AzureDevOpsRemoteProvider implements NarrariumRemoteProvider {
       },
     );
 
-    const markdownEntries = (items.value ?? []).filter(
-      (entry) => !entry.isFolder && entry.gitObjectType === "blob" && typeof entry.path === "string" && entry.path.toLowerCase().endsWith(".md"),
+    assertNarrariumRootForRepository((items.value ?? []).map((entry) => normalizeAzureItemPath(entry.path ?? "")), profile.root, `${profile.organization}/${profile.project}/${profile.repository}`);
+    const markdownEntries = scopeNarrariumDocumentsToRoot(
+      (items.value ?? [])
+        .filter((entry) => !entry.isFolder && entry.gitObjectType === "blob" && typeof entry.path === "string" && entry.path.toLowerCase().endsWith(".md"))
+        .map((entry) => ({ ...entry, serverPath: entry.path as string, path: normalizeAzureItemPath(entry.path as string) })),
+      profile.root,
     );
 
     const documents = await mapWithConcurrency(markdownEntries, this.concurrency, async (entry) => {
@@ -114,7 +118,7 @@ export class AzureDevOpsRemoteProvider implements NarrariumRemoteProvider {
         profile,
         "/items",
         {
-          path: entry.path,
+          path: entry.serverPath,
           includeContent: "true",
           $format: "json",
           "versionDescriptor.version": ref.objectId,
@@ -123,7 +127,7 @@ export class AzureDevOpsRemoteProvider implements NarrariumRemoteProvider {
       );
 
       return {
-        path: normalizeAzureItemPath(entry.path),
+        path: entry.path,
         rawMarkdown: readAzureItemContent(item),
       };
     });
@@ -188,7 +192,7 @@ export class AzureDevOpsRemoteProvider implements NarrariumRemoteProvider {
               return {
                 changeType: "delete",
                 item: {
-                  path: toAzureServerPath(change.path),
+                  path: toAzureServerPath(narrariumRepositoryPath(profile.root, change.path)),
                 },
               };
             }
@@ -201,7 +205,7 @@ export class AzureDevOpsRemoteProvider implements NarrariumRemoteProvider {
             return {
               changeType: snapshot.documentsByPath[change.path] ? "edit" : "add",
               item: {
-                path: toAzureServerPath(change.path),
+                path: toAzureServerPath(narrariumRepositoryPath(profile.root, change.path)),
               },
               newContent: {
                 content,
