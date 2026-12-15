@@ -739,7 +739,17 @@ export class BookRegistry {
     try {
       if (book.storage.kind === "github") await this.refreshToken(bookId);
       // A running book is never cloned or synced from here: the run owns its folder (and so does a run of another book of the same working copy).
-      if (!this.checkoutRunning(runtime)) await this.prepareRepository(runtime);
+      if (!this.checkoutRunning(runtime)) {
+        await this.prepareRepository(runtime);
+        // The pull may have brought in a migration of the repository: the book is looked for again where the project now keeps it (a registration that names no root must not need a second one).
+        const placed = await this.place(runtime.book, runtime.checkout.directory, wish);
+        if ((placed.root ?? "") !== (runtime.book.root ?? "")) {
+          await this.persist(placed, { ...request, githubToken: undefined }, new Transaction());
+          const lastSync = runtime.lastSync;
+          runtime = this.instantiate(placed);
+          runtime.lastSync = lastSync;
+        }
+      }
       await this.verifyLayout(runtime);
       runtime.error = undefined;
     } catch (error) {

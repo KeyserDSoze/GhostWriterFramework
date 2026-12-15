@@ -320,6 +320,31 @@ test("WP4: a repository that becomes a project under a book registered at its ro
   }
 });
 
+test("WP4 audit: a migrated repository is found by the first registration that sends no root, without a sync before it", async () => {
+  const seeded = await seedOrigin(seedBookFilesWithChapters(1));
+  try {
+    await withServer(async (server, client) => {
+      await client.registerBook("old", { title: "Old", storage: GITHUB, githubToken: TOKEN });
+      for (const file of git(seeded.seed, "ls-files").split("\n")) {
+        await mkdir(path.dirname(path.join(seeded.seed, ONE, file)), { recursive: true });
+        git(seeded.seed, "mv", file, `${ONE}/${file}`);
+      }
+      await writeFile(path.join(seeded.seed, "project.md"), projectFile({ books: 1 }));
+      git(seeded.seed, "add", "-A");
+      git(seeded.seed, "commit", "--quiet", "-m", "migrate to layout 2");
+      git(seeded.seed, "push", "--quiet", seeded.origin, "main");
+      // The site's registerBook sends neither root nor projectId nor bookUid, and the server has not pulled yet.
+      const again = await client.registerBook("old", { title: "Old", storage: GITHUB });
+      assert.equal(again.error, undefined);
+      assert.equal(again.root, ONE);
+      await client.commitFiles("old", [{ path: "notes/a.md", content: "a\n" }], "fine now");
+      assert.equal(git(server.data.bookDirectory("old"), "show", "--name-only", "--format=", "HEAD"), `${ONE}/notes/a.md`);
+    }, { githubRemoteUrl: () => seeded.origin, autopilot: { retryDelayMs: 0 } });
+  } finally {
+    await remove(seeded.origin, seeded.seed);
+  }
+});
+
 test("WP4: a project.md that GitHub brings in at a newer schema stops the book: it says so and writes nothing", async () => {
   await scenario(projectFiles(), async ({ client, seeded }) => {
     await client.registerBook("one", { title: "One", storage: GITHUB, githubToken: TOKEN, root: ONE });
