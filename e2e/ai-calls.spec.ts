@@ -56,7 +56,7 @@ async function runOneStep(page: Page, openAi: string[]): Promise<void> {
 /** The log of the steps of the book, as its local repository keeps it. */
 const firstActivity = (page: Page) => page.evaluate(() => new Promise<string>((resolve) => {
   const open = indexedDB.open("narrarium-local-repositories");
-  open.onsuccess = () => { const all = open.result.transaction("files", "readonly").objectStore("files").getAll(); all.onsuccess = () => resolve((all.result as Array<{ path: string; text: string }>).find((entry) => entry.path === "autopilot/activity.json")?.text ?? "{}"); };
+  open.onsuccess = () => { const all = open.result.transaction("files", "readonly").objectStore("files").getAll(); all.onsuccess = () => resolve((all.result as Array<{ path: string; text: string }>).find((entry) => entry.path.replace(/^books\/book_001\//, "") === "autopilot/activity.json")?.text ?? "{}"); };
 })).then((text) => (JSON.parse(text) as { activities: Array<{ id: string }> }).activities[0]);
 
 test.beforeAll(async () => { ai = await startProvider({ delayMs: 600 }); });

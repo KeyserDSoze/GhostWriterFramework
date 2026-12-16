@@ -199,6 +199,17 @@ describe("the version of the personal server", () => {
     expect(screen.getAllByRole("button", { name: update })).toHaveLength(1);
   });
 
+  it.each(["en", "it"] as const)("says why a failed update failed, under the notice, and shows the server's words as plain text (%s)", async (language) => {
+    await i18n.changeLanguage(language);
+    const detail = "install failed (E404): 404 Not Found - GET https://registry.npmjs.org/narrarium-server/-/narrarium-server-9.9.9.tgz <b>not bold</b>";
+    network({ updates: { installedVersion: "0.2.0", latestVersion: "9.9.9", available: true, canRequest: true, supervised: true, hasUpdateScope: true, reason: undefined, lastUpdate: { requestId: "r1", version: "9.9.9", fromVersion: "0.2.0", outcome: "failed", at: "2026-12-15T10:00:00.000Z", detail } } });
+    open(connection(), serverState({ serverVersion: "0.2.0" }, { updates: { installedVersion: "0.2.0", latestVersion: "9.9.9", available: true, canRequest: true, supervised: true, hasUpdateScope: true, reason: undefined, lastUpdate: { requestId: "r1", version: "9.9.9", fromVersion: "0.2.0", outcome: "failed", at: "2026-12-15T10:00:00.000Z", detail } } as never }));
+    render(<Harness />);
+    const shown = await screen.findByTestId("update-failed-detail");
+    expect(shown).toHaveTextContent(`${t("personalServer.updates.detailLabel")}: ${detail}`);
+    expect(shown.querySelector("b")).toBeNull();
+  });
+
   it("says where to update a server this device may not update", async () => {
     network();
     open(connection(), serverState({ serverVersion: "0.0.1" }));
