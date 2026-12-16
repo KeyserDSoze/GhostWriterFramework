@@ -132,7 +132,7 @@ test.afterAll(async () => { await ai.close(); });
 test("the editorial path: a saga and its volume, the Synopsis, the design of a chapter and its prose made by the room as drafts, each chosen by the author", async ({ page }) => {
   const github = watchGitHub(page);
   const book = await volumeBook();
-  const { openAi } = await seed(page, settingsOf(ai.url, [book]), [book], { layout: 2 });
+  const { openAi } = await seed(page, settingsOf(ai.url, [book]), [book]);
   // The library is saved on this device; a copy for the Drive of the test is accepted, should one be made.
   await page.route("https://www.googleapis.com/upload/drive/v3/files/**", (route) => route.fulfill({ json: { id: "e2e-settings" } }));
   await openApp(page);

@@ -41,7 +41,7 @@ const repositoryFiles = (page: Page) => page.evaluate((repo) => new Promise<Arra
 test("a book in a project: its chapters open, a paragraph is edited and the chapters are reordered, all under the book's folder", async ({ page }) => {
   await page.route(/^https:\/\/(?:api\.)?github\.com\//, (route) => route.abort("internetdisconnected"));
   const book = { ...BOOK, files };
-  await seed(page, settingsOf("http://127.0.0.1:9/none", [book]), [book], { layout: 2 });
+  await seed(page, settingsOf("http://127.0.0.1:9/none", [book]), [book]);
   await openApp(page);
 
   // The repository is a project: project.md at the root, the book in its folder, nothing of the book at the root.

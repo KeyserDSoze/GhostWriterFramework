@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { layoutFiles, resolveLayout, settingsWithRoots, type LaidOutBook, type SeedLayout } from "./layout-seed";
+import { layoutFiles, settingsWithRoots, type LaidOutBook } from "./layout-seed";
 
 // What the specs of the autopilot share: an OpenAI-compatible provider that answers every schema of the autopilot with the engine's own fake (whole,
 // `streamMode: "off"`), the signed-in local workspace with books of this browser, and what the book's local repository says of its autopilot.
@@ -289,10 +289,9 @@ export function routedSettingsOf(first: RoutedIntegration, second: RoutedIntegra
  * The signed-in local workspace, its settings, and the books of this browser in their local repositories, before the app starts; the Google reads
  * the settings load with. A request to the real OpenAI (the integration without its endpoint) fails the spec where it happens, with that reason.
  */
-export async function seed(target: Page | BrowserContext, settingsInput: ReturnType<typeof settingsOf> | ReturnType<typeof routedSettingsOf>, booksInput: readonly SeedBook[], options: { /** The repository layout of the seeded books: 1 (default, or `LAYOUT` of the run) the repository is the book; 2 a project with the book in `books/book_001/`. */ layout?: SeedLayout; /** The library entries are written as the app wrote them before the repository became a project: no `root` (a layout-2 copy whose entry never learned its folder). */ entryWithoutRoot?: boolean; recordingOff?: string[]; marker?: string; githubApp?: { token: string; login: string; /** The account data of the device sync with narrarium.settings (off unless asked). */ accountSync?: boolean } } = {}): Promise<{ openAi: string[] }> {
-  const layout = resolveLayout(options.layout);
+export async function seed(target: Page | BrowserContext, settingsInput: ReturnType<typeof settingsOf> | ReturnType<typeof routedSettingsOf>, booksInput: readonly SeedBook[], options: { /** The library entries are written without `root` (an entry that never learned its folder in the project): the app heals it when the book opens. */ entryWithoutRoot?: boolean; recordingOff?: string[]; marker?: string; githubApp?: { token: string; login: string; /** The account data of the device sync with narrarium.settings (off unless asked). */ accountSync?: boolean } } = {}): Promise<{ openAi: string[] }> {
   const laid = new Map<string, LaidOutBook>();
-  for (const book of booksInput) laid.set(book.id, await layoutFiles(book.files, layout));
+  for (const book of booksInput) laid.set(book.id, await layoutFiles(book.files));
   const books = booksInput.map((book) => ({ ...book, files: laid.get(book.id)!.files }));
   const settings = options.entryWithoutRoot ? settingsInput : settingsWithRoots(settingsInput, laid);
   const openAi: string[] = [];

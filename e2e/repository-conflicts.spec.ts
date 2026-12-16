@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { defaultLayout, repositoryPath } from "./helpers/layout-seed";
+import { repositoryPath } from "./helpers/layout-seed";
 import { ACCOUNT_IDENTITY, BOOK_ID, mockNetwork, seed } from "./helpers/repository-copy";
 
 // The resolver of the conflicts of a full sync, in a real browser with GitHub stubbed: the autopilot's files changed on this device and on GitHub, with lines
@@ -68,7 +68,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     expect(await overflow(page)).toEqual([]);
     await expect(apply).toBeDisabled();
 
-    const activityPath = repositoryPath(defaultLayout(), "autopilot/activity.json");
+    const activityPath = repositoryPath("autopilot/activity.json");
     const activityFile = dialog.locator(`[data-conflict-file="${activityPath}"]`);
     await expect(activityFile.getByText(/Lines only on this device: \d+ · only on GitHub: \d+/)).toBeVisible();
     await activityFile.getByRole("button", { name: "Show the differences" }).click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { repositoryPath, defaultLayout } from "./helpers/layout-seed";
+import { repositoryPath } from "./helpers/layout-seed";
 import { ACCOUNT_IDENTITY, engineModule, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
 
 // A change of the Copilot on a book on GitHub whose working copy holds work that GitHub does not have yet (issue #124: the owner applied a page proposal of the
@@ -8,7 +8,6 @@ import { ACCOUNT_IDENTITY, engineModule, openApp, seed, settingsOf, startProvide
 
 test.use({ serviceWorkers: "block" });
 
-const layout = defaultLayout();
 const BOOK = { id: "book-jesus", repo: "e2e-jesus", name: "Jesus" };
 const GITHUB = { owner: "KeyserDSoze", repo: "Jesus", branch: "main", token: "e2e-github-token" };
 const REPOSITORY_ID = `${ACCOUNT_IDENTITY}::${GITHUB.branch}`;
@@ -142,13 +141,13 @@ test("a page proposal of the Copilot is applied on a book with a local commit an
   await expect(page.getByText(/local working copy must be clean|Push or discard/)).toHaveCount(0);
   // One push, in order: the first proposal, the author's edit and this proposal in the same commit, on top of GitHub's head, never forced.
   expect(network.trees).toHaveLength(1);
-  expect(network.trees[0].sort()).toEqual([repositoryPath(layout, "ghostwriters/dry-voice.md"), repositoryPath(layout, "ghostwriters/warm-voice.md"), "notes/scratch.md"].sort());
+  expect(network.trees[0].sort()).toEqual([repositoryPath("ghostwriters/dry-voice.md"), repositoryPath("ghostwriters/warm-voice.md"), "notes/scratch.md"].sort());
   expect(network.refs).toHaveLength(1);
   expect(network.refs[0].force).not.toBe(true);
   const after = await workingCopy(page);
   expect(after.unsent).toEqual([]);
   expect(after.files.filter((file) => file.status !== "clean")).toEqual([]);
-  expect(after.files.find((file) => file.path === repositoryPath(layout, "ghostwriters/warm-voice.md"))?.text).toContain("Warm Voice");
-  expect(after.files.find((file) => file.path === repositoryPath(layout, "ghostwriters/dry-voice.md"))?.text).toContain("Dry Voice");
+  expect(after.files.find((file) => file.path === repositoryPath("ghostwriters/warm-voice.md"))?.text).toContain("Warm Voice");
+  expect(after.files.find((file) => file.path === repositoryPath("ghostwriters/dry-voice.md"))?.text).toContain("Dry Voice");
   expect(after.files.find((file) => file.path === "notes/scratch.md")?.text).toContain("My own edit.");
 });

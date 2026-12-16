@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { layoutFiles, repositoryPath, resolveLayout, type SeedLayout } from "./layout-seed";
+import { layoutFiles, repositoryPath, BOOK_ROOT } from "./layout-seed";
 
 // A GitHub that answers in the browser (its API stubbed by `page.route`) and the working copy of a book on this device, for the specs of the sync of the repository.
 // The copy has three autopilot files that GitHub changed too (`conflicts`), or none, and the plain files of a small book.
@@ -54,16 +54,15 @@ const EXTRA_SIZE = 600;
 const BIG_SIZE = 5 * 1024 * 1024;
 const extraBody = (index: number) => `Chapter ${index}: ${"the tide came in over the harbour wall. ".repeat(14)}\n`.slice(0, EXTRA_SIZE).padEnd(EXTRA_SIZE, ".");
 
-/** The `project.md` of a layout-2 repository of the plain book (the engine's own, the same for every spec). */
+/** The `project.md` of the repository of the plain book (the engine's own, the same for every spec). */
 async function projectFile(): Promise<string> {
-  const laid = await layoutFiles(Object.fromEntries(plain.map((file) => [file.path, file.content])), 2);
+  const laid = await layoutFiles(Object.fromEntries(plain.map((file) => [file.path, file.content])));
   return laid.files["project.md"];
 }
 
-export async function mockNetwork(page: Page, options: { owner: string; repo: string; branch: string; conflicts: boolean; big?: FakeBigBook; /** 1 (default, or `LAYOUT` of the run) or 2: the book under `books/book_001/` with a `project.md` at the root. */ layout?: SeedLayout }): Promise<FakeGitHubControl> {
-  const layout = resolveLayout(options.layout);
-  const at = (path: string) => repositoryPath(layout, path);
-  const project = layout === 2 ? await projectFile() : null;
+export async function mockNetwork(page: Page, options: { owner: string; repo: string; branch: string; conflicts: boolean; big?: FakeBigBook; }): Promise<FakeGitHubControl> {
+  const at = (path: string) => repositoryPath(path);
+  const project = await projectFile();
   const pushes: string[] = [];
   let head = options.conflicts ? "head-remote" : "head-base";
   const attempts = new Map<string, number>();
@@ -131,17 +130,16 @@ export async function mockNetwork(page: Page, options: { owner: string; repo: st
 }
 
 /** The working copy of this device: the three files changed here, or (`attached`) a book made on this device that was then put on GitHub, with the id it had. */
-export async function seed(page: Page, options: { repositoryId: string; owner: string; repo: string; branch: string; conflicts: boolean; book: Record<string, unknown>; /** A plain file this device edited, that GitHub did not change. */ localEdit?: string; /** 1 (default, or `LAYOUT` of the run) or 2: the working copy of a project, the book entry carrying `root`. */ layout?: SeedLayout; /** The library entry as it was before the repository became a project: no `root`, whatever the layout of the files. */ entryWithoutRoot?: boolean }): Promise<void> {
-  const layout = resolveLayout(options.layout);
-  const at = (path: string) => repositoryPath(layout, path);
-  const projectContent = layout === 2 ? await projectFile() : null;
+export async function seed(page: Page, options: { repositoryId: string; owner: string; repo: string; branch: string; conflicts: boolean; book: Record<string, unknown>; /** A plain file this device edited, that GitHub did not change. */ localEdit?: string; /** The library entry as the app wrote it before it learned its folder in the project: no `root`. */ entryWithoutRoot?: boolean; /** The copy this device made before its repository became a project: the book at the root of the working copy, no `project.md`, an entry without `root` (what a re-clone replaces). */ staleCopyOfTheOldLayout?: boolean }): Promise<void> {
+  const at = (path: string) => (options.staleCopyOfTheOldLayout ? path : repositoryPath(path));
+  const projectContent = options.staleCopyOfTheOldLayout ? null : await projectFile();
   const files = [
     ...plain.map((file, index) => ({ path: at(file.path), base: file.content, local: file.path === options.localEdit ? `${file.content}\nEdited on this device.\n` : file.content, baseSha: `plain-${index}` })),
     ...conflicted.map((file, index) => ({ path: at(file.path), base: file.make("base"), local: file.make(options.conflicts ? "local" : "base"), baseSha: `base-${index}` })),
     ...(projectContent ? [{ path: "project.md", base: projectContent, local: projectContent, baseSha: "project-0" }] : []),
   ];
-  const { layout: _layout, entryWithoutRoot, ...rest } = options;
-  const book = layout === 2 && !entryWithoutRoot ? { ...options.book, root: "books/book_001" } : options.book;
+  const { entryWithoutRoot, staleCopyOfTheOldLayout, ...rest } = options;
+  const book = !entryWithoutRoot && !staleCopyOfTheOldLayout ? { ...options.book, root: BOOK_ROOT } : options.book;
   await page.addInitScript(({ files, accountIdentity, workspaceId, repositoryId, owner, repo, branch, book, now }) => {
     const target = window as unknown as { __narrariumE2eSeedReady?: Promise<void> };
     const marker = "narrarium-repository-conflicts-seeded-v1";

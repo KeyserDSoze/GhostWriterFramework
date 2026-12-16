@@ -46,7 +46,7 @@ test("a book of a project whose library entry has no root opens, and the entry l
   await page.route(/^https:\/\/(?:api\.)?github\.com\//, (route) => route.abort("internetdisconnected"));
   const book = { ...BOOK, files };
   const settings = settingsOf("http://127.0.0.1:9/none", [book]);
-  await seed(page, settings, [book], { layout: 2, entryWithoutRoot: true });
+  await seed(page, settings, [book], { entryWithoutRoot: true });
   await openApp(page);
 
   // The entry has no folder (the seed wrote it so); the working copy is a project.
@@ -70,8 +70,8 @@ test("a working copy of the old layout is replaced by the project GitHub has now
   await page.addInitScript(() => { window.__NARRARIUM_ENABLE_E2E_BRIDGE__ = true; });
   const repo = { owner: "KeyserDSoze", repo: "Jesus", branch: "test2" };
   // GitHub's repository is a project now (the author migrated it); this device still has the copy it made before, and its entry never learned a folder.
-  await mockNetwork(page, { ...repo, conflicts: true, layout: 2 });
-  await seedCopy(page, { repositoryId: `${ACCOUNT_IDENTITY}::keyserdsoze/jesus#test2`, ...repo, conflicts: true, layout: 1, book: { id: BOOK_ID, owner: repo.owner, repo: repo.repo, name: "Jesus", tokenIndex: null, activeBranch: repo.branch, addedAt: "2024-01-01T00:00:00.000Z" } });
+  await mockNetwork(page, { ...repo, conflicts: true });
+  await seedCopy(page, { repositoryId: `${ACCOUNT_IDENTITY}::keyserdsoze/jesus#test2`, ...repo, conflicts: true, staleCopyOfTheOldLayout: true, book: { id: BOOK_ID, owner: repo.owner, repo: repo.repo, name: "Jesus", tokenIndex: null, activeBranch: repo.branch, addedAt: "2024-01-01T00:00:00.000Z" } });
   await page.goto(`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`);
   await expect(page.getByRole("button", { name: "Edit paragraph" })).toBeVisible({ timeout: 30_000 });
   expect((await repositoryPaths(page)).filter((path) => path.startsWith("chapters/") || path === "book.md").length).toBeGreaterThan(0);
