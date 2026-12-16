@@ -1,6 +1,6 @@
 {
   "_about": "Literal book paths per file today (scripts/check-layout-paths.mjs): a ratchet, it may only go down. `node scripts/check-layout-paths.mjs --update` rewrites it.",
-  "total": 790,
+  "total": 788,
   "files": {
     "packages/engine/src/autopilot/author-review.ts": 6,
     "packages/engine/src/autopilot/brief.ts": 2,
@@ -102,7 +102,7 @@
     "src/narrarium-site/src/assistant/pages/network.ts": 2,
     "src/narrarium-site/src/assistant/pages/planning.ts": 4,
     "src/narrarium-site/src/assistant/pages/readerChanges.ts": 2,
-    "src/narrarium-site/src/assistant/pages/saga.ts": 4,
+    "src/narrarium-site/src/assistant/pages/saga.ts": 2,
     "src/narrarium-site/src/assistant/pages/team.ts": 1,
     "src/narrarium-site/src/assistant/pages/teamChanges.ts": 1,
     "src/narrarium-site/src/assistant/scriptMutationResult.ts": 1,
