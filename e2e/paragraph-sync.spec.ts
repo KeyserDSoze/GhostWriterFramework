@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
+import { BOOK_ROOT, layoutFiles } from "./helpers/layout-seed";
 
 test.use({ serviceWorkers: "block" });
 
@@ -34,13 +35,21 @@ number: 001
 ${INITIAL_BODY}
 `;
 
-const seededFiles = [
+// The book's own files; the repository is a project (`project.md`, the book under `books/book_001/`): `seededFiles` is what GitHub and the working copy hold.
+const bookFiles = [
   { path: "book.md", content: "---\ntitle: Jesus\nlanguage: en\n---\n\nA deterministic E2E book.\n" },
   { path: "chapters/001-the-arrival/chapter.md", content: "---\ntitle: The Arrival\nnumber: 1\n---\n\nThe opening chapter.\n" },
   { path: PARAGRAPH_PATH, content: paragraphContent },
   { path: DRAFT_PATH, content: draftContent },
   { path: "guidelines/writing-style.md", content: "# Writing style\n\nKeep the prose concrete.\n" },
 ];
+let seededFiles: Array<{ path: string; content: string }> = [];
+let seededBookUid = "";
+test.beforeAll(async () => {
+  const laid = await layoutFiles(Object.fromEntries(bookFiles.map((file) => [file.path, file.content])));
+  seededFiles = Object.entries(laid.files).map(([path, content]) => ({ path, content }));
+  seededBookUid = laid.bookUid;
+});
 
 type RequestEvent = { method: string; url: string; body: string | undefined };
 type UnexpectedRequest = { method: string; url: string; status: number; body?: string };
@@ -255,7 +264,7 @@ function installDeterministicNetworkMocks(page: Page, options: { credential?: bo
 }
 
 async function installSeed(page: Page, options: { credential?: boolean; workingCopy?: boolean } = {}): Promise<void> {
-  await page.addInitScript(({ repositoryId, files, accountIdentity, workspaceId, bookId, credential, workingCopy }) => {
+  await page.addInitScript(({ repositoryId, files, accountIdentity, workspaceId, bookId, credential, workingCopy, bookRoot, bookUid }) => {
     const marker = "narrarium-e2e-issue-65-seeded-v1";
     const target = window as unknown as { __narrariumE2eSeedReady?: Promise<void> };
     if (window.localStorage.getItem(marker)) {
@@ -275,7 +284,7 @@ async function installSeed(page: Page, options: { credential?: boolean; workingC
       base: {
         ui: { language: "en", theme: "light" },
         repository: { autoFetchOnOpen: true, autoFetchIntervalMinutes: 0, autoPullWhenClean: false },
-        books: [{ id: bookId, owner: "KeyserDSoze", repo: "Jesus", name: "Jesus", tokenIndex: null, activeBranch: "test2", addedAt: "2024-01-01T00:00:00.000Z" }],
+        books: [{ id: bookId, owner: "KeyserDSoze", repo: "Jesus", root: bookRoot, bookUid, name: "Jesus", tokenIndex: null, activeBranch: "test2", addedAt: "2024-01-01T00:00:00.000Z" }],
       },
     };
     window.localStorage.setItem(`narrarium-settings-cache-v2:${encodeURIComponent("google:e2e-google-user")}`, JSON.stringify(cachedSettings));
@@ -371,7 +380,7 @@ async function installSeed(page: Page, options: { credential?: boolean; workingC
         request.onerror = () => reject(request.error);
       });
     })();
-  }, { repositoryId: REPOSITORY_ID, files: seededFiles, accountIdentity: ACCOUNT_IDENTITY, workspaceId: WORKSPACE_ID, bookId: BOOK_ID, credential: options.credential ?? true, workingCopy: options.workingCopy ?? true });
+  }, { repositoryId: REPOSITORY_ID, files: seededFiles, accountIdentity: ACCOUNT_IDENTITY, workspaceId: WORKSPACE_ID, bookId: BOOK_ID, credential: options.credential ?? true, workingCopy: options.workingCopy ?? true, bookRoot: BOOK_ROOT, bookUid: seededBookUid });
 }
 
 async function readLocalFile(page: Page): Promise<{ text: string; status: string; committed: boolean }> {
@@ -385,7 +394,7 @@ async function readLocalFile(page: Page): Promise<{ text: string; status: string
       read.onsuccess = () => { db.close(); resolve({ text: read.result?.text ?? "", status: read.result?.status ?? "missing", committed: Boolean(read.result?.committed) }); };
       read.onerror = () => reject(read.error);
     };
-  }), { repositoryId: REPOSITORY_ID, path: PARAGRAPH_PATH });
+  }), { repositoryId: REPOSITORY_ID, path: `${BOOK_ROOT}/${PARAGRAPH_PATH}` });
 }
 
 test("edits a locally cloned paragraph and full-syncs it to test2", async ({ page }, testInfo) => {

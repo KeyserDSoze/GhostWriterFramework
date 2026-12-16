@@ -58,6 +58,11 @@ export function BookStructureErrorAlert({ error, reload }: { error: BookStructur
             <Button size="sm" variant="outline" onClick={declined ? () => setConfirmingAdoption(true) : reload}>{declined ? t("bookStructureError.reviewAdoption") : t("bookStructureError.retryInspect")}</Button>
             {declined && <Button size="sm" variant="ghost" onClick={() => navigate("/app/books")}>{t("common.cancel")}</Button>}
           </>
+        ) : error.code === "LAYOUT_NOT_A_PROJECT" ? (
+          <>
+            <Button size="sm" variant="outline" onClick={() => window.dispatchEvent(new Event("narrarium:open-repository-status"))}>{t("bookStructureError.repositoryStatus")}</Button>
+            <Button size="sm" variant="ghost" onClick={reload}>{t("common.reloadBook")}</Button>
+          </>
         ) : layout ? (
           <Button size="sm" variant="outline" onClick={reload}>{t("common.reloadBook")}</Button>
         ) : !legacy ? (

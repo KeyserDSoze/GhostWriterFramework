@@ -73,11 +73,11 @@ test("a working copy of the old layout is replaced by the project GitHub has now
   await mockNetwork(page, { ...repo, conflicts: true });
   await seedCopy(page, { repositoryId: `${ACCOUNT_IDENTITY}::keyserdsoze/jesus#test2`, ...repo, conflicts: true, staleCopyOfTheOldLayout: true, book: { id: BOOK_ID, owner: repo.owner, repo: repo.repo, name: "Jesus", tokenIndex: null, activeBranch: repo.branch, addedAt: "2024-01-01T00:00:00.000Z" } });
   await page.goto(`app/books/${BOOK_ID}/chapters/001-the-arrival/paragraphs/001`);
-  await expect(page.getByRole("button", { name: "Edit paragraph" })).toBeVisible({ timeout: 30_000 });
+  // The copy is the old layout (the book at the root): it is refused, not opened, and the notice offers the repository status, where the copy is replaced.
+  await expect(page.getByText("This repository is not a Narrarium project")).toBeVisible({ timeout: 30_000 });
   expect((await repositoryPaths(page)).filter((path) => path.startsWith("chapters/") || path === "book.md").length).toBeGreaterThan(0);
 
-  await page.getByTestId("repository-pill").click();
-  await page.getByRole("menuitem", { name: "View status" }).click();
+  await page.getByRole("button", { name: "Repository Status" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Repository status" })).toBeVisible();
   await dialog.getByRole("textbox", { name: "Type the FORCE RECLONE phrase shown above" }).fill("FORCE RECLONE KeyserDSoze/Jesus#test2");

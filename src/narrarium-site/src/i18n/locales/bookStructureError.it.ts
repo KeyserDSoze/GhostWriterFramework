@@ -7,7 +7,7 @@ export default {
     LEGACY_REPOSITORY_CHANGED: { title: "La copia locale è cambiata durante il recupero", description: "Narrarium ha conservato ogni copia. Ispeziona di nuovo il repository prima di riprovare il recupero." },
     LAYOUT_NEWER_SCHEMA: { title: "Questo repository richiede un Narrarium più recente", description: "Il suo project.md è stato scritto da una versione più recente dell'app. Aggiorna Narrarium per aprirlo; nulla è stato letto come libro e nulla è stato modificato." },
     LAYOUT_UNREADABLE: { title: "Il project.md di questo repository non si legge", description: "Narrarium non apre un repository di cui non riesce a leggere per intero il project.md, e non ha modificato nulla. Correggi o ripristina il file su GitHub, poi ricarica." },
-    LAYOUT_NOT_A_PROJECT: { title: "Questo repository non è un progetto Narrarium", description: "Non ha un project.md (un libro alla radice di un repository non è mai stato migrato a un progetto). Narrarium apre solo progetti: nulla è stato aperto o modificato." },
+    LAYOUT_NOT_A_PROJECT: { title: "Questo repository non è un progetto Narrarium", description: "Non ha un project.md (un libro alla radice di un repository non è mai stato migrato a un progetto). Narrarium apre solo progetti: nulla è stato aperto o modificato. Se il repository su GitHub ora è un progetto, apri lo stato del repository e riclonalo da GitHub." },
     LAYOUT_ROOT_UNKNOWN: { title: "Questo libro non è elencato nel suo progetto", description: "Il project.md di questo repository non elenca questo libro. Nulla è stato aperto o modificato." },
     repositoryStatus: "Stato repository",
     reviewAdoption: "Verifica adozione",
