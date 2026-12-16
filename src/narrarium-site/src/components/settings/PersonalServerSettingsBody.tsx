@@ -499,6 +499,9 @@ export function PersonalServerSettingsBody({ settings, patchSettings, onSave }: 
                   {t("personalServer.updates.last", { from: updates.lastUpdate.fromVersion, to: updates.lastUpdate.version, outcome: t(`personalServer.updates.outcome.${updates.lastUpdate.outcome}`), time: formatDateTime(updates.lastUpdate.at) })}
                 </p>
               )}
+              {updates.lastUpdate?.outcome === "failed" && updates.lastUpdate.detail && (
+                <p className="text-xs text-muted-foreground" data-testid="update-failed-detail"><span className="font-medium">{t("personalServer.updates.detailLabel")}:</span> <span className="break-words">{updates.lastUpdate.detail}</span></p>
+              )}
               {!updateRequired && updateButton}
             </>
           )}

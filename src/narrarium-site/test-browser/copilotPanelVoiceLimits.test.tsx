@@ -37,6 +37,7 @@ import { resetAssistantSessionIndex } from "@/assistant/sessionIndex";
 import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type AppSettings } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { createLinkedBookClone, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
 
 // The limits of the voice commands, closed: settings cards and the TWO-STEP destructive cards by voice, a queue that survives a voice navigation, «read chapter 3» and «repeat» by rules.
@@ -80,7 +81,7 @@ const synthesis = {
 
 let linked: LocalFirstBook;
 const scope = () => captureRepositoryOperationScope();
-const text = async (path: string) => (await getLocalFile(linked.meta.id, path, scope()))?.text ?? null;
+const text = async (path: string) => (await getLocalFile(linked.meta.id, inBook(linked.book, path), scope()))?.text ?? null;
 const card = () => useAssistantStore.getState().currentSession!.messages.find((message) => message.id === "proposal")!;
 const log = () => useAssistantStore.getState().currentSession!.messages;
 const fetchSpy = vi.fn(async () => new Response("{}", { status: 500 }));

@@ -7,17 +7,18 @@ import { listUnpushedLocalCommits, putLocalRepository, removeLocalRepository, sh
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { useAuthStore } from "@/store/authStore";
 import type { BookEntry } from "@/types/settings";
+import { BOOK_ROOT } from "./helpers/projectTree";
 import { putCleanLocalFile } from "./helpers/localRepositorySeed";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
 
-const book: BookEntry = { id: "book-director", owner: "owner", repo: "director-page", name: "The Glass Harbor", tokenIndex: null, addedAt: "2026-11-21T00:00:00.000Z" };
+const book: BookEntry = { id: "book-director", owner: "owner", repo: "director-page", root: BOOK_ROOT, name: "The Glass Harbor", tokenIndex: null, addedAt: "2026-11-21T00:00:00.000Z" };
 let repoId = "";
 
 async function workingCopy(files: Record<string, string> = {}): Promise<void> {
   const repo = await putLocalRepository({ bookId: book.id, owner: book.owner, repo: book.repo, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: "2026-11-21T00:00:00.000Z", cloneComplete: true }, captureRepositoryOperationScope());
   repoId = repo.id;
-  for (const [path, text] of Object.entries(files)) await putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).length });
+  for (const [path, text] of Object.entries(files)) await putCleanLocalFile({ repoId, path: `${BOOK_ROOT}/${path}`, kind: "text", text, size: new TextEncoder().encode(text).length });
 }
 
 const store = () => createBrowserBookStore(book, "main");

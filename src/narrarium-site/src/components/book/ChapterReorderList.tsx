@@ -1,3 +1,4 @@
+import { bookRoot } from "@/repository/bookLocator";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -92,7 +93,7 @@ export function ChapterReorderList({
         branch,
         pending.map((c) => ({ slug: c.slug })),
         "Reorder chapters",
-        { root: book.root },
+        { root: bookRoot(book) },
       );
       if (outcome.canonical?.warningCount) toast({ title: t("bookPage.chaptersReordered"), description: outcome.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
       setPending(null);

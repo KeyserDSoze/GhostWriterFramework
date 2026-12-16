@@ -29,6 +29,7 @@ import { resetAssistantSessionIndex } from "@/assistant/sessionIndex";
 import { useBooksStore } from "@/store/booksStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS, type AppSettings } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { createLinkedBookClone, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
 
 // «Yes, apply», «no» and «go to…» said aloud, through the real panel and the browser's recognition and voice: the commands are understood by rules and carried out with no
@@ -71,7 +72,7 @@ const synthesis = {
 
 let linked: LocalFirstBook;
 const scope = () => captureRepositoryOperationScope();
-const text = async (path: string) => (await getLocalFile(linked.meta.id, path, scope()))?.text ?? null;
+const text = async (path: string) => (await getLocalFile(linked.meta.id, inBook(linked.book, path), scope()))?.text ?? null;
 const card = () => useAssistantStore.getState().currentSession!.messages.find((message) => message.id === "proposal")!;
 const log = () => useAssistantStore.getState().currentSession!.messages;
 const fetchSpy = vi.fn(async () => new Response("{}", { status: 500 }));
@@ -182,7 +183,7 @@ describe.each([["en", "yes, apply it", "no thanks"], ["it", "sì applica", "no g
 
   it("a file that changed after the proposal is reported by voice and on the card, never forced", async () => {
     await setup(language, true);
-    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: "notes/a.md", content: NOTE_A_EDITED }]);
+    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: inBook(linked.book, "notes/a.md"), content: NOTE_A_EDITED }]);
     mount();
     await say(yes);
 

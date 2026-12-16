@@ -7,11 +7,12 @@ import { getLocalFile, listUnpushedLocalCommits, putLocalRepository, removeLocal
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { useAuthStore } from "@/store/authStore";
 import type { BookEntry } from "@/types/settings";
+import { BOOK_ROOT } from "./helpers/projectTree";
 import { putCleanLocalFile } from "./helpers/localRepositorySeed";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
 
-const book: BookEntry = { id: "book-autopilot", owner: "owner", repo: "autopilot", name: "The Glass Harbor", tokenIndex: null, addedAt: "2026-11-21T00:00:00.000Z" };
+const book: BookEntry = { id: "book-autopilot", owner: "owner", repo: "autopilot", root: BOOK_ROOT, name: "The Glass Harbor", tokenIndex: null, addedAt: "2026-11-21T00:00:00.000Z" };
 let repoId = "";
 
 afterEach(async () => {
@@ -22,7 +23,7 @@ afterEach(async () => {
 async function seedWorkingCopy(): Promise<string> {
   const repo = await putLocalRepository({ bookId: book.id, owner: book.owner, repo: book.repo, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: "2026-11-21T00:00:00.000Z", cloneComplete: true }, captureRepositoryOperationScope());
   for (const [path, text] of Object.entries(seedBookFiles({ chapters: 1 }))) {
-    await putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: new TextEncoder().encode(text).length });
+    await putCleanLocalFile({ repoId: repo.id, path: `${BOOK_ROOT}/${path}`, kind: "text", text, size: new TextEncoder().encode(text).length });
   }
   repoId = repo.id;
   return repo.id;
@@ -39,16 +40,16 @@ test("the shared autopilot writes a book into the browser working copy as local 
   const snapshot = await session.snapshot();
   expect(snapshot.state?.status).toBe("completed");
   expect(snapshot.state?.runner).toBeNull();
-  const scene = await getLocalFile(id, "chapters/001-chapter-title-1/001-scene-1-title.md", captureRepositoryOperationScope());
+  const scene = await getLocalFile(id, BOOK_ROOT + "/chapters/001-chapter-title-1/001-scene-1-title.md", captureRepositoryOperationScope());
   expect(parseMarkdown(scene?.text ?? "").frontmatter.type).toBe("paragraph");
   expect(parseMarkdown(scene?.text ?? "").body.length).toBeGreaterThan(200);
-  const opinion = await getLocalFile(id, "evaluations/director/chapters/001-chapter-title-1.md", captureRepositoryOperationScope());
+  const opinion = await getLocalFile(id, BOOK_ROOT + "/evaluations/director/chapters/001-chapter-title-1.md", captureRepositoryOperationScope());
   expect(parseMarkdown(opinion?.text ?? "").frontmatter.source).toBe("autopilot");
 
   const commits = await listUnpushedLocalCommits(id);
   expect(commits).toHaveLength(1);
   expect(commits[0].message).toMatch(/^Autopilot: /);
-  expect(commits[0].files.map((file) => file.path)).toEqual(expect.arrayContaining(["autopilot/state.json", "chapters/001-chapter-title-1/001-scene-1-title.md"]));
+  expect(commits[0].files.map((file) => file.path)).toEqual(expect.arrayContaining(["autopilot/state.json", "chapters/001-chapter-title-1/001-scene-1-title.md"].map((path) => `${BOOK_ROOT}/${path}`)));
 });
 
 test("asking the director on demand keeps the opinion in the working copy", async () => {
@@ -92,7 +93,7 @@ test("readMany of a whole big book gives every file, whatever the number of read
   for (let number = 1; number <= 130; number += 1) {
     const path = `notes/many-${String(number).padStart(4, "0")}.md`;
     expected.push(path);
-    await putCleanLocalFile({ repoId: id, path, kind: "text", text: `note ${number}`, size: 8 });
+    await putCleanLocalFile({ repoId: id, path: `${BOOK_ROOT}/${path}`, kind: "text", text: `note ${number}`, size: 8 });
   }
   const store = createBrowserBookStore(book, "main");
   const files = await store.readMany!([...expected].reverse());

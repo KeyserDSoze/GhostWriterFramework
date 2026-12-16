@@ -1,5 +1,5 @@
 import { useParams, Link, useLocation } from "react-router-dom";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { parseDocument, stringify } from "yaml";
@@ -238,7 +238,7 @@ export function BookPage() {
   async function handleOpenDossier(section: string, file: BookFile) {
     if (!structure || !token || !bookId) return;
     try {
-      await openCanonDossier({ token, owner: book!.owner, repo: book!.repo, root: book!.root, branch, bookId, section, file });
+      await openCanonDossier({ token, owner: book!.owner, repo: book!.repo, root: bookRoot(book!), branch, bookId, section, file });
     } catch (err) {
       toast({ title: t("bookPage.dossierLoadFailed"), description: String(err), variant: "destructive" });
     }
@@ -250,7 +250,7 @@ export function BookPage() {
     summary?: string;
   }) {
     if (!book) throw new Error(t("bookPage.notFound"));
-    await createChapterFile(token, book.owner, book.repo, branch, { ...input, root: book.root });
+    await createChapterFile(token, book.owner, book.repo, branch, { ...input, root: bookRoot(book) });
     toast({ title: t("bookPage.chapterCreated", { number: formatOrdinal(input.number) }) });
     reload();
   }
@@ -262,7 +262,7 @@ export function BookPage() {
       extraFrontmatter?: Record<string, unknown>;
     }) => {
       if (!book) throw new Error(t("bookPage.notFound"));
-      await createCanonEntity(token, book.owner, book.repo, branch, { root: book.root,
+      await createCanonEntity(token, book.owner, book.repo, branch, { root: bookRoot(book),
         kind,
         label: input.label,
         summary: input.summary,

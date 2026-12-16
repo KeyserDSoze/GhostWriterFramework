@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { inBook } from "@/repository/bookLocator";
 
 const push = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock("@/repository/repositoryService", async (importOriginal) => ({ ...await importOriginal<typeof import("@/repository/repositoryService")>(), pushLocalCommits: push.fn }));
@@ -57,6 +58,7 @@ const asUpdate = (inspection: ReaderUpdateInspection) => {
 const apply = (local: LocalFirstBook, inspection: ReaderUpdateInspection, replaceEdits = false) =>
   applyReaderUpdate({ book: local.book, branch: local.branch, token: local.token, update: asUpdate(inspection), workflowHash: inspection.workflowHash, replaceEdits });
 
+// The paths of these tests are the repository's (the workflow, the reader), except the book's own files, which sit in its folder.
 const text = async (local: { meta: { id: string } }, path: string) => (await getLocalFile(local.meta.id, path, captureRepositoryOperationScope()))?.text;
 
 beforeEach(async () => {
@@ -94,8 +96,8 @@ describe("a book published with a password and an old reader", () => {
 
     expect(await text(local, PAGES_WORKFLOW_PATH)).toBe(planPagesWorkflowUpgrade(LEGACY_WORKFLOW).text);
     expect(await text(local, PAGES_WORKFLOW_PATH)).toContain("NARRARIUM_READER_PASSWORD: ${{ secrets.BOOK_PASSWORD }}");
-    expect(await text(local, "chapters/001/chapter.md")).toBe(BOOK_FILES[1].content);
-    expect(await text(local, "book.md")).toBe(BOOK_FILES[0].content);
+    expect(await text(local, "books/book_001/chapters/001/chapter.md")).toBe(BOOK_FILES[1].content);
+    expect(await text(local, "books/book_001/book.md")).toBe(BOOK_FILES[0].content);
     expect(JSON.parse((await text(local, "reader/package.json"))!)).toMatchObject({ name: "jesus-reader", dependencies: { narrarium: expect.not.stringContaining("0.1.50") } });
 
     // The update is in a local commit that GitHub does not have: it is never «up to date» (the owner's book, 2026-11-26).
@@ -164,8 +166,8 @@ describe("a book published with a password and an old reader", () => {
 
   it("waits for the next sync, together with the changes of its own, when the book has other changes not published yet", async () => {
     const local = await jesus({ token: "ghp_book" });
-    const current = await getLocalFile(local.meta.id, "book.md", captureRepositoryOperationScope());
-    await updateFile(local.token, "keyser", "jesus", local.branch, "book.md", current!.currentHash, "---\ntype: book\ntitle: Jesus, again\n---\n", "Edit the book");
+    const current = await getLocalFile(local.meta.id, "books/book_001/book.md", captureRepositoryOperationScope());
+    await updateFile(local.token, "keyser", "jesus", local.branch, "books/book_001/book.md", current!.currentHash, "---\ntype: book\ntitle: Jesus, again\n---\n", "Edit the book");
     const inspection = await inspect(local);
     expect(asUpdate(inspection).delivery).toBe("local-changes");
     const outcome = await apply(local, inspection);

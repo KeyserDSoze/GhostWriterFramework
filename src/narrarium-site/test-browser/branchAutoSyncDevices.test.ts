@@ -25,6 +25,7 @@ import { initialAccountManifest } from "@/account/vectorClock";
 import { emptyCostsFile } from "@/costs/model";
 import { getLocalFile, getLocalRepository, getLocalRepositoryStatusSnapshot, writeLocalTextScoped } from "@/repository/localRepository";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
+import { BOOK_ENTRY_FIELDS, inBookRoot, projectFilesOf } from "./helpers/projectTree";
 import { ensureLocalBookStructure, syncFullRepository, RepositorySyncConflictError } from "@/repository/repositoryService";
 import { createBranchFromWorkingCopy } from "@/repository/branchSync";
 import { useBooksStore } from "@/store/booksStore";
@@ -35,19 +36,20 @@ import { DEFAULT_SETTINGS, LOCAL_BOOK_TOKEN, type AppSettings, type BookEntry } 
 
 const BOOK_ID = "book-novel";
 const TOKEN = "ghp_test_token";
-const CHAPTER = "chapters/001-arrival/001-opening.md";
-const FILES = {
+const CHAPTER_IN_BOOK = "chapters/001-arrival/001-opening.md";
+const CHAPTER = inBookRoot(CHAPTER_IN_BOOK);
+const FILES = projectFilesOf({
   "book.md": "---\ntype: book\ntitle: Novel\n---\n",
   "chapters/001-arrival/chapter.md": "---\ntitle: Arrival\n---\n",
-  [CHAPTER]: "The gate stood open.\n",
+  [CHAPTER_IN_BOOK]: "The gate stood open.\n",
   "characters/ada.md": "---\nname: Ada\n---\n",
-};
+});
 
 interface Device { identity: string; settings: AppSettings }
 
 let server: FakeGitServer;
 let clock = Date.parse("2026-11-24T10:00:00.000Z");
-const book: BookEntry = { id: BOOK_ID, owner: "writer", repo: "novel", name: "Novel", tokenIndex: null, bookToken: TOKEN, addedAt: "2026-11-01T00:00:00.000Z" };
+const book: BookEntry = { id: BOOK_ID, owner: "writer", repo: "novel", ...BOOK_ENTRY_FIELDS, name: "Novel", tokenIndex: null, bookToken: TOKEN, addedAt: "2026-11-01T00:00:00.000Z" };
 
 /** A new pair of devices for each test: the working copies of one test are not those of the next. */
 let run = 0;
@@ -242,7 +244,7 @@ describe("the automatic sync never overwrites, never forces, never merges by its
     on(device("device-a"));
     await open("main");
     choose("main");
-    await edit("main", "characters/ada.md", "---\nname: Ada Lovelace\n---\n");
+    await edit("main", inBookRoot("characters/ada.md"), "---\nname: Ada Lovelace\n---\n");
     const sameFiles = server.commitOn("main", {}, "Empty merge");
     const state = await runBookSyncCycle(BOOK_ID, "open", host());
     expect(state.branches.main.outcome).toBe("pushed");
@@ -338,12 +340,12 @@ describe("the automatic sync makes way", () => {
 
   it("to the autopilot of the personal server: it pulls, and never races its pushes", async () => {
     await prepared();
-    await edit("other", "characters/ada.md", "Edited while the server writes.\n");
+    await edit("other", inBookRoot("characters/ada.md"), "Edited while the server writes.\n");
     const state = await runBookSyncCycle(BOOK_ID, "manual", host({ serverAutopilotRunning: () => true }));
     expect(state.branches.main.outcome).toBe("pulled");
     expect(state.branches.other.outcome).toBe("diverged");
     server.commitOn("main", {}, "noop");
-    await edit("main", "characters/ada.md", "Local while the server runs.\n");
+    await edit("main", inBookRoot("characters/ada.md"), "Local while the server runs.\n");
     clock += 120_000;
     const next = await runBookSyncCycle(BOOK_ID, "manual", host({ serverAutopilotRunning: () => true }));
     expect(next.branches.main.outcome).toBe("held");
@@ -360,7 +362,7 @@ describe("which branches, and how many requests", () => {
     await open("draft");
     await edit("draft", CHAPTER, "Shown in another tab.\n");
     await edit("main", CHAPTER, "Not the branch on the screen.\n");
-    server.commitOn("main", { "book.md": "moved" });
+    server.commitOn("main", { [inBookRoot("book.md")]: "moved" });
     const state = await runBookSyncCycle(BOOK_ID, "switch", host({ heldLocks: async () => new Set([`${EDITING_LOCK_PREFIX}${BOOK_ID}`]) }), { branch: "draft" });
     expect(state.branches.draft.outcome).toBe("pushed");
     // main is one of the branches brought along: its own work waits for the person, GitHub having moved.

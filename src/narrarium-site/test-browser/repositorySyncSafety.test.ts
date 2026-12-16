@@ -61,6 +61,7 @@ import { useAuthStore } from "@/store/authStore";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { useSettingsStore } from "@/store/settingsStore";
 import { REPOSITORY_TEXT_FILE_LIMIT_BYTES } from "@/repository/repositoryLimits";
+import { BOOK_ROOT, PROJECT_BLOB_SHA, PROJECT_MD, PROJECT_TREE_ENTRY, blobsHeldBut, blobsWithProject } from "./helpers/projectTree";
 import { commitAndPushTextFileMutation } from "@/repository/safeRepositoryMutation";
 
 let repoId = "";
@@ -122,7 +123,7 @@ test("pull applies nothing when the account switches during download", async () 
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "remote-head" } } });
   octokit.getCommit.mockImplementation(async ({ commit_sha }: { commit_sha: string }) => ({ data: { tree: { sha: `${commit_sha}-tree` } } }));
   octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "plot.md", sha: "new-blob" }] } });
-  octokit.getBlob.mockReturnValue(blob.promise);
+  octokit.getBlob.mockImplementation(blobsHeldBut(blob.promise));
   const operation = pullRemoteChanges({ ...target, token: "token" });
   await vi.waitFor(() => expect(octokit.getBlob).toHaveBeenCalled());
   switchAccount();
@@ -180,7 +181,7 @@ test("full sync applies nothing when the account switches during download", asyn
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "remote-head" } } });
   octokit.getCommit.mockImplementation(async ({ commit_sha }: { commit_sha: string }) => ({ data: { tree: { sha: `${commit_sha}-tree` } } }));
   octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "plot.md", sha: "new-blob" }] } });
-  octokit.getBlob.mockReturnValue(blob.promise);
+  octokit.getBlob.mockImplementation(blobsHeldBut(blob.promise));
   const operation = syncFullRepository({ ...target, token: "token" });
   await vi.waitFor(() => expect(octokit.getBlob).toHaveBeenCalled());
   switchAccount();
@@ -209,7 +210,7 @@ test("clone repair applies nothing when the account switches during download", a
   const meta = await setup(false);
   const blob = gate<{ data: { encoding: string; content: string } }>();
   octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "missing.md", sha: "blob" }] } });
-  octokit.getBlob.mockReturnValue(blob.promise);
+  octokit.getBlob.mockImplementation(blobsHeldBut(blob.promise));
   const operation = verifyAndRepairLocalRepository({ meta, token: "token", accountIdentity: identity });
   await vi.waitFor(() => expect(octokit.getBlob).toHaveBeenCalled());
   switchAccount();
@@ -222,10 +223,10 @@ test("failed clone after account switch leaves the original incomplete clone qua
   const blob = gate<{ data: { encoding: string; content: string } }>();
   octokit.getRepo.mockResolvedValue({ data: { default_branch: "main" } });
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "clone-head" } } });
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
-  octokit.getBlob.mockReturnValue(blob.promise);
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
+  octokit.getBlob.mockImplementation(blobsHeldBut(blob.promise));
 
-  const operation = ensureLocalBookStructure({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo" } as any, token: "token", accountIdentity: identity, branch: "main" });
+  const operation = ensureLocalBookStructure({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" });
   await vi.waitFor(() => expect(octokit.getBlob).toHaveBeenCalled());
   const originalRepoId = `${identity}::owner/repo#main`;
   repoId = originalRepoId;
@@ -241,12 +242,12 @@ test("concurrent clone shares the active clone transaction", async () => {
   const blob = gate<{ data: { encoding: string; content: string } }>();
   octokit.getRepo.mockResolvedValue({ data: { default_branch: "main" } });
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "clone-head" } } });
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
-  octokit.getBlob.mockReturnValue(blob.promise);
-  const input = { bookId: "book", book: { id: "book", owner: "owner", repo: "repo" } as any, token: "token", accountIdentity: identity, branch: "main" };
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
+  octokit.getBlob.mockImplementation(blobsHeldBut(blob.promise));
+  const input = { bookId: "book", book: { id: "book", owner: "owner", repo: "repo", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" };
 
   const first = ensureLocalBookStructure(input);
-  await vi.waitFor(() => expect(octokit.getBlob).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(octokit.getBlob).toHaveBeenCalledTimes(2));
   const activeId = `${identity}::owner/repo#main`;
   repoId = activeId;
   const active = await getLocalRepositoryById(activeId, identity);
@@ -259,7 +260,7 @@ test("concurrent clone shares the active clone transaction", async () => {
   blob.release({ data: { encoding: "base64", content: btoa("book") } });
   await expect(first).resolves.toMatchObject({ meta: { cloneComplete: true, lastCloneOperationId: active?.cloneOperationId } });
   await expect(concurrent).resolves.toMatchObject({ meta: { cloneComplete: true, lastCloneOperationId: active?.cloneOperationId } });
-  expect(octokit.getBlob).toHaveBeenCalledTimes(1);
+  expect(octokit.getBlob).toHaveBeenCalledTimes(2);
   expect(await getLocalFile(activeId, "book.md")).toMatchObject({ text: "book" });
 });
 
@@ -269,9 +270,9 @@ test("direct ensure never reuses an old A operation after B and same A generatio
     .mockReturnValueOnce(oldRepo.promise)
     .mockResolvedValueOnce({ data: { default_branch: "main" } });
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "new-head" } } });
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "book.md", sha: "new-blob", size: 4 }] } });
-  octokit.getBlob.mockResolvedValue({ data: { encoding: "base64", content: btoa("book") } });
-  const input = { bookId: "book", book: { id: "book", owner: "owner", repo: "epoch-repo" } as any, token: "token", accountIdentity: identity, branch: "main" };
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "book.md", sha: "new-blob", size: 4 }] } });
+  octokit.getBlob.mockImplementation(blobsWithProject("book"));
+  const input = { bookId: "book", book: { id: "book", owner: "owner", repo: "epoch-repo", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" };
   const originalGeneration = useSettingsStore.getState().accountGeneration;
 
   const oldA = ensureLocalBookStructure(input);
@@ -308,9 +309,9 @@ test("stale clone cleanup is rejected after the repository is replaced", async (
 test("truncated initial clone transitions to repair-required and later repairs successfully", async () => {
   octokit.getRepo.mockResolvedValue({ data: { default_branch: "main" } });
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "clone-head" } } });
-  octokit.getTree.mockResolvedValueOnce({ data: { truncated: true, tree: [{ type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
-  octokit.getBlob.mockResolvedValue({ data: { encoding: "base64", content: btoa("book") } });
-  const input = { bookId: "book", book: { id: "book", owner: "owner", repo: "repairable" } as any, token: "token", accountIdentity: identity, branch: "main" };
+  octokit.getTree.mockResolvedValueOnce({ data: { truncated: true, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
+  octokit.getBlob.mockImplementation(blobsWithProject("book"));
+  const input = { bookId: "book", book: { id: "book", owner: "owner", repo: "repairable", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" };
 
   repoId = makeRepoId("owner", "repairable", "main", identity);
   await expect(ensureLocalBookStructure(input)).rejects.toThrow("truncated");
@@ -319,11 +320,12 @@ test("truncated initial clone transitions to repair-required and later repairs s
   expect(repairable?.cloneOperationId).toBeUndefined();
 
   octokit.getTree.mockResolvedValueOnce({ data: { truncated: false, tree: [
+    PROJECT_TREE_ENTRY,
     { type: "blob", path: "book.md", sha: "book-blob", size: 4 },
     { type: "blob", path: "plot.md", sha: "plot-blob", size: 4 },
   ] } });
-  octokit.getBlob.mockImplementation(async ({ file_sha }: { file_sha: string }) => ({ data: { encoding: "base64", content: btoa(file_sha === "plot-blob" ? "plot" : "book") } }));
-  const repaired = await verifyAndRepairLocalRepository({ meta: repairable!, token: "token", accountIdentity: identity });
+  octokit.getBlob.mockImplementation(async ({ file_sha }: { file_sha: string }) => file_sha === "plot-blob" ? { data: { encoding: "base64", content: btoa("plot") } } : blobsWithProject("book")({ file_sha }));
+  const repaired = await verifyAndRepairLocalRepository({ entry: { root: BOOK_ROOT }, meta: repairable!, token: "token", accountIdentity: identity });
   expect(repaired.meta).toMatchObject({ cloneComplete: true, cloneStatus: "complete" });
   expect(repaired.meta.repairOperationId).toBeUndefined();
   expect(await getLocalFile(repoId, "plot.md")).toMatchObject({ text: "plot" });
@@ -337,8 +339,9 @@ test("failed repair releases its token and a later repair can retry", async () =
   expect(retryable).toMatchObject({ cloneComplete: false, cloneStatus: "repair-required" });
   expect(retryable?.repairOperationId).toBeUndefined();
 
-  octokit.getTree.mockResolvedValueOnce({ data: { truncated: false, tree: [] } });
-  await expect(verifyAndRepairLocalRepository({ meta: retryable!, token: "token", accountIdentity: identity })).resolves.toMatchObject({ meta: { cloneComplete: true, cloneStatus: "complete" } });
+  octokit.getTree.mockResolvedValueOnce({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY] } });
+  octokit.getBlob.mockImplementation(blobsWithProject("book"));
+  await expect(verifyAndRepairLocalRepository({ entry: { root: BOOK_ROOT }, meta: retryable!, token: "token", accountIdentity: identity })).resolves.toMatchObject({ meta: { cloneComplete: true, cloneStatus: "complete" } });
 });
 
 test("concurrent repairs are fenced by unique repair operation IDs", async () => {
@@ -361,11 +364,12 @@ test("legacy complete working copy is verified and loaded without repair", async
   const meta = await putLocalRepository({ ...target, repo: "legacy-complete", defaultBranch: "main", remoteHeadSha: "legacy-head", clonedAt: new Date().toISOString() }, captureRepositoryOperationScope());
   repoId = meta.id;
   await putCleanLocalFile({ repoId, path: "book.md", kind: "text", text: "book", baseSha: "book-blob", size: 4 });
+  await putCleanLocalFile({ repoId, path: "project.md", kind: "text", text: PROJECT_MD, baseSha: PROJECT_BLOB_SHA, size: PROJECT_MD.length });
   octokit.getRepo.mockResolvedValue({ data: { default_branch: "main" } });
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
-  octokit.getBlob.mockResolvedValue({ data: { encoding: "base64", content: btoa("book") } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
+  octokit.getBlob.mockImplementation(blobsWithProject("book"));
 
-  const result = await ensureLocalBookStructure({ bookId: "book", book: { id: "book", owner: "owner", repo: "legacy-complete" } as any, token: "token", accountIdentity: identity, branch: "main" });
+  const result = await ensureLocalBookStructure({ bookId: "book", book: { id: "book", owner: "owner", repo: "legacy-complete", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" });
   expect(result).toMatchObject({ cloned: false, meta: { cloneComplete: true, cloneStatus: "complete" } });
   expect(octokit.getTree).toHaveBeenCalledWith(expect.objectContaining({ tree_sha: "legacy-head" }));
 });
@@ -374,14 +378,15 @@ test("legacy incomplete working copy is classified repair-required then repaired
   const meta = await putLocalRepository({ ...target, repo: "legacy-incomplete", defaultBranch: "main", remoteHeadSha: "legacy-head", clonedAt: new Date().toISOString() }, captureRepositoryOperationScope());
   repoId = meta.id;
   await putCleanLocalFile({ repoId, path: "book.md", kind: "text", text: "book", baseSha: "book-blob", size: 4 });
+  await putCleanLocalFile({ repoId, path: "project.md", kind: "text", text: PROJECT_MD, baseSha: PROJECT_BLOB_SHA, size: PROJECT_MD.length });
   octokit.getTree
-    .mockResolvedValueOnce({ data: { truncated: false, tree: [{ type: "blob", path: "book.md", sha: "book-blob" }, { type: "blob", path: "plot.md", sha: "plot-blob" }] } })
-    .mockResolvedValueOnce({ data: { truncated: false, tree: [{ type: "blob", path: "book.md", sha: "book-blob" }, { type: "blob", path: "plot.md", sha: "plot-blob" }] } });
-  octokit.getBlob.mockImplementation(async ({ file_sha }: { file_sha: string }) => ({ data: { encoding: "base64", content: btoa(file_sha === "plot-blob" ? "plot" : "book") } }));
+    .mockResolvedValueOnce({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "book.md", sha: "book-blob" }, { type: "blob", path: "plot.md", sha: "plot-blob" }] } })
+    .mockResolvedValueOnce({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "book.md", sha: "book-blob" }, { type: "blob", path: "plot.md", sha: "plot-blob" }] } });
+  octokit.getBlob.mockImplementation(async ({ file_sha }: { file_sha: string }) => file_sha === "plot-blob" ? { data: { encoding: "base64", content: btoa("plot") } } : blobsWithProject("book")({ file_sha }));
 
   const migrated = await migrateLegacyLocalRepository({ meta, token: "token", accountIdentity: identity });
   expect(migrated).toMatchObject({ cloneComplete: false, cloneStatus: "repair-required" });
-  const repaired = await verifyAndRepairLocalRepository({ meta: migrated, token: "token", accountIdentity: identity });
+  const repaired = await verifyAndRepairLocalRepository({ entry: { root: BOOK_ROOT }, meta: migrated, token: "token", accountIdentity: identity });
   expect(repaired.meta).toMatchObject({ cloneComplete: true, cloneStatus: "complete" });
   expect(await getLocalFile(repoId, "plot.md")).toMatchObject({ text: "plot" });
 });
@@ -503,20 +508,21 @@ test("live lifecycle lease cannot be reclaimed", async () => {
 test("repair replaces corrupt bytes even when baseSha matches the remote blob", async () => {
   const meta = await setup(false);
   await putCleanLocalFile({ repoId, path: "plot.md", kind: "text", text: "corrupt", baseSha: "plot-blob", size: 7 });
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "plot.md", sha: "plot-blob", size: 4 }] } });
-  octokit.getBlob.mockResolvedValue({ data: { encoding: "base64", content: btoa("good") } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "plot.md", sha: "plot-blob", size: 4 }] } });
+  octokit.getBlob.mockImplementation(blobsWithProject("good"));
 
-  await verifyAndRepairLocalRepository({ meta, token: "token", accountIdentity: identity });
+  await verifyAndRepairLocalRepository({ entry: { root: BOOK_ROOT }, meta, token: "token", accountIdentity: identity });
   expect(await getLocalFile(repoId, "plot.md")).toMatchObject({ text: "good", baseSha: "plot-blob", status: "clean" });
 });
 
 test("recovery restore accepts the matching immutable account", async () => {
   await setup();
+  await putCleanLocalFile({ repoId, path: "project.md", kind: "text", text: PROJECT_MD, baseSha: PROJECT_BLOB_SHA, size: PROJECT_MD.length });
   await writeLocalText(repoId, "plot.md", "saved");
   const snapshot = await createLocalRecoverySnapshot(repoId, "matching", captureRepositoryOperationScope());
   await writeLocalText(repoId, "plot.md", "later");
 
-  await expect(restoreRepositoryRecovery({ ...target, repoId, recoveryId: snapshot.id })).resolves.toMatchObject({ recovery: { id: snapshot.id, accountIdentity: identity } });
+  await expect(restoreRepositoryRecovery({ ...target, repoId, recoveryId: snapshot.id, entry: { root: BOOK_ROOT } })).resolves.toMatchObject({ recovery: { id: snapshot.id, accountIdentity: identity } });
   expect(await getLocalFile(repoId, "plot.md")).toMatchObject({ text: "saved" });
 });
 
@@ -968,12 +974,12 @@ test("local-source overwrite blocks and snapshots malformed paths without touchi
 test("initial clone fetches immutable blob SHAs and never the mutable branch contents API", async () => {
   octokit.getRepo.mockResolvedValue({ data: { default_branch: "main" } });
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "clone-head" } } });
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
-  octokit.getBlob.mockResolvedValue({ data: { encoding: "base64", content: btoa("book") } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "book.md", sha: "book-blob", size: 4 }] } });
+  octokit.getBlob.mockImplementation(blobsWithProject("book"));
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
 
-  const result = await ensureLocalBookStructure({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo" } as any, token: "token", accountIdentity: identity, branch: "main" });
+  const result = await ensureLocalBookStructure({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" });
   repoId = result.meta.id;
   expect(octokit.getBlob).toHaveBeenCalledWith(expect.objectContaining({ file_sha: "book-blob" }));
   expect(fetchMock).not.toHaveBeenCalled();
@@ -1010,10 +1016,10 @@ test("reclone preserves discarded local work in a recovery and swaps the remote 
   await putCleanLocalFile({ repoId, path: "plot.md", kind: "text", text: "original", baseSha: "old-blob", size: 8 });
   await writeLocalText(repoId, "plot.md", "local rewrite");
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "new-head" } } });
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "plot.md", sha: "new-blob", size: 10 }] } });
-  octokit.getBlob.mockResolvedValue({ data: { encoding: "base64", content: btoa("remote text") } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "plot.md", sha: "new-blob", size: 10 }] } });
+  octokit.getBlob.mockImplementation(blobsWithProject("remote text"));
 
-  await expect(recloneLocalWorkingCopy({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo" } as any, token: "token", accountIdentity: identity, branch: "main" })).resolves.toMatchObject({ cloned: true, meta: { remoteHeadSha: "new-head" } });
+  await expect(recloneLocalWorkingCopy({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" })).resolves.toMatchObject({ cloned: true, meta: { remoteHeadSha: "new-head" } });
 
   expect(await getLocalFile(repoId, "plot.md")).toMatchObject({ text: "remote text", baseSha: "new-blob", status: "clean" });
   const recoveries = await listLocalRecoverySnapshots(repoId, identity);
@@ -1084,6 +1090,7 @@ test("selected file restore applies nothing when a later base blob download fail
 
 test("reclone waits for an active push and atomically replaces the settled working copy", async () => {
   await setup();
+  await putCleanLocalFile({ repoId, path: "project.md", kind: "text", text: PROJECT_MD, baseSha: PROJECT_BLOB_SHA, size: PROJECT_MD.length });
   await putCleanLocalFile({ repoId, path: "plot.md", kind: "text", text: "base", baseSha: "base-blob", size: 4 });
   await writeLocalText(repoId, "plot.md", "pushed");
   await createLocalCommit(repoId, captureRepositoryOperationScope(), "push first");
@@ -1091,15 +1098,15 @@ test("reclone waits for an active push and atomically replaces the settled worki
   octokit.getRepo.mockResolvedValue({ data: { default_branch: "main" } });
   octokit.getRef.mockImplementation(async () => ({ data: { object: { sha: remoteHead } } }));
   octokit.getCommit.mockResolvedValue({ data: { tree: { sha: "base-tree" } } });
-  octokit.getTree.mockImplementation(async ({ tree_sha }: { tree_sha: string }) => ({ data: { truncated: false, tree: [{ type: "blob", path: "plot.md", sha: tree_sha === "pushed-head" ? "pushed-blob" : "base-blob", size: 6 }] } }));
-  octokit.getBlob.mockResolvedValue({ data: { encoding: "base64", content: btoa("pushed") } });
+  octokit.getTree.mockImplementation(async ({ tree_sha }: { tree_sha: string }) => ({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, { type: "blob", path: "plot.md", sha: tree_sha === "pushed-head" ? "pushed-blob" : "base-blob", size: 6 }] } }));
+  octokit.getBlob.mockImplementation(blobsWithProject("pushed"));
   octokit.createBlob.mockResolvedValue({ data: { sha: "pushed-blob" } });
   octokit.createTree.mockResolvedValue({ data: { sha: "pushed-tree" } });
   octokit.createCommit.mockResolvedValue({ data: { sha: "pushed-head" } });
   octokit.updateRef.mockImplementation(async () => { remoteHead = "pushed-head"; return { data: {} }; });
 
   const push = pushLocalCommits({ ...target, token: "token", repoId });
-  const reclone = recloneLocalWorkingCopy({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo" } as any, token: "token", accountIdentity: identity, branch: "main" });
+  const reclone = recloneLocalWorkingCopy({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" });
 
   await expect(push).resolves.toMatchObject({ commitSha: "pushed-head" });
   await expect(reclone).resolves.toMatchObject({ cloned: true, meta: { remoteHeadSha: "pushed-head" } });
@@ -1116,7 +1123,7 @@ test("reclone keeps the original working copy when a staged blob download fails"
   octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "plot.md", sha: "new-blob", size: 8 }] } });
   octokit.getBlob.mockRejectedValue(new Error("blob download failed"));
 
-  await expect(recloneLocalWorkingCopy({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo" } as any, token: "token", accountIdentity: identity, branch: "main" })).rejects.toThrow("blob download failed");
+  await expect(recloneLocalWorkingCopy({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main" })).rejects.toThrow("blob download failed");
 
   expect(await getLocalFile(repoId, "plot.md")).toMatchObject({ text: "unsaved local work", status: "modified" });
   expect(await listLocalRecoverySnapshots(repoId, identity)).toEqual([]);
@@ -1130,7 +1137,7 @@ test("force reclone also stages before swapping instead of deleting the original
   octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [{ type: "blob", path: "plot.md", sha: "new-blob", size: 8 }] } });
   octokit.getBlob.mockRejectedValue(new Error("network failed"));
 
-  await expect(forceRecloneLocalWorkingCopy({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo" } as any, token: "token", accountIdentity: identity, branch: "main", confirmation: "FORCE RECLONE owner/repo#main" })).rejects.toThrow("network failed");
+  await expect(forceRecloneLocalWorkingCopy({ bookId: "book", book: { id: "book", owner: "owner", repo: "repo", root: BOOK_ROOT } as any, token: "token", accountIdentity: identity, branch: "main", confirmation: "FORCE RECLONE owner/repo#main" })).rejects.toThrow("network failed");
 
   expect(await getLocalFile(repoId, "plot.md")).toMatchObject({ text: "critical local work", status: "modified" });
 });

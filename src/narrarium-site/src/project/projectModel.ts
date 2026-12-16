@@ -68,7 +68,7 @@ export interface NewProjectPlan {
 
 const byPath = (left: { path: string }, right: { path: string }) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
 
-/** The files of a saga's folder of a project, relative to it (`saga.md`, its `book.md` of kind saga, the Bible), as `sagaRepositoryFiles` writes them without the README. */
+/** The files of a saga's folder of a project, relative to it (`saga.md`, its `book.md` of kind saga, the Bible). */
 export function sagaFolderFiles(manifest: SagaManifest): ProjectFileSpec[] {
   return [
     { path: BOOK_FILE, content: sagaBookFile({ title: manifest.title, language: manifest.language, description: manifest.description }) },

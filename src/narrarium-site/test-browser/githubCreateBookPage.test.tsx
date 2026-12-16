@@ -1,3 +1,4 @@
+import { PROJECT_MD } from "./helpers/projectTree";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -207,7 +208,7 @@ describe("starting from a repository that is there", () => {
   const listed = (holds: "book" | "project" | "empty" | "other", extra: Record<string, unknown> = {}) => github({ repositories: [{ owner: "ada", name: "giungla", holds, ...extra }] });
 
   it("lists the repositories first, asks nothing about a title or a size for a book that is there, and adds it as it is (nothing is written)", async () => {
-    listed("book");
+    listed("project", { projectMd: PROJECT_MD });
     renderPage();
     chooseOption(screen.getAllByRole("combobox")[0], "GitHub");
     await pickRepository("giungla");
@@ -219,7 +220,7 @@ describe("starting from a repository that is there", () => {
     await waitFor(() => expect(screen.getByTestId("location").textContent).toMatch(/^\/app\/books\/[0-9a-f-]{36}$/));
     expect(create).not.toHaveBeenCalled();
     const books = useSettingsStore.getState().settings.books;
-    expect(books[books.length - 1]).toMatchObject({ owner: "ada", repo: "giungla", name: "giungla" });
+    expect(books[books.length - 1]).toMatchObject({ owner: "ada", repo: "giungla", name: "Test" });
     expect(books[books.length - 1].bookToken).toBeUndefined();
   });
 
@@ -288,7 +289,7 @@ describe("starting from a repository that is there", () => {
   });
 
   it("starts on the list for a person with repositories and on the creation for a person with none, and lets either switch", async () => {
-    listed("book");
+    listed("project", { projectMd: PROJECT_MD });
     renderPage();
     chooseOption(screen.getAllByRole("combobox")[0], "GitHub");
     expect(await screen.findByRole("radio", { name: t("github.picker.mode.existing") })).toBeChecked();
@@ -303,7 +304,7 @@ describe("starting from a repository that is there", () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, defaultGitHubToken: "" } });
     useConnectionStore.setState({ configuration: { github: { backend: "github", method: "github-app", credentialKind: "app", token: "ghu_app", identity: { provider: "github", providerAccountId: "1", displayName: "Ada", username: "ada" }, rememberMe: false, accountSyncEnabled: false, repositoryName: "narrarium.settings", replica: { enabled: false } } } } as never);
     try {
-      const api = installFakeGitHubApi({ repositories: [{ owner: "ada", name: "giungla" }], installations: [{ id: 7, account: "ada" }] });
+      const api = installFakeGitHubApi({ repositories: [{ owner: "ada", name: "giungla", holds: "project", projectMd: PROJECT_MD }], installations: [{ id: 7, account: "ada" }] });
       renderPage();
       chooseOption(screen.getAllByRole("combobox")[0], "GitHub");
       await pickRepository("giungla");

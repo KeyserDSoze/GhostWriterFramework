@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { inBook } from "@/repository/bookLocator";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
@@ -50,7 +51,7 @@ function annotation(id: string, patch: Partial<Annotation> = {}): Annotation {
 const SLOW: AnnotationTagDefinition = { id: "slow-pace-k3x9", name: "Slow pace", description: "Cut what does not move the scene.", mark: { underline: "dotted", color: "teal", icon: "clock" }, createdAt: "2026-11-25T10:00:00.000Z", updatedAt: "2026-11-25T10:00:00.000Z" };
 
 const target = (book: LocalFirstBook) => ({ token: book.token, book: book.book, branch: book.branch });
-const fileText = async (book: LocalFirstBook, path: string) => (await getLocalFile(book.meta.id, path, captureRepositoryOperationScope()))?.text ?? null;
+const fileText = async (book: LocalFirstBook, path: string) => (await getLocalFile(book.meta.id, inBook(book.book, path), captureRepositoryOperationScope()))?.text ?? null;
 
 vi.setConfig({ testTimeout: 60_000 });
 beforeAll(() => i18n.changeLanguage("en"));
@@ -80,7 +81,7 @@ describe.each([
     const status = await getLocalRepositoryStatusSnapshot(book.book.owner, book.book.repo, book.branch, localWorkspaceScope());
     expect(status?.status.dirty).toBe(0);
     const commits = await listUnpushedLocalCommits(book.meta.id);
-    expect(commits.flatMap((commit) => commit.files.map((file) => file.path))).toContain(PATH);
+    expect(commits.flatMap((commit) => commit.files.map((file) => file.path))).toContain(inBook(book.book, PATH));
     expect(network.requests).toEqual([]);
   });
 

@@ -31,6 +31,8 @@ import { triggerCurrentRepositorySync, useRepositorySyncStore } from "@/store/re
 import { resetAssistantSessionIndex } from "@/assistant/sessionIndex";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
+import { inBookRoot } from "./helpers/projectTree";
+import { inBook } from "@/repository/bookLocator";
 import { createLinkedBookClone, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
 
 // The page proposal of the ghostwriters (the owner's report, issue #124) applied through the real panel, on a book whose working copy holds a local commit and an
@@ -64,7 +66,7 @@ async function proposal(): Promise<AssistantMessage> {
 function githubUnchanged() {
   github.getRef.mockResolvedValue({ data: { object: { sha: "remote-head" } } });
   github.getCommit.mockResolvedValue({ data: { tree: { sha: "remote-tree" } } });
-  github.getTree.mockResolvedValue({ data: { truncated: false, tree: ["ghostwriters/classic.md", "outline/book.md", "notes/note.md"].map((path, index) => ({ path, type: "blob", sha: `blob-${index}` })) } });
+  github.getTree.mockResolvedValue({ data: { truncated: false, tree: [...["ghostwriters/classic.md", "outline/book.md", "notes/note.md"].map((path, index) => ({ path: inBookRoot(path), type: "blob", sha: `blob-${index}` })), { path: "project.md", type: "blob", sha: "blob-3" }] } });
   let blob = 0;
   github.createBlob.mockImplementation(async () => ({ data: { sha: `pushed-blob-${++blob}` } }));
   github.createTree.mockResolvedValue({ data: { sha: "pushed-tree" } });
@@ -80,7 +82,7 @@ async function setup(options: { proposalOverNote?: boolean } = {}) {
   // The long-paste import of the Synopsis: a local commit GitHub does not have, and an edit of the author's that is not a commit.
   const snapshot = await captureImmediateMutation({ token: linked.token, book: linked.book, branch: "main", path: "outline/book.md" });
   await commitImmediateMutation({ token: linked.token, book: linked.book, branch: "main", snapshot, content: `${SYNOPSIS}\nImported.\n`, message: "Import the Synopsis" });
-  await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: "notes/note.md", content: NOTE_EDITED }]);
+  await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: inBook(linked.book, "notes/note.md"), content: NOTE_EDITED }]);
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [linked.book] } });
   const session = createEmptyAssistantSession("Ghostwriters");
   const message = await proposal();
@@ -122,14 +124,14 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     expect(github.updateRef).not.toHaveBeenCalled();
     expect(await status()).toMatchObject({ ahead: 1, dirty: 1 });
     expect((await listUnpushedLocalCommits(linked.meta.id)).map((commit) => commit.message)).toContain("Apply 2 Copilot file updates");
-    expect(await getLocalFile(linked.meta.id, "ghostwriters/modern.md", scope())).toMatchObject({ text: MODERN_NEW });
-    expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: NOTE_EDITED });
+    expect(await getLocalFile(linked.meta.id, inBook(linked.book, "ghostwriters/modern.md"), scope())).toMatchObject({ text: MODERN_NEW });
+    expect(await getLocalFile(linked.meta.id, inBook(linked.book, "notes/note.md"), scope())).toMatchObject({ text: NOTE_EDITED });
     expect(JSON.stringify(toasts)).not.toMatch(/must be clean|Push or discard/);
 
     await expect(triggerCurrentRepositorySync()).resolves.toBe(true);
     expect(github.updateRef).toHaveBeenCalledTimes(1);
     const pushed = github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> };
-    expect(pushed.tree.map((entry) => entry.path).sort()).toEqual(["ghostwriters/classic.md", "ghostwriters/modern.md", "notes/note.md", "outline/book.md"]);
+    expect(pushed.tree.map((entry) => entry.path).sort()).toEqual(["ghostwriters/classic.md", "ghostwriters/modern.md", "notes/note.md", "outline/book.md"].map(inBookRoot));
     expect(github.updateRef.mock.calls.every(([call]) => (call as { force?: boolean }).force !== true)).toBe(true);
     expect(await status()).toMatchObject({ ahead: 0, dirty: 0 });
 
@@ -139,16 +141,16 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     github.getRef.mockClear();
     github.getRef.mockResolvedValue({ data: { object: { sha: "pushed-head" } } });
     // GitHub has the ghostwriter the apply sent, so that taking it back is a deletion it can make.
-    github.getTree.mockResolvedValue({ data: { truncated: false, tree: ["ghostwriters/classic.md", "ghostwriters/modern.md", "outline/book.md", "notes/note.md"].map((path, index) => ({ path, type: "blob", sha: `blob-${index}` })) } });
+    github.getTree.mockResolvedValue({ data: { truncated: false, tree: [...["ghostwriters/classic.md", "ghostwriters/modern.md", "outline/book.md", "notes/note.md"].map((path, index) => ({ path: inBookRoot(path), type: "blob", sha: `blob-${index}` })), { path: "project.md", type: "blob", sha: "blob-3" }] } });
     fireEvent.click(await screen.findByRole("button", { name: (accessible) => accessible === i18n.t("pageCopilot.review.undo") }, LAZY));
-    await waitFor(async () => expect(await getLocalFile(linked.meta.id, "ghostwriters/classic.md", scope())).toMatchObject({ text: CLASSIC }));
+    await waitFor(async () => expect(await getLocalFile(linked.meta.id, inBook(linked.book, "ghostwriters/classic.md"), scope())).toMatchObject({ text: CLASSIC }));
     expect(github.getRef).not.toHaveBeenCalled();
     expect(github.updateRef).not.toHaveBeenCalled();
     expect(await listUnpushedLocalCommits(linked.meta.id)).toHaveLength(1);
 
     await expect(triggerCurrentRepositorySync()).resolves.toBe(true);
     expect(github.updateRef).toHaveBeenCalledTimes(1);
-    expect((github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path).sort()).toEqual(["ghostwriters/classic.md", "ghostwriters/modern.md"]);
+    expect((github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path).sort()).toEqual(["ghostwriters/classic.md", "ghostwriters/modern.md"].map(inBookRoot));
     expect(await status()).toMatchObject({ ahead: 0, dirty: 0 });
   }, 60_000);
 
@@ -161,12 +163,12 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
 
     await waitFor(() => expect(toasts.map((toast) => toast.description)).toContain(i18n.t("copilotApply.saved.held")));
     expect(toasts.every((toast) => toast.variant !== "destructive")).toBe(true);
-    expect(await getLocalFile(linked.meta.id, "ghostwriters/modern.md", scope())).toMatchObject({ text: MODERN_NEW });
+    expect(await getLocalFile(linked.meta.id, inBook(linked.book, "ghostwriters/modern.md"), scope())).toMatchObject({ text: MODERN_NEW });
     expect((await listUnpushedLocalCommits(linked.meta.id)).map((commit) => commit.message)).toContain("Apply 2 Copilot file updates");
     expect(github.getRef).not.toHaveBeenCalled();
     expect(github.updateRef).not.toHaveBeenCalled();
     expect(screen.queryByText(/must be clean|Push or discard/)).toBeNull();
-    expect((await listDirtyLocalFiles(linked.meta.id)).map((file) => file.path)).toEqual(["notes/note.md"]);
+    expect((await listDirtyLocalFiles(linked.meta.id)).map((file) => file.path)).toEqual([inBookRoot("notes/note.md")]);
   }, 60_000);
 
   it("stops on a file that has edits made after the proposal, shows it and lets the author choose: keep mine, or use the proposal", async () => {
@@ -179,11 +181,11 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
     const choice = await screen.findByRole("group", { name: (accessible) => accessible === i18n.t("copilotApply.conflictChoice.title") }, LAZY);
     expect(within(choice).getByText(i18n.t("copilotApply.conflictChoice.local-edits", { file: "notes/note.md" }))).toBeInTheDocument();
     expect(github.updateRef, "nothing was written").not.toHaveBeenCalled();
-    expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: NOTE_EDITED });
-    expect(await getLocalFile(linked.meta.id, "ghostwriters/modern.md", scope())).toBeNull();
+    expect(await getLocalFile(linked.meta.id, inBook(linked.book, "notes/note.md"), scope())).toMatchObject({ text: NOTE_EDITED });
+    expect(await getLocalFile(linked.meta.id, inBook(linked.book, "ghostwriters/modern.md"), scope())).toBeNull();
 
     fireEvent.click(within(choice).getByRole("button", { name: (accessible) => accessible === i18n.t("copilotApply.conflictChoice.useProposalFor", { file: "notes/note.md" }) }));
-    await waitFor(async () => expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: "# Note\n\nThe Copilot's line.\n" }));
+    await waitFor(async () => expect(await getLocalFile(linked.meta.id, inBook(linked.book, "notes/note.md"), scope())).toMatchObject({ text: "# Note\n\nThe Copilot's line.\n" }));
     expect(github.getRef).not.toHaveBeenCalled();
     expect(github.updateRef).not.toHaveBeenCalled();
     expect((await listUnpushedLocalCommits(linked.meta.id)).map((commit) => commit.message)).toContain("Apply 1 Copilot file update");
@@ -191,7 +193,7 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
 
     await expect(triggerCurrentRepositorySync()).resolves.toBe(true);
     expect(github.updateRef).toHaveBeenCalledTimes(1);
-    expect((github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path).sort()).toEqual(["notes/note.md", "outline/book.md"]);
+    expect((github.createTree.mock.calls[0][0] as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path).sort()).toEqual(["notes/note.md", "outline/book.md"].map(inBookRoot));
     expect(await status()).toMatchObject({ ahead: 0, dirty: 0 });
   }, 60_000);
 
@@ -206,6 +208,6 @@ describe.each([["en"], ["it"]] as const)("applying a page proposal of the Copilo
 
     expect(await screen.findAllByText(i18n.t("copilotApply.conflictChoice.keptOne", { file: "notes/note.md" }))).not.toHaveLength(0);
     expect(github.updateRef).not.toHaveBeenCalled();
-    expect(await getLocalFile(linked.meta.id, "notes/note.md", scope())).toMatchObject({ text: NOTE_EDITED });
+    expect(await getLocalFile(linked.meta.id, inBook(linked.book, "notes/note.md"), scope())).toMatchObject({ text: NOTE_EDITED });
   }, 60_000);
 });

@@ -1,3 +1,4 @@
+import { bookRoot } from "@/repository/bookLocator";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BookOpen, ChevronUp, ClipboardCheck, FileEdit, FileText, NotebookText, Network, Save, Sparkles, Wand2, X } from "lucide-react";
@@ -70,7 +71,7 @@ export function FloatingActions() {
     if (!present) {
       try {
         const paragraphSlug = paragraph.path.split("/").pop()?.replace(/\.md$/i, "");
-        if (kind === "draft") await createParagraphDraftArtifact(token, book.owner, book.repo, branch, { root: book.root, chapterSlug: chapter.slug, number: Number(paragraph.number), title: paragraph.title, paragraphSlug });
+        if (kind === "draft") await createParagraphDraftArtifact(token, book.owner, book.repo, branch, { root: bookRoot(book), chapterSlug: chapter.slug, number: Number(paragraph.number), title: paragraph.title, paragraphSlug });
         else {
           const result = await createParagraphScriptArtifact(token, book, branch, { chapterSlug: chapter.slug, number: Number(paragraph.number), title: paragraph.title, paragraphSlug });
           if (result.warningCount) toast({ title: t("chapter.scriptCreatedFor", { title: paragraph.title }), description: result.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
@@ -93,11 +94,11 @@ export function FloatingActions() {
       try {
         if (kind === "draft") {
           const number = chapterNumberFromSlug(chapter.slug) ?? 1;
-          await createChapterDraftArtifacts(token, book.owner, book.repo, branch, { root: book.root, number, title: chapter.title });
+          await createChapterDraftArtifacts(token, book.owner, book.repo, branch, { root: bookRoot(book), number, title: chapter.title });
         } else if (kind === "resume") {
-          await createChapterResumeArtifact(token, book.owner, book.repo, branch, { root: book.root, chapterSlug: chapter.slug });
+          await createChapterResumeArtifact(token, book.owner, book.repo, branch, { root: bookRoot(book), chapterSlug: chapter.slug });
         } else {
-          await createChapterEvaluationArtifact(token, book.owner, book.repo, branch, { root: book.root, chapterSlug: chapter.slug });
+          await createChapterEvaluationArtifact(token, book.owner, book.repo, branch, { root: bookRoot(book), chapterSlug: chapter.slug });
         }
         await reload();
       } catch (err) {

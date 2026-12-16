@@ -59,8 +59,9 @@ describe("a book that lives in a folder of a project (schema 2)", () => {
     await expect(buildLocalBookStructure(project.meta, { root: "books/book_009", bookUid: SECOND_BOOK_UID })).rejects.toMatchObject({ code: "LAYOUT_ROOT_UNKNOWN", healed: { root: BOOK_TWO, bookUid: SECOND_BOOK_UID } });
 
     const flat = await createLayoutProjectClone({ files: { "book.md": "---\ntitle: Flat\n---\n" }, repo: "flat" });
-    await expect(buildLocalBookStructure(flat.meta, { root: BOOK_ONE })).rejects.toMatchObject({ code: "LAYOUT_ROOT_MISSING" });
-    expect((await buildLocalBookStructure(flat.meta, {})).title).toBe("Flat");
+    await expect(buildLocalBookStructure(flat.meta, { root: BOOK_ONE })).rejects.toMatchObject({ code: "LAYOUT_NOT_A_PROJECT" });
+    // A book at the root of a repository (never migrated) is not a project: it is refused whatever the entry says, and nothing is read as its book.
+    await expect(buildLocalBookStructure(flat.meta, {})).rejects.toMatchObject({ code: "LAYOUT_NOT_A_PROJECT" });
   });
 
   it("edits a paragraph inside its book and nowhere else", async () => {
@@ -163,6 +164,6 @@ describe("the entry of a book in a project", () => {
     expect(resolveEntryLayout(layout, { root: BOOK_ONE, bookUid: "bk-000000000000" })).toMatchObject({ ok: false, code: "LAYOUT_ROOT_UNKNOWN" });
     expect(resolveEntryLayout(layout, {})).toMatchObject({ ok: false, code: "LAYOUT_ROOT_UNKNOWN" });
     expect(resolveEntryLayout(layout, { kind: "saga" })).toMatchObject({ ok: false, healed: { root: SAGA_ONE } });
-    expect(resolveEntryLayout({ schema: 1, kind: "book" }, {})).toMatchObject({ ok: true, root: "" });
+    for (const reason of ["legacy_layout", "not_a_project", "empty"] as const) expect(resolveEntryLayout({ schema: "unsupported", reason, problems: [] }, {})).toMatchObject({ ok: false, code: "LAYOUT_NOT_A_PROJECT" });
   });
 });

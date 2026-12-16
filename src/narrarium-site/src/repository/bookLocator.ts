@@ -2,17 +2,17 @@ import { joinRoot, normalizeRoot, stripRoot } from "narrarium-engine";
 
 /**
  * A path of the repository (what GitHub and the working copy call a path), as opposed to a path of the book (what the book logic writes: `chapters/001/chapter.md`).
- * In a schema-1 repository the two are the same string; in a schema-2 repository (`project.md`) the book lives under a root (`books/book_001`) and a repository
- * path is `root/` + the book path. Only `inBook` / `inProject` make one, so a book path can never reach the repository by accident.
+ * A book lives under a root (`books/book_001`) of the project and a repository
+ * path is `root/` + the book path; the repository itself (`project.md`, `reader/`, the workflow) is the root `""`, which only project-level code names. Only `inBook` / `inProject` make one, so a book path can never reach the repository by accident.
  */
 export type RepoPath = string & { readonly __repoPath: unique symbol };
 
-/** Where a book is: the repository and the folder inside it (`""` for a schema-1 book, whose repository root is the book). */
+/** Where a book is: the repository and the folder inside it. */
 export interface BookLocator {
   owner: string;
   repo: string;
   branch?: string;
-  /** `""` or a safe relative folder without a trailing slash (`books/book_001`). */
+  /** A safe relative folder without a trailing slash (`books/book_001`); `""` only for a project-level access (the repository itself). */
   root: string;
 }
 
@@ -21,17 +21,17 @@ export interface BookRootCarrier {
   root?: string;
 }
 
-/** The root of a book: `""` when it has none (every entry written before schema 2). Throws for a root that is not a safe folder. */
+/** The root of a book: `""` when the entry has none yet (a library entry not healed from `project.md` yet: opening it heals or refuses it). Throws for a root that is not a safe folder. */
 export function bookRoot(book: BookRootCarrier | null | undefined): string {
   return normalizeRoot(book?.root ?? "");
 }
 
-/** The repository path of a book path. The identity for a book at the root of its repository. */
+/** The repository path of a book path. */
 export function inBook(book: BookRootCarrier | null | undefined, path: string): RepoPath {
   return inRoot(bookRoot(book), path);
 }
 
-/** The repository path of a book path for a bare root (the identity for `""`). */
+/** The repository path of a book path for a bare root (`""` is the repository itself). */
 export function inRoot(root: string, path: string): RepoPath {
   return (root ? joinRoot(root, path) : path) as RepoPath;
 }
@@ -80,8 +80,7 @@ export function isSameBookLocation(left: BookLocator, right: BookLocator): boole
 }
 
 /**
- * A stable key of a book for caches, queues and sync state keyed by repository: two books of one repository get two keys. The key of a schema-1 book is
- * exactly the one it had (`owner/repo`), so nothing stored before is orphaned.
+ * A stable key of a book for caches, queues and sync state keyed by repository: two books of one repository get two keys. A key with no root (`owner/repo`) is the repository's.
  */
 export function bookCacheKey(book: { owner: string; repo: string; root?: string }): string {
   const root = bookRoot(book);
@@ -94,8 +93,7 @@ export function workingCopyOwnerId(book: { id: string; projectId?: string }): st
 }
 
 /**
- * What a registration on the personal server says of where the book lives in its repository: the folder, the uid and the entry that owns the working copy. Nothing for a book at the root of its
- * own repository, so that its registration is what it always was; the server resolves the only book of a project by itself, but a project of several books needs all three.
+ * What a registration on the personal server says of where the book lives in its repository: the folder, the uid and the entry that owns the working copy. The server resolves the only book of a project by itself, but a project of several books needs all three.
  */
 export function serverLayoutOf(book: { id: string; root?: string; projectId?: string; bookUid?: string }): { root?: string; projectId?: string; bookUid?: string } {
   const root = bookRoot(book);
@@ -106,7 +104,7 @@ export function serverLayoutOf(book: { id: string; root?: string; projectId?: st
   };
 }
 
-/** The entries of a repository (files, tree nodes) that belong to a book, with book-relative paths; the same entries, untouched, for a book at the root. */
+/** The entries of a repository (files, tree nodes) that belong to a book, with book-relative paths. */
 export function scopeToBookRoot<T extends { path?: string }>(entries: readonly T[], root: string): T[] {
   if (!root) return [...entries];
   const prefix = `${root}/`;
@@ -121,7 +119,7 @@ export function inBookItems<T extends { path: string }>(book: BookRootCarrier | 
   return root ? items.map((item) => ({ ...item, path: inRoot(root, item.path) })) : [...items];
 }
 
-/** The changed files of a branch comparison (`filename`, a repository path) that belong to a book, with book-relative names; every file for a book at the root. */
+/** The changed files of a branch comparison (`filename`, a repository path) that belong to a book, with book-relative names. */
 export function scopeDiffToBook<T extends { filename: string }>(files: readonly T[], book: BookRootCarrier | null | undefined): T[] {
   const root = bookRoot(book);
   if (!root) return [...files];

@@ -1,15 +1,9 @@
 import {
-  BIBLE_DECISIONS_FILE,
-  BOOK_FILE,
-  SAGA_FILE,
   defaultGhostwriter,
-  emptyBibleDecisions,
   parseMarkdown,
   renderMarkdown,
   reorderSagaBooks,
   sagaBooksInOrder,
-  serializeBibleDecisions,
-  serializeSagaManifest,
   updateSagaBook,
   type SagaManifest,
   type SagaOperationResult,
@@ -29,19 +23,6 @@ export function sagaBookFile(input: { title: string; language: string; descripti
     { type: "book", id: "book", kind: "saga", title: input.title.trim(), language: input.language.trim() || "en", canon: "draft", ghostwriter: defaultGhostwriter(input.language).slug },
     (input.description ?? "").trim(),
   );
-}
-
-/** The files a new saga's repository has beyond the scaffold of a local book: its `book.md` of kind saga, `saga.md`, the Bible and a README that says what it is. */
-export function sagaRepositoryFiles(manifest: SagaManifest): Array<{ path: string; content: string }> {
-  return [
-    {
-      path: "README.md",
-      content: `# ${manifest.title}\n\nNarrarium saga repository: saga.md lists its volumes (books, each in a repository of its own), and the canon they share lives here, in characters/, locations/, factions/, items/, secrets/, timelines/ and bible/.\n`,
-    },
-    { path: BOOK_FILE, content: sagaBookFile({ title: manifest.title, language: manifest.language, description: manifest.description }) },
-    { path: SAGA_FILE, content: serializeSagaManifest(manifest) },
-    { path: BIBLE_DECISIONS_FILE, content: serializeBibleDecisions(emptyBibleDecisions()) },
-  ];
 }
 
 /** The title a `book.md` gives its book, when it can be read. */

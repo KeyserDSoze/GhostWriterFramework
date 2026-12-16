@@ -678,7 +678,7 @@ describe("autopilot calls end as they do on the personal server", () => {
 describe("moving a book to the personal server sends the router configuration with its privacy and routing rules", () => {
   const ORIGIN = "http://127.0.0.1:24243";
   const TOKEN = "nrs_client_token_for_the_ai_parity_test";
-  const BOOK: BookEntry = { id: "book-ai-parity", owner: "local", repo: "book-ai-parity", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
+  const BOOK: BookEntry = { id: "book-ai-parity", owner: "local", repo: "book-ai-parity", root: "books/book_001", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
   const EXECUTION = { maxCandidates: 3, maxTokenAttempts: 150_000, maxEstimatedCost: 2 };
   const DISCLOSURE = { sameBoundaryOnly: true, requireAcknowledgement: true };
 

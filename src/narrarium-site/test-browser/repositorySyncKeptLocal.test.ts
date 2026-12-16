@@ -29,10 +29,10 @@ vi.mock("@/repository/repositoryBlobTransport", () => ({
 }));
 
 import { localWorkspaceScope, resetLocalWorkspaceIdentityForTests } from "@/account/deviceIdentity";
-import { attachLocalBookToGitHub, createLocalOnlyBookRepository, RepositorySyncConflictError, syncFullRepository } from "@/repository/repositoryService";
+import { attachLocalBookToGitHub, RepositorySyncConflictError, syncFullRepository } from "@/repository/repositoryService";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { createLocalCommit, deleteLocalFile, getLocalRepositoryStatusSnapshot, listAllLocalFiles, listUnpushedLocalCommits, putCleanLocalFile, putLocalRepository, writeLocalText } from "@/repository/localRepository";
-import type { BookEntry } from "@/types/settings";
+import { createLocalOnlyBook } from "./helpers/localFirst";
 import { createFakeGitHub } from "./helpers/fakeGitHub";
 
 const DB_NAME = "narrarium-local-repositories";
@@ -111,11 +111,9 @@ test("a kept version of a file marked committed without its commit is committed 
 });
 
 test("attaching a local book to GitHub leaves no deletion marked as committed, so a later sync has nothing it keeps without publishing", async () => {
-  const localRepositoryId = crypto.randomUUID();
-  const book: BookEntry = { id: crypto.randomUUID(), storageMode: "local-only", localRepositoryId, owner: "", repo: "", name: "The Glass Harbor", tokenIndex: null, activeBranch: `local:${localRepositoryId}`, addedAt: new Date().toISOString() };
-  const { meta } = await createLocalOnlyBookRepository({ book, title: book.name, language: "en", files: [{ path: "notes/old.md", content: "An old note.\n" }] });
+  const { book, meta } = await createLocalOnlyBook("The Glass Harbor", [{ path: "notes/old.md", content: "An old note.\n" }]);
   const scope = captureRepositoryOperationScope();
-  await deleteLocalFile(meta.id, "notes/old.md", scope);
+  await deleteLocalFile(meta.id, "books/book_001/notes/old.md", scope);
   await createLocalCommit(meta.id, scope, "Save local book changes");
   const fake = createFakeGitHub();
 
@@ -123,12 +121,12 @@ test("attaching a local book to GitHub leaves no deletion marked as committed, s
 
   const files = await listAllLocalFiles(meta.id);
   expect(files.filter((file) => file.committed)).toEqual([]);
-  expect(files.find((file) => file.path === "notes/old.md")).toBeUndefined();
+  expect(files.find((file) => file.path === "books/book_001/notes/old.md")).toBeUndefined();
   expect((await getLocalRepositoryStatusSnapshot(attached.owner, attached.repo, attached.branch, localWorkspaceScope()))?.status).toMatchObject({ dirty: 0, ahead: 0 });
 
   // GitHub moves (another device changed the plot): the sync brings it, and keeps nothing it does not publish.
   const tree = Object.fromEntries(files.filter((file) => file.status !== "deleted").map((file) => [file.path, file.baseSha!]));
-  remote({ ...tree, "plot.md": "plot-from-another-device" }, "remote-head", attached.remoteHeadSha);
+  remote({ ...tree, "books/book_001/plot.md": "plot-from-another-device" }, "remote-head", attached.remoteHeadSha);
   octokit.getBlob.mockResolvedValue({ data: { encoding: "base64", content: btoa("The plot, from another device.\n") } });
   const result = await syncFullRepository({ bookId: book.id, repoId: meta.id, owner: attached.owner, repo: attached.repo, branch: attached.branch, accountIdentity: localWorkspaceScope(), token: "token" });
   expect(result).toMatchObject({ pulled: 1, keptLocal: 0, committed: 0, pushed: 0, unpublished: 0 });

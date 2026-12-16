@@ -54,7 +54,7 @@ describe("the archive of the reports in this browser", () => {
 
   it("has nothing to list for a book read straight from GitHub, with no working copy on this device", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
-    const remote: BookEntry = { id: crypto.randomUUID(), owner: "writer", repo: "not-cloned", name: "Not here", tokenIndex: null, activeBranch: "main", addedAt: "2026-12-01T00:00:00.000Z" };
+    const remote: BookEntry = { id: crypto.randomUUID(), owner: "writer", repo: "not-cloned", root: "books/book_001", name: "Not here", tokenIndex: null, activeBranch: "main", addedAt: "2026-12-01T00:00:00.000Z" };
     expect(await browserResearchArchive({ book: remote, branch: "main", token: "" }).list()).toEqual([]);
   });
 });

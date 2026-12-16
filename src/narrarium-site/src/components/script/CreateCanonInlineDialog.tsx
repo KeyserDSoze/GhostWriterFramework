@@ -1,3 +1,4 @@
+import { bookRoot } from "@/repository/bookLocator";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Plus } from "lucide-react";
@@ -45,7 +46,7 @@ export function CreateCanonInlineDialog({
           : kind === "secret" && stakes.trim()
             ? { stakes: stakes.trim() }
             : undefined;
-      const created = await createCanonEntity(token, book.owner, book.repo, branch, { root: book.root, kind, label: name.trim(), extraFrontmatter: extra });
+      const created = await createCanonEntity(token, book.owner, book.repo, branch, { root: bookRoot(book), kind, label: name.trim(), extraFrontmatter: extra });
       onCreated(created.id, name.trim());
       toast({ title: t("script.canonCreated", { name: name.trim() }) });
       setOpen(false);

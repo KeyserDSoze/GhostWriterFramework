@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { ArrowLeft, Loader2, NotebookPen, Plus, Save, Search, Trash2, X } from "lucide-react";
@@ -95,7 +95,7 @@ export function NotesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     if (!book || !token || !newTitle.trim()) return;
     setBusy(true);
     try {
-      await createNote(token, book.owner, book.repo, branch, { root: book.root, title: newTitle.trim(), body: newBody });
+      await createNote(token, book.owner, book.repo, branch, { root: bookRoot(book), title: newTitle.trim(), body: newBody });
       toast({ title: t("notes.created") });
       await reload();
       setMode({ kind: "list" });

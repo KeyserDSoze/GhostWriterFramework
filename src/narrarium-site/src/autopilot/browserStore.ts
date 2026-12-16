@@ -11,6 +11,14 @@ export class LocalWorkingCopyMissingError extends Error {
   }
 }
 
+/** The entry of a book that no project.md has placed yet (no `root`): a book is a folder of its project, so there is nothing to open until opening the book heals or refuses it. */
+export class BookFolderMissingError extends Error {
+  constructor() {
+    super("Open the book once so Narrarium can find its folder in the project, then retry.");
+    this.name = "BookFolderMissingError";
+  }
+}
+
 /** Files read at the same time by `readMany`: enough to keep IndexedDB busy without opening thousands of transactions at once. */
 const READ_MANY_IN_FLIGHT = 50;
 
@@ -22,12 +30,19 @@ async function repository(book: BookEntry, branch: string): Promise<LocalReposit
 }
 
 /**
- * The engine's `BookStore` over the book's local working copy (IndexedDB), seen from the book's folder: a book of a project (`root`) gets the same relative paths as
- * a book at the root of its repository (the engine's rooted store; the identity for `root: ""`).
+ * The engine's `BookStore` over the book's local working copy (IndexedDB), seen from the book's folder: book-relative paths (the engine's rooted store over its folder of the project).
  * Every autopilot step becomes one atomic local commit, published with the usual repository sync.
  */
 export function createBrowserBookStore(book: BookEntry, branch: string): BookStore {
-  return rootedStore(createRepositoryBookStore(book, branch), bookRoot(book));
+  const root = bookRoot(book);
+  if (!root) return folderMissingStore();
+  return rootedStore(createRepositoryBookStore(book, branch), root);
+}
+
+/** The store of an entry no project.md has placed yet: every operation says so (a page shows it as it shows a working copy that is missing), nothing is read or written at the repository's root. */
+function folderMissingStore(): BookStore {
+  const refuse = async (): Promise<never> => { throw new BookFolderMissingError(); };
+  return { list: refuse, read: refuse, readMany: refuse, commit: refuse };
 }
 
 /** The whole repository of the book's working copy as a store (root `""`): the project-level accessor, also what `createBrowserBookStore` is a view of. */

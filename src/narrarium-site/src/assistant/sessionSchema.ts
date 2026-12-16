@@ -2,7 +2,7 @@ import type { AssistantAction, AssistantFileUpdate, ContextCompaction, ContextLa
 import { emptyAssistantArchiveRollup, emptyAssistantSessionArchive, normalizeAssistantSession } from "./store.ts";
 import { hasAssistantActionProvenance, isDeletableProposalPath } from "./actionValidation.ts";
 import { isEnvironmentActionShape } from "./environment/ids.ts";
-import { isCreateSagaShape, isPilotEditShape, isProjectActionShape, isRouteChangeShape } from "./settingsActions.ts";
+import { isPilotEditShape, isProjectActionShape, isRouteChangeShape } from "./settingsActions.ts";
 
 export const ASSISTANT_SESSION_SCHEMA_VERSION = 1 as const;
 export const MAX_ASSISTANT_SESSION_BYTES = 8 * 1024 * 1024;
@@ -186,12 +186,6 @@ function action(value: unknown, label: string): AssistantAction {
       // A pilot edit has no field for the author's consent: one that carries it is refused.
       const kept = { kind, bookId: bookId(), edit: raw.edit, preview: raw.preview, ...(raw.outcome === undefined ? {} : { outcome: raw.outcome }) };
       if (!isPilotEditShape(kept)) throw new AssistantSessionValidationError(`${label} is not a change of the pilot.`);
-      return { ...common, ...kept } as AssistantAction;
-    }
-    case "confirm-create-saga": {
-      // A saga proposal keeps what the «New saga» form asks and the card the author read: nothing else (no repository, no token) is part of it.
-      const kept = { kind, title: raw.title, language: raw.language, description: raw.description, preview: raw.preview, ...(raw.outcome === undefined ? {} : { outcome: raw.outcome }) };
-      if (!isCreateSagaShape(kept)) throw new AssistantSessionValidationError(`${label} is not a new saga.`);
       return { ...common, ...kept } as AssistantAction;
     }
     case "confirm-project-action": {

@@ -2022,6 +2022,8 @@ const autopilotIt = {
       githubToken: "Serve GitHub, e il libro non ha una credenziale GitHub su questo dispositivo: collega GitHub in Impostazioni → GitHub.",
       githubConnectionRequired: "Il server non è collegato a GitHub, o la sua connessione è andata persa. Collegalo in Impostazioni → Server personale, oppure invia invece il token GitHub di questo libro.",
       githubConnectionUnavailable: "La connessione GitHub del server non si è potuta rinnovare in questo momento (il broker di accesso non ha risposto). Il server riprova da solo.",
+      bookFolderMissing: "Questo libro non ha ancora una cartella nel suo progetto: aprilo una volta perché Narrarium la trovi, poi riprova.",
+      legacyLayout: "Questo repository ha un libro alla radice e non è mai stato migrato a un progetto, quindi il server non può eseguirlo. Nulla è stato modificato.",
       noDescription: "Il libro non ha ancora una descrizione, e non si è potuta preparare la visione d'insieme che ne proporrebbe una: {{detail}}. Scrivi l'idea del libro nella Sinossi, o correggi ciò che è indicato e avvia di nuovo.",
       noGithubSite: "Questa versione di Narrarium non ha una GitHub App o un broker di accesso, quindi da qui il server non si può collegare a GitHub.",
       bookMissing: "Questo libro non è più nella tua libreria.",
@@ -2294,6 +2296,7 @@ const autopilotIt = {
       timeout: "Il server non è ancora tornato con la versione {{version}}. Controlla il computer su cui gira.",
       pending: "Aggiornamento a {{version}} richiesto: in attesa del riavvio del server.",
       last: "Ultimo aggiornamento {{from}} → {{to}}: {{outcome}}, {{time}}",
+      detailLabel: "Dettagli",
       outcome: {
         completed: "completato",
         failed: "non installato, resta attiva la versione precedente",

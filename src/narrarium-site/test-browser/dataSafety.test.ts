@@ -6,8 +6,7 @@ import { useConnectionStore } from "@/account/connectionStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { emptyCostsFile } from "@/costs/model";
 import { useAuthStore } from "@/store/authStore";
-import { createLocalOnlyBookRepository } from "@/repository/repositoryService";
-import type { BookEntry } from "@/types/settings";
+import { createLocalOnlyBook } from "./helpers/localFirst";
 import { useSettingsStore } from "@/store/settingsStore";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
 
@@ -37,10 +36,8 @@ describe("account data safety", () => {
   });
 
   it("reports a local-only book as unprotected before destructive actions", async () => {
-    const localRepositoryId = crypto.randomUUID();
-    const book: BookEntry = { id: crypto.randomUUID(), storageMode: "local-only", localRepositoryId, owner: "", repo: "", name: "Only here", tokenIndex: null, activeBranch: `local:${localRepositoryId}`, addedAt: new Date().toISOString() };
+    const { book } = await createLocalOnlyBook("Only here");
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [book] }, accountIdentity: localWorkspaceScope() });
-    await createLocalOnlyBookRepository({ book });
     await expect(getBookSafetyReport(book.id)).resolves.toMatchObject({ state: "local-only", remotelyProtected: false });
   });
 });

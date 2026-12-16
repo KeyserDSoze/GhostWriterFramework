@@ -26,6 +26,7 @@ import { sha256Text } from "@/repository/safeRepositoryMutation";
 import { resetAssistantSessionIndex } from "@/assistant/sessionIndex";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { createLinkedBookClone, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
 
 // The proposal card of the Copilot for files (the general one of «Proposed changes», not a page's review), through the real panel on a working copy kept on this
@@ -46,7 +47,7 @@ const FROZEN_SCENE_NEW = "---\ntype: paragraph\ntitle: Water\n---\n\nThe water r
 
 let linked: LocalFirstBook;
 const scope = () => captureRepositoryOperationScope();
-const text = async (path: string) => (await getLocalFile(linked.meta.id, path, scope()))?.text ?? null;
+const text = async (path: string) => (await getLocalFile(linked.meta.id, inBook(linked.book, path), scope()))?.text ?? null;
 
 async function proposal(paths: Array<[string, string | null, string | null]>): Promise<AssistantMessage> {
   return {
@@ -141,7 +142,7 @@ describe.each([["en"], ["it"]] as const)("the card of «Proposed changes» for f
 
   it("stops at a file the author edited after the proposal, writes nothing, and the author keeps theirs", async () => {
     await setup(() => proposal([["notes/a.md", NOTE_A_NEW, NOTE_A], ["notes/b.md", NOTE_B_NEW, NOTE_B]]));
-    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: "notes/a.md", content: NOTE_A_EDITED }]);
+    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: inBook(linked.book, "notes/a.md"), content: NOTE_A_EDITED }]);
     mount();
     fireEvent.click(within(await card()).getByRole("button", { name: i18n.t("assistant.applyAllFiles") }));
 
@@ -160,7 +161,7 @@ describe.each([["en"], ["it"]] as const)("the card of «Proposed changes» for f
 
   it("after «Keep mine» on the file in conflict, the other file of the proposal can still be applied, and is written", async () => {
     await setup(() => proposal([["notes/a.md", NOTE_A_NEW, NOTE_A], ["notes/b.md", NOTE_B_NEW, NOTE_B]]));
-    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: "notes/a.md", content: NOTE_A_EDITED }]);
+    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: inBook(linked.book, "notes/a.md"), content: NOTE_A_EDITED }]);
     mount();
     fireEvent.click(within(await card()).getByRole("button", { name: i18n.t("assistant.applyAllFiles") }));
     const choice = await screen.findByRole("group", { name: i18n.t("copilotApply.conflictChoice.title") });

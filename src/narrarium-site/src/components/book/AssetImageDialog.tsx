@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { Image, Loader2, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { BookEntry } from "@/types/settings";
@@ -77,7 +77,7 @@ export function AssetImageDialog(props: {
     setExistingImagePath(null);
     setPreviewUrl(null);
     clearPendingGenerated();
-    void loadExistingAssetImage({ token, owner: book.owner, repo: book.repo, root: book.root, branch, target })
+    void loadExistingAssetImage({ token, owner: book.owner, repo: book.repo, root: bookRoot(book), branch, target })
       .then((asset) => {
         if (!active || !asset) return;
         if (asset.prompt) setPrompt(asset.prompt);
@@ -128,7 +128,7 @@ export function AssetImageDialog(props: {
       token,
       owner: book.owner,
       repo: book.repo,
-      root: book.root,
+      root: bookRoot(book),
       branch,
       path: target.markdownPath,
       content: renderAssetMarkdown({
@@ -168,7 +168,7 @@ export function AssetImageDialog(props: {
         token,
         owner: book.owner,
         repo: book.repo,
-        root: book.root,
+        root: bookRoot(book),
         branch,
         markdownPath: target.markdownPath,
         markdown: renderAssetMarkdown({ target, prompt, orientation, aspectRatio, altText, caption }),
@@ -212,7 +212,7 @@ export function AssetImageDialog(props: {
 
   async function saveGeneratedImage(generated: { bytes: Uint8Array; url: string; provider: string; model: string; cost?: number }) {
     const target = buildAssetTarget({ kind, chapterSlug, paragraphSlug, extension: "png" });
-    await saveAssetBundle({ token, owner: book.owner, repo: book.repo, root: book.root, branch, markdownPath: target.markdownPath, markdown: renderAssetMarkdown({ target, prompt, orientation, aspectRatio, altText, caption, provider: generated.provider, model: generated.model }), imagePath: target.imagePath, bytes: generated.bytes });
+    await saveAssetBundle({ token, owner: book.owner, repo: book.repo, root: bookRoot(book), branch, markdownPath: target.markdownPath, markdown: renderAssetMarkdown({ target, prompt, orientation, aspectRatio, altText, caption, provider: generated.provider, model: generated.model }), imagePath: target.imagePath, bytes: generated.bytes });
     setExistingImagePath(target.imagePath);
     setPreviewUrl((current) => {
       if (current && current.startsWith("blob:")) URL.revokeObjectURL(current);

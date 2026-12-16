@@ -4,19 +4,21 @@ import { REFUSAL_MESSAGES, RepositoryLayoutError, type LayoutEntryRef, type Repo
 export { isRepositoryLayoutError, RepositoryLayoutError, type LayoutEntryRef, type RepositoryLayoutErrorCode } from "@/repository/repositoryLayoutError";
 
 export type EntryLayoutResolution =
-  | { ok: true; schema: 1 | 2; root: string; entity?: EntityRoot }
+  | { ok: true; schema: 2; root: string; entity?: EntityRoot }
   | { ok: false; code: RepositoryLayoutErrorCode; healed?: { root: string; bookUid?: string }; problems: string[] };
 
 /**
  * The root a library entry reads and writes in a repository with this layout. The manifest is the truth and the entry's `root` a cache of it:
- * - schema 1: the root is `""`; an entry that says otherwise belongs to a repository that is no longer (or not yet) a project: refused, nothing is guessed;
- * - schema 2: the entity is the one of `bookUid`, else the one at the entry's `root`; an entry with neither is healed only when the project has exactly one entity of its kind;
+ * - a repository that is not a project (a book at its root that was never migrated, other files, no files) is refused: nothing is guessed;
+ * - a project: the entity is the one of `bookUid`, else the one at the entry's `root`; an entry with neither is healed only when the project has exactly one entity of its kind;
  * - a `project.md` this app cannot use (newer schema, unreadable) is refused: a layout the site cannot read is never opened, and nothing is written to it.
  */
 export function resolveEntryLayout(layout: RepositoryLayout, entry: LayoutEntryRef): EntryLayoutResolution {
   const entryRoot = entry.root ?? "";
-  if (layout.schema === "unsupported") return { ok: false, code: layout.reason === "newer_schema" ? "LAYOUT_NEWER_SCHEMA" : "LAYOUT_UNREADABLE", problems: layout.problems };
-  if (layout.schema === 1) return entryRoot === "" ? { ok: true, schema: 1, root: "" } : { ok: false, code: "LAYOUT_ROOT_MISSING", problems: [] };
+  if (layout.schema === "unsupported") {
+    const code = layout.reason === "newer_schema" ? "LAYOUT_NEWER_SCHEMA" : layout.reason === "unreadable" ? "LAYOUT_UNREADABLE" : "LAYOUT_NOT_A_PROJECT";
+    return { ok: false, code, problems: layout.problems };
+  }
   const kind = entry.kind === "saga" ? "saga" : "book";
   const entities = entityRoots(layout).filter((candidate) => candidate.kind === kind);
   const byUid = entry.bookUid ? entities.find((candidate) => candidate.uid === entry.bookUid) : undefined;

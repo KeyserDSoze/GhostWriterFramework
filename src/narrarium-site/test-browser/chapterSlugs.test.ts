@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { BOOK_ENTRY_FIELDS, BOOK_ROOT, projectFilesOf } from "./helpers/projectTree";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const octokit = vi.hoisted(() => ({ getRepo: vi.fn(), getTree: vi.fn() }));
@@ -106,7 +107,7 @@ describe("a book with more than 999 chapters in a local working copy", () => {
     const suffix = crypto.randomUUID();
     const repo = await putLocalRepository({ bookId: `book-${suffix}`, owner: "owner", repo: `repo-${suffix}`, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: new Date().toISOString(), cloneComplete: true }, captureRepositoryOperationScope());
     repoId = repo.id;
-    await Promise.all(Object.entries(files).map(([path, text]) => putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
+    await Promise.all(Object.entries(projectFilesOf(files)).map(([path, text]) => putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
     return repo;
   }
 
@@ -114,21 +115,21 @@ describe("a book with more than 999 chapters in a local working copy", () => {
 
   it("lists the chapters in reading order", async () => {
     const repo = await seed({ "book.md": "---\ntitle: Long Book\n---\n", ...chapterFiles(["100-a", "1000-the-end", "999-x", "101-a", "12345-x", "001-the-gate"]) });
-    const structure = await buildLocalBookStructure(repo);
+    const structure = await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS);
     expect(structure.chapters.map((chapter) => chapter.slug)).toEqual(["001-the-gate", "100-a", "101-a", "999-x", "1000-the-end", "12345-x"]);
   });
 
   it("titles a chapter without a title after its name, not after what is left of its number", async () => {
     const repo = await seed({ "book.md": "---\ntitle: Long Book\n---\n", ...chapterFiles(["1000-the-end", "12345-x", "007-seven"], false) });
-    const structure = await buildLocalBookStructure(repo);
+    const structure = await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS);
     expect(Object.fromEntries(structure.chapters.map((chapter) => [chapter.slug, chapter.title]))).toEqual({ "007-seven": "Seven", "1000-the-end": "The End", "12345-x": "X" });
   });
 
   it("renumbers the chapters of a reorder and keeps the whole title part of their folder", async () => {
     const repo = await seed({ "book.md": "---\ntitle: Long Book\n---\n", ...chapterFiles(["1000-the-end", "1001-epilogue"]) });
-    const outcome = await reorderChaptersInBook("token", repo.owner, repo.repo, repo.branch, [{ slug: "1001-epilogue" }, { slug: "1000-the-end" }]);
+    const outcome = await reorderChaptersInBook("token", repo.owner, repo.repo, repo.branch, [{ slug: "1001-epilogue" }, { slug: "1000-the-end" }], "Reorder chapters", { root: BOOK_ROOT });
     expect([...outcome.remap]).toEqual([["1001-epilogue", "001-epilogue"], ["1000-the-end", "002-the-end"]]);
-    expect((await getLocalFile(repoId, "chapters/002-the-end/chapter.md"))?.text).toContain("id: chapter:002-the-end");
+    expect((await getLocalFile(repoId, `${BOOK_ROOT}/chapters/002-the-end/chapter.md`))?.text).toContain("id: chapter:002-the-end");
   });
 });
 

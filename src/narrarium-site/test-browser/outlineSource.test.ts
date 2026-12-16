@@ -8,11 +8,12 @@ import { listLocalFilesUnder, listUnpushedLocalCommits, putLocalRepository, remo
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { useAuthStore } from "@/store/authStore";
 import type { BookEntry } from "@/types/settings";
+import { BOOK_ROOT } from "./helpers/projectTree";
 import { deleteLocalFile, putCleanLocalFile } from "./helpers/localRepositorySeed";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
 
-const book: BookEntry = { id: "book-outline", owner: "owner", repo: "outline", name: "The Glass Harbor", tokenIndex: null, addedAt: "2026-11-21T00:00:00.000Z" };
+const book: BookEntry = { id: "book-outline", owner: "owner", repo: "outline", root: BOOK_ROOT, name: "The Glass Harbor", tokenIndex: null, addedAt: "2026-11-21T00:00:00.000Z" };
 let repoId = "";
 
 afterEach(async () => {
@@ -25,7 +26,7 @@ const ENTRY_TWO = serializeOutlineChapter({ number: 2, title: "Key", body: "Mira
 
 async function seed(files: Record<string, string>): Promise<string> {
   const repo = await putLocalRepository({ bookId: book.id, owner: book.owner, repo: book.repo, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: "2026-11-21T00:00:00.000Z", cloneComplete: true }, captureRepositoryOperationScope());
-  for (const [path, text] of Object.entries(files)) await putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: new TextEncoder().encode(text).length });
+  for (const [path, text] of Object.entries(files)) await putCleanLocalFile({ repoId: repo.id, path: `${BOOK_ROOT}/${path}`, kind: "text", text, size: new TextEncoder().encode(text).length });
   repoId = repo.id;
   return repo.id;
 }
@@ -41,9 +42,9 @@ describe("the files of the outline in the local working copy", () => {
       "outline.md": "not the outline either",
       "chapters/001-wake/chapter.md": "---\ntype: chapter\n---\n",
     });
-    await deleteLocalFile(id, outlineChapterPath(2));
-    const files = await listLocalFilesUnder(id, "outline/", captureRepositoryOperationScope());
-    expect(files.map((file) => file.path)).toEqual(["outline/book.md", "outline/chapters/001.md"]);
+    await deleteLocalFile(id, `${BOOK_ROOT}/${outlineChapterPath(2)}`);
+    const files = await listLocalFilesUnder(id, `${BOOK_ROOT}/outline/`, captureRepositoryOperationScope());
+    expect(files.map((file) => file.path)).toEqual([`${BOOK_ROOT}/outline/book.md`, `${BOOK_ROOT}/outline/chapters/001.md`]);
     expect(files[1].text).toBe(ENTRY_ONE);
   });
 

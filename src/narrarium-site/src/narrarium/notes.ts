@@ -29,7 +29,7 @@ export async function createNote(
   owner: string,
   repo: string,
   branch: string,
-  input: CreateNoteInput & { root?: string },
+  input: CreateNoteInput & { root: string },
 ): Promise<CreatedNote> {
   const title = input.title.trim() || "Untitled note";
   const base = slugifyNote(title);
@@ -43,7 +43,7 @@ export async function createNote(
     createdAt: now,
     updatedAt: now,
   };
-  await createFile(token, owner, repo, branch, inRoot(input.root ?? "", path), renderMarkdown(frontmatter, input.body), `Add note: ${title}`);
+  await createFile(token, owner, repo, branch, inRoot(input.root, path), renderMarkdown(frontmatter, input.body), `Add note: ${title}`);
   return { path, slug, title };
 }
 

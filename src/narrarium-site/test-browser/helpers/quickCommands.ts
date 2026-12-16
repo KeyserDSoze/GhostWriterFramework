@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, type BookEntry } from "@/types/settings";
 import { PIN, SERVER_INFO } from "./fakeBookServer";
 
 export const T0 = "2026-11-21T10:00:00.000Z";
-export const LOCAL_BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
+export const LOCAL_BOOK: BookEntry = { id: "book-1", owner: "local", repo: "book-1", root: "books/book_001", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", addedAt: "2026-11-21T00:00:00.000Z" };
 export const GITHUB_BOOK: BookEntry = { ...LOCAL_BOOK, storageMode: "github", owner: "acme", repo: "glass-harbor" };
 export const CONNECTION = { url: "http://127.0.0.1:24242", token: "nrs_token", fingerprint: PIN };
 

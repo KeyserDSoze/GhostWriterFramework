@@ -2,7 +2,7 @@ import type { BookEntry } from "@/types/settings";
 
 /**
  * The projects of the library (`settings.books`), without reading any repository: the entries of one repository share `projectId` (the id of the entry that
- * owns its working copy) and each has its `root`. An entry with neither is a repository of its own, as every entry was before projects. Light on purpose:
+ * owns its working copy) and each has its `root`. An entry with neither has not been placed in its project yet (opening it heals or refuses it). Light on purpose:
  * the library page imports it, and nothing of the engine or of the working copies comes with it.
  */
 
@@ -40,22 +40,21 @@ export function projectTitleOf(entries: readonly BookEntry[]): string {
   return entries.find((entry) => entry.projectTitle)?.projectTitle ?? entries.find((entry) => entry.kind === "saga")?.name ?? entries[0]?.name ?? "";
 }
 
-/** One thing the library lists: a book (alone, or the only book of its project: no project level is visible), a project with several books or a saga, a repository of its own that is a saga (schema 1). */
+/** One thing the library lists: a book (alone, or the only book of its project: no project level is visible), a project with several books or a saga. */
 export type LibraryItem =
   | { kind: "book"; entry: BookEntry }
-  | { kind: "project"; project: LibraryProject }
-  | { kind: "saga"; entry: BookEntry };
+  | { kind: "project"; project: LibraryProject };
 
 /**
  * What the library page lists, in the order of the library. A project with one book and no saga is that book, as before; a project with several books or a saga
- * is one item that lists them. An entry that is not in a project is what it always was.
+ * is one item that lists them. An entry not placed in a project yet is listed alone.
  */
 export function libraryItems(books: readonly BookEntry[]): LibraryItem[] {
   const items: LibraryItem[] = [];
   const seen = new Set<string>();
   for (const entry of books) {
     if (!isProjectMember(entry)) {
-      items.push(entry.kind === "saga" ? { kind: "saga", entry } : { kind: "book", entry });
+      items.push({ kind: "book", entry });
       continue;
     }
     const key = projectKeyOf(entry);

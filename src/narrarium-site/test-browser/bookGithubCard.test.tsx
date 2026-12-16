@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { PROJECT_MD } from "./helpers/projectTree";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { installFakeGitHubApi, type FakeApiOptions } from "./helpers/fakeGitHubApi";
 import { clearRepositoryListingCache } from "@/github/useRepositoryListing";
@@ -221,7 +222,7 @@ describe("connecting the book to a repository that is there", () => {
   });
 
   it("adds a repository that is a Narrarium book as a book of its own: the book of this device stays, nothing is written, nothing is overwritten", async () => {
-    arrange({ repositories: [{ owner: "ada", name: "giungla", holds: "book" }] });
+    arrange({ repositories: [{ owner: "ada", name: "giungla", holds: "project", projectMd: PROJECT_MD }] });
     await pickRepository("giungla");
     expect(await screen.findByText(/added as a book of its own; the book on this device stays as it is, and nothing is overwritten/)).toBeInTheDocument();
     const button = await screen.findByRole("button", { name: "Add the book" });
@@ -232,7 +233,7 @@ describe("connecting the book to a repository that is there", () => {
     const books = useSettingsStore.getState().settings.books;
     expect(books).toHaveLength(2);
     expect(books[0]).toMatchObject({ id: "book-1", storageMode: "local-only" });
-    expect(books[1]).toMatchObject({ owner: "ada", repo: "giungla", name: "giungla" });
+    expect(books[1]).toMatchObject({ owner: "ada", repo: "giungla", name: "Test" });
     expect(books[1].storageMode).toBeUndefined();
   });
 

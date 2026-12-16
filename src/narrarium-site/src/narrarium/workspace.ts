@@ -50,7 +50,7 @@ export async function createChapterDraftArtifacts(
   owner: string,
   repo: string,
   branch: string,
-  input: { number: number; title: string; chapterSlug?: string; body?: string; replace?: boolean; root?: string },
+  input: { number: number; title: string; chapterSlug?: string; body?: string; replace?: boolean; root: string },
 ) {
   const slug = input.chapterSlug ?? chapterSlug(input.number, input.title);
   const chapterId = `chapter:${slug}`;
@@ -80,7 +80,7 @@ export async function createChapterDraftArtifacts(
     ),
     `Add chapter draft ${slug}`,
     input.replace,
-    input.root ?? "",
+    input.root,
   );
   if (primaryChanged) changedPaths.push(path);
 
@@ -97,7 +97,7 @@ export async function createChapterDraftArtifacts(
       owner,
       repo,
       branch,
-      inRoot(input.root ?? "", bucketPath),
+      inRoot(input.root, bucketPath),
       renderMarkdown(
         {
           type: "note",
@@ -120,14 +120,14 @@ export async function createChapterResumeArtifact(
   owner: string,
   repo: string,
   branch: string,
-  input: { chapterSlug: string; root?: string },
+  input: { chapterSlug: string; root: string },
 ) {
   await createFileIfAbsent(
     token,
     owner,
     repo,
     branch,
-    inRoot(input.root ?? "", `resumes/chapters/${input.chapterSlug}.md`),
+    inRoot(input.root, `resumes/chapters/${input.chapterSlug}.md`),
     renderMarkdown(
       {
         type: "resume",
@@ -145,14 +145,14 @@ export async function createChapterEvaluationArtifact(
   owner: string,
   repo: string,
   branch: string,
-  input: { chapterSlug: string; root?: string },
+  input: { chapterSlug: string; root: string },
 ) {
   await createFileIfAbsent(
     token,
     owner,
     repo,
     branch,
-    inRoot(input.root ?? "", `evaluations/chapters/${input.chapterSlug}.md`),
+    inRoot(input.root, `evaluations/chapters/${input.chapterSlug}.md`),
     renderMarkdown(
       {
         type: "evaluation",
@@ -170,7 +170,7 @@ export async function createParagraphDraftArtifact(
   owner: string,
   repo: string,
   branch: string,
-  input: { chapterSlug: string; number: number; title: string; paragraphSlug?: string; body?: string; replace?: boolean; root?: string },
+  input: { chapterSlug: string; number: number; title: string; paragraphSlug?: string; body?: string; replace?: boolean; root: string },
 ) {
   const artifact = buildParagraphDraftArtifact(input);
   await writeWorkspaceFile(
@@ -182,7 +182,7 @@ export async function createParagraphDraftArtifact(
     artifact.content,
     `Add paragraph draft ${artifact.slug}`,
     input.replace,
-    input.root ?? "",
+    input.root,
   );
   return artifact.path;
 }
@@ -260,7 +260,7 @@ export async function createParagraphEvaluationArtifact(
   owner: string,
   repo: string,
   branch: string,
-  input: { chapterSlug: string; paragraphPath: string; root?: string },
+  input: { chapterSlug: string; paragraphPath: string; root: string },
 ) {
   const slug = paragraphSlugFromPath(input.paragraphPath);
   await createFileIfAbsent(
@@ -268,7 +268,7 @@ export async function createParagraphEvaluationArtifact(
     owner,
     repo,
     branch,
-    inRoot(input.root ?? "", `evaluations/paragraphs/${input.chapterSlug}/${slug}.md`),
+    inRoot(input.root, `evaluations/paragraphs/${input.chapterSlug}/${slug}.md`),
     renderMarkdown(
       {
         type: "evaluation",

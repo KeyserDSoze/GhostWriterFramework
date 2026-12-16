@@ -1,3 +1,4 @@
+import { bookRoot } from "@/repository/bookLocator";
 import { GoogleFolderAccessError, uploadDriveFile } from "@/drive/exportDriveClient";
 import { appendAssistantNote } from "@/assistant/service";
 import { buildAssistantSessionMarkdown, buildAssistantSessionPdfBlob } from "@/assistant/chatArtifacts";
@@ -78,7 +79,7 @@ export function useChatExport(c: PanelCtx) {
           token,
           owner: book.owner,
           repo: book.repo,
-          root: book.root,
+          root: bookRoot(book),
           branch: destination.branch,
           path: destination.noteTargetPath,
           noteBody,

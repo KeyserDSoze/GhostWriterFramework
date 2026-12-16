@@ -4,7 +4,6 @@ import {
   FrontmatterError,
   SAGA_FILE,
   SagaManifestError,
-  bookSagaLinkChanges,
   findSagaBook,
   newSagaManifest,
   parseMarkdown,
@@ -14,7 +13,6 @@ import {
   readBookSagaLink,
   readProjectManifest,
   readSagaManifest,
-  removeBookFromSaga,
   renderMarkdown,
   reorderSagaBooks,
   sagaBookUid,
@@ -250,8 +248,7 @@ export async function addExistingBookToSaga(ports: SagaPorts, project: SagaProje
 
 /**
  * Takes a volume out of the saga. A book of the saga's own project: ONE commit writes `saga.md` (the volume moves to the history of the removed ones) and the
- * book's `book.md` (it stops naming the saga; its uid stays). The book and every file of it stay. A volume that lives in another repository (a saga of the old
- * layout, schema 1) is taken out by `removeVolumeFromLinkedSaga`, which writes its three places one after the other.
+ * book's `book.md` (it stops naming the saga; its uid stays). The book and every file of it stay.
  */
 export async function removeVolumeFromSaga(ports: SagaPorts, project: SagaProject, volume: { ref: string; book?: BookEntry; title?: string }): Promise<SagaOutcome> {
   const manifest = project.manifest;
@@ -262,7 +259,8 @@ export async function removeVolumeFromSaga(ports: SagaPorts, project: SagaProjec
   if (!uid) return { status: "failed", title, detail: `«${volume.ref}» is not a book reference` };
   const saga = project.entry;
   const book = volume.book ? ports.books().find((entry) => entry.id === volume.book?.id) ?? volume.book : undefined;
-  if (!saga.root || (book && !sameProject(saga, book))) return removeVolumeFromLinkedSaga(ports, project, volume);
+  if (!saga.root) return { status: "failed", title, detail: "the saga has no folder in its project" };
+  if (book && !sameProject(saga, book)) return refused(title, { reason: "other-repository" });
 
   const store = await ports.openProjectStore(saga);
   if (!store) return { status: "failed", title, detail: "the saga's working copy is not on this device" };
@@ -276,57 +274,6 @@ export async function removeVolumeFromSaga(ports: SagaPorts, project: SagaProjec
     return writeFailure(error, title);
   }
   if (book && book.sagaId === saga.id) {
-    try {
-      await ports.updateBooks([{ id: book.id, set: { sagaId: undefined } }]);
-    } catch (error) {
-      return halfDone(title, "catalog", reasonOf(error));
-    }
-  }
-  return { status: "done", title };
-}
-
-/**
- * The removal of a volume of a saga of the old layout: the saga and the book are two repositories, written one after the other (the saga, the book, the
- * library), and an operation that stops half-way says which part is missing. Schema 1 only: it goes with the cross-repository saga.
- */
-async function removeVolumeFromLinkedSaga(ports: SagaPorts, project: SagaProject, volume: { ref: string; book?: BookEntry; title?: string }): Promise<SagaOutcome> {
-  const manifest = project.manifest;
-  const uid = sagaBookUid(volume.ref);
-  const listed = uid && manifest ? findSagaBook(manifest, uid) : undefined;
-  const title = volume.title ?? listed?.title ?? volume.book?.name ?? volume.ref;
-  if (!manifest || !project.file) return refused(title, { reason: "no-manifest" });
-  if (!uid) return { status: "failed", title, detail: `«${volume.ref}» is not a book reference` };
-
-  // 1. The saga.
-  if (listed) {
-    const removed = removeBookFromSaga(manifest, listed.ref, ports.now());
-    if (removed.problems.length) return refused(title, { reason: "manifest", detail: removed.problems.join("; ") });
-    const written = await writeManifest(project, removed.manifest, `Saga: remove «${title}» (its repository is kept)`, title);
-    if (written) return written;
-  }
-
-  // 2. The book.
-  const book = volume.book ? ports.books().find((entry) => entry.id === volume.book?.id) ?? volume.book : undefined;
-  if (!book) return listed ? halfDone(title, "book", "", { notHere: true }) : { status: "done", title };
-  const store = await ports.openStore(book);
-  if (!store) {
-    // The book cannot be reached from here; the library follows the saga, which no longer lists it.
-    if (book.sagaId === project.entry.id) await ports.updateBooks([{ id: book.id, set: { sagaId: undefined } }]).catch(() => undefined);
-    return halfDone(title, "book", "", { notHere: true });
-  }
-  try {
-    const file = await store.read(BOOK_FILE);
-    if (file && readBookSagaLink(file.content).value.saga === manifest.id) {
-      const unlink = bookSagaLinkChanges(file, null);
-      if ("problem" in unlink) return halfDone(title, "book", unlink.problem);
-      if (unlink.changes.length) await store.commit(unlink.changes, `«${title}» is no longer a volume of the saga «${manifest.title}»`);
-    }
-  } catch (error) {
-    return halfDone(title, "book", reasonOf(error));
-  }
-
-  // 3. The library.
-  if (book.sagaId === project.entry.id) {
     try {
       await ports.updateBooks([{ id: book.id, set: { sagaId: undefined } }]);
     } catch (error) {

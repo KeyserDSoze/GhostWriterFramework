@@ -1,5 +1,5 @@
 import { parseDocument, stringify } from "yaml";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { READER_EVALUATION_TOOL as EVALUATION_TOOL, READER_SUMMARY_TOOL as SUMMARY_TOOL, renderReaderEvaluationBody as renderEvaluationBody, renderReaderSummaryBody as renderSummaryBody, type ReaderEvaluationOutput } from "narrarium-engine";
 import { completeToolRouted } from "@/assistant/router";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
@@ -186,7 +186,7 @@ async function optionalContext(input: { token: string; book: BookEntry; branch: 
   if (!input.includeContext) return "";
   const chapter = input.structure.chapters.find((entry) => entry.slug === input.target.chapterId);
   const paragraph = input.target.paragraphId ? chapter?.paragraphs.find((entry) => entry.number === input.target.paragraphId || entry.path.endsWith(`/${input.target.paragraphId}.md`)) : undefined;
-  const ghostwriter = await loadGhostwriterProfile({ ...input, owner: input.book.owner, repo: input.book.repo, root: input.book.root, chapter, paragraph }, resolveGhostwriterSlug({ structure: input.structure, chapter, paragraph }));
+  const ghostwriter = await loadGhostwriterProfile({ ...input, owner: input.book.owner, repo: input.book.repo, root: bookRoot(input.book), chapter, paragraph }, resolveGhostwriterSlug({ structure: input.structure, chapter, paragraph }));
   const style = ghostwriter ? ghostwriterPrompt(ghostwriter) : "";
   const resume = await optionalRepositoryRead(() => loadFileContent(input.token, input.book.owner, input.book.repo, inBook(input.book, `resumes/chapters/${input.target.chapterId}.md`), input.branch)) ?? "";
   const canon = [

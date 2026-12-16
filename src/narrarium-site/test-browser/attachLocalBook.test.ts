@@ -1,21 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "fake-indexeddb/auto";
 import { resetLocalWorkspaceIdentityForTests } from "@/account/deviceIdentity";
-import { attachLocalBookToGitHub, createLocalOnlyBookRepository } from "@/repository/repositoryService";
+import { attachLocalBookToGitHub } from "@/repository/repositoryService";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { getLocalFile, getLocalRepository, listLocalFiles } from "@/repository/localRepository";
 import { BookRepositoryError } from "@/github/bookRepository";
-import type { BookEntry } from "@/types/settings";
 import { createFakeGitHub } from "./helpers/fakeGitHub";
+import { createLocalOnlyBook } from "./helpers/localFirst";
 
 // A book that lives on this device is published through the same service that makes a new book on GitHub: the book's files, plus what the template has
 // and the book lacks, in a few requests (never one for each file), and the working copy becomes the repository.
 
 async function localBook(extra: Array<{ path: string; content: string }> = []) {
-  const localRepositoryId = crypto.randomUUID();
-  const book: BookEntry = { id: crypto.randomUUID(), storageMode: "local-only", localRepositoryId, owner: "", repo: "", name: "The Glass Harbor", tokenIndex: null, activeBranch: `local:${localRepositoryId}`, addedAt: new Date().toISOString() };
-  const created = await createLocalOnlyBookRepository({ book, title: book.name, language: "en", files: extra });
-  return { book, meta: created.meta };
+  const { book, meta } = await createLocalOnlyBook("The Glass Harbor", extra);
+  return { book, meta };
 }
 
 const chapters = (count: number) => Array.from({ length: count }, (_, index) => ({ path: `chapters/${String(index).padStart(4, "0")}/chapter.md`, content: `---\ntype: chapter\n---\n\nChapter ${index}\n` }));
@@ -53,7 +51,8 @@ describe("attaching a local book to GitHub", () => {
 
     // The repository has the book's files and the template's, and the working copy is now that repository: every file clean, with the sha GitHub has.
     const remote = fake.filesAt("ada", "glass-harbor")!;
-    expect(remote.has("chapters/0399/chapter.md")).toBe(true);
+    expect(remote.has("books/book_001/chapters/0399/chapter.md")).toBe(true);
+    expect(remote.has("project.md")).toBe(true);
     expect(remote.has("reader/package.json")).toBe(true);
     expect(remote.has(".github/workflows/deploy-reader-pages.yml")).toBe(true);
     const after = await getLocalRepository("ada", "glass-harbor", "main", captureRepositoryOperationScope());
@@ -61,10 +60,10 @@ describe("attaching a local book to GitHub", () => {
     const files = await listLocalFiles(meta.id);
     expect(files.every((file) => file.status === "clean" && file.baseSha)).toBe(true);
     expect(files.some((file) => file.path === "reader/package.json")).toBe(true);
-    expect((await getLocalFile(meta.id, "book.md", captureRepositoryOperationScope()))?.text).toContain("The Glass Harbor");
+    expect((await getLocalFile(meta.id, "books/book_001/book.md", captureRepositoryOperationScope()))?.text).toContain("The Glass Harbor");
   });
 
-  it("does not replace a file the book has with the template's, and keeps the workflow out of the working copy when the token may not write it", async () => {
+  it("does not replace a file the book has with the template's, and does not mark the workflow as published when the token may not write it", async () => {
     const { book, meta } = await localBook([{ path: "context.md", content: "My own context.\n" }]);
     const fake = createFakeGitHub({ workflowRefusal: { status: 403, message: "refusing to allow a Personal Access Token to create or update workflow `.github/workflows/deploy-reader-pages.yml` without `workflow` scope" } });
 
@@ -72,8 +71,11 @@ describe("attaching a local book to GitHub", () => {
 
     expect(attached.creation.workflow).toBe("not-allowed");
     expect(fake.filesAt("ada", "glass-harbor")!.has(".github/workflows/deploy-reader-pages.yml")).toBe(false);
-    expect((await getLocalFile(meta.id, "context.md", captureRepositoryOperationScope()))?.text).toBe("My own context.\n");
-    expect((await listLocalFiles(meta.id)).some((file) => file.path.includes(".github/workflows"))).toBe(false);
+    expect((await getLocalFile(meta.id, "books/book_001/context.md", captureRepositoryOperationScope()))?.text).toBe("My own context.\n");
+    // A project's tooling is in its working copy from the start: the workflow GitHub refused is not marked as published.
+    const workflow = (await listLocalFiles(meta.id)).find((file) => file.path === ".github/workflows/deploy-reader-pages.yml");
+    expect(workflow).toBeDefined();
+    expect(workflow?.status === "clean" && workflow.baseSha).toBeFalsy();
   });
 
   it("creates the repository in an organization, public, with Pages", async () => {

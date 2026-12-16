@@ -26,6 +26,7 @@ import { captureRepositoryOperationScope } from "@/repository/repositoryOperatio
 import { resetAssistantSessionIndex } from "@/assistant/sessionIndex";
 import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
+import { inBook } from "@/repository/bookLocator";
 import { createLinkedBookClone, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
 
 // The Undo button of a write the chat made at once, through the real panel and a real working copy: it takes the write back, and it never takes back over an edit the author made after.
@@ -78,7 +79,7 @@ beforeEach(async () => { withLegacy = false; toasts.length = 0; await resetLocal
 afterEach(async () => { cleanup(); vi.clearAllMocks(); await i18n.changeLanguage("en"); });
 
 const mount = () => render(<MemoryRouter initialEntries={[`/app/books/${linked.book.id}`]}><AssistantPanel /></MemoryRouter>);
-const text = async (path: string) => (await getLocalFile(linked.meta.id, path, scope()))?.text ?? null;
+const text = async (path: string) => (await getLocalFile(linked.meta.id, inBook(linked.book, path), scope()))?.text ?? null;
 const undoButton = () => screen.findByRole("button", { name: i18n.t("assistant.undoChangesFor", { files: "characters/mira.md, plot.md" }) });
 
 describe.each([["en"], ["it"]] as const)("the Undo of a write the chat made at once, in %s", (language) => {
@@ -103,7 +104,7 @@ describe.each([["en"], ["it"]] as const)("the Undo of a write the chat made at o
 
   it("does not take back over an edit made after the write: it stops, says which file changed, and writes nothing", async () => {
     await setup();
-    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: "plot.md", content: PLOT_EDITED }]);
+    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: inBook(linked.book, "plot.md"), content: PLOT_EDITED }]);
     mount();
 
     fireEvent.click(await undoButton());
@@ -139,7 +140,7 @@ describe("the Undo of a write that deleted a file (the evaluation by the readers
 
   it("does not recreate a file that exists again: it stops with the conflict and writes nothing", async () => {
     await setup();
-    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: LEGACY_PATH, content: "The author wrote this file again.\n" }]);
+    await mutateLocalTextFilesAtomically(linked.meta.id, scope(), [{ path: inBook(linked.book, LEGACY_PATH), content: "The author wrote this file again.\n" }]);
     mount();
 
     fireEvent.click(await screen.findByRole("button", { name: /Undo|Annulla/ }));

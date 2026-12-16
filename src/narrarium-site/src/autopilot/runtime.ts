@@ -60,7 +60,7 @@ import { createBrowserAi } from "@/autopilot/browserAi";
 import "@/autopilot/taskCosts";
 import { usePlanningContinuationStore } from "@/autopilot/planningContinuationStore";
 import { useQualityReviewStore } from "@/autopilot/qualityReviewStore";
-import { LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
+import { BookFolderMissingError, LocalWorkingCopyMissingError, createBrowserBookStore } from "@/autopilot/browserStore";
 import { openSagaByRef } from "@/saga/sagaOpen";
 import { selectAutopilotControl } from "@/autopilot/control";
 import { HandoverCoordinator, HandoverConsentError, isHandoverConsentError, type HandoverConsent, type HandoverOptions, type HandoverPorts, type HandoverRequest, type HandoverSide, type RunInspection, type RunOutcome } from "@/autopilot/handover";
@@ -297,6 +297,7 @@ function learnedFromEvent(event: Extract<AutopilotEvent, { type: "model-learned"
 /** Readable message for errors shown in the autopilot views. */
 export function describeAutopilotError(error: unknown): string {
   if (error instanceof LocalWorkingCopyMissingError) return i18n.t("autopilot.errors.workingCopy");
+  if (error instanceof BookFolderMissingError) return i18n.t("autopilot.errors.bookFolderMissing");
   if (isStateCorrupt(error)) return i18n.t("autopilot.errors.stateCorrupt");
   if (error instanceof ServerIdentityError) return i18n.t(`personalServer.identity.${error.reason}`);
   if (error instanceof ServerAddressError) return i18n.t(`personalServer.address.${error.reason}`);
@@ -311,6 +312,7 @@ export function describeAutopilotError(error: unknown): string {
     if (error.code === "book_not_found") return i18n.t("autopilot.where.serverBookMissing");
     if (error.code === "ai_not_configured") return `${error.message} ${i18n.t("personalServer.aiMissing")}`;
     if (error.code === "maintenance") return i18n.t("personalServer.updates.maintenance");
+    if (error.code === "legacy_layout") return i18n.t("autopilot.errors.legacyLayout");
     if (error.code === "github_connection_required") return i18n.t("autopilot.errors.githubConnectionRequired");
     if (error.code === "github_connection_unavailable") return i18n.t("autopilot.errors.githubConnectionUnavailable");
     const conflicts = githubConflictFiles(error);

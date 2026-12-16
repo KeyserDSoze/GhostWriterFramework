@@ -23,6 +23,7 @@ import { captureRepositoryOperationScope } from "@/repository/repositoryOperatio
 import { useAuthStore } from "@/store/authStore";
 import type { BookStructure } from "@/types/book";
 import { putCleanLocalFile } from "./helpers/localRepositorySeed";
+import { BOOK_ENTRY_FIELDS, BOOK_ROOT, projectFilesOf } from "./helpers/projectTree";
 
 useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-writer", name: "Writer", email: "writer@example.com", picture: "" } });
 
@@ -52,12 +53,19 @@ async function seedRepository(files: Record<string, string>): Promise<LocalRepos
   const suffix = crypto.randomUUID();
   const repo = await putLocalRepository({ bookId: `book-${suffix}`, owner: "owner", repo: `repo-${suffix}`, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: new Date().toISOString(), cloneComplete: true }, captureRepositoryOperationScope());
   repoIds.push(repo.id);
-  await Promise.all(Object.entries(files).map(([path, text]) => putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
+  await Promise.all(Object.entries(projectFilesOf(files)).map(([path, text]) => putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
   return repo;
 }
 
-async function textFiles(repo: LocalRepositoryMeta): Promise<Record<string, string>> {
+/** Every text file of the working copy, by repository path. */
+async function repositoryTextFiles(repo: LocalRepositoryMeta): Promise<Record<string, string>> {
   return Object.fromEntries((await listLocalFiles(repo.id)).flatMap((file) => (file.kind === "text" && file.text !== undefined ? [[file.path, file.text] as const] : [])));
+}
+
+/** The text files of the book, by book path. */
+async function textFiles(repo: LocalRepositoryMeta): Promise<Record<string, string>> {
+  const prefix = `${BOOK_ROOT}/`;
+  return Object.fromEntries(Object.entries(await repositoryTextFiles(repo)).filter(([path]) => path.startsWith(prefix)).map(([path, text]) => [path.slice(prefix.length), text]));
 }
 
 /** Serves these files the way GitHub does: the tree, book.md, and the frontmatter batch query. */
@@ -93,8 +101,8 @@ function outline(structure: BookStructure) {
 }
 
 async function readBack(repo: LocalRepositoryMeta, options: { graphql?: "works" | "fails" } = {}) {
-  serveFromGitHub(await textFiles(repo), options);
-  return { local: await buildLocalBookStructure(repo), github: await loadBookStructure("token", repo.owner, repo.repo) };
+  serveFromGitHub(await repositoryTextFiles(repo), options);
+  return { local: await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS), github: await loadBookStructure("token", repo.owner, repo.repo, undefined, BOOK_ROOT) };
 }
 
 interface BookPlan {
@@ -113,14 +121,14 @@ async function createBook(plan: BookPlan): Promise<LocalRepositoryMeta> {
   const repo = await seedRepository(files);
   const target = [repo.owner, repo.repo, repo.branch] as const;
   for (const [chapterIndex, chapter] of plan.chapters.entries()) {
-    const created = await createChapter("token", ...target, { number: chapterIndex + 1, title: chapter.title, summary: "…" });
-    for (const [sceneIndex, scene] of chapter.scenes.entries()) await createParagraphDocument("token", ...target, { chapterSlug: created.slug, number: sceneIndex + 1, title: scene, body: "Text." });
-    if (chapterIndex === 0) await createParagraphDraftArtifact("token", ...target, { chapterSlug: created.slug, number: 1, title: chapter.scenes[0] });
+    const created = await createChapter("token", ...target, { number: chapterIndex + 1, title: chapter.title, summary: "…", root: BOOK_ROOT });
+    for (const [sceneIndex, scene] of chapter.scenes.entries()) await createParagraphDocument("token", ...target, { chapterSlug: created.slug, number: sceneIndex + 1, title: scene, body: "Text.", root: BOOK_ROOT });
+    if (chapterIndex === 0) await createParagraphDraftArtifact("token", ...target, { chapterSlug: created.slug, number: 1, title: chapter.scenes[0], root: BOOK_ROOT });
   }
-  for (const [kind, label] of Object.entries(plan.canon) as Array<[EntityKind, string]>) await createCanonEntity("token", ...target, { kind, label });
+  for (const [kind, label] of Object.entries(plan.canon) as Array<[EntityKind, string]>) await createCanonEntity("token", ...target, { kind, label, root: BOOK_ROOT });
   const ghostwriterSlug = slugifyAny(plan.ghostwriter, "ghostwriter", true);
-  await putCleanLocalFile({ repoId: repo.id, path: `ghostwriters/${ghostwriterSlug}.md`, kind: "text", text: serializeGhostwriter({ slug: ghostwriterSlug, ...emptyGhostwriter(plan.ghostwriter) }), size: 1 });
-  await createNote("token", ...target, { title: plan.note, body: "Idea." });
+  await putCleanLocalFile({ repoId: repo.id, path: `${BOOK_ROOT}/ghostwriters/${ghostwriterSlug}.md`, kind: "text", text: serializeGhostwriter({ slug: ghostwriterSlug, ...emptyGhostwriter(plan.ghostwriter) }), size: 1 });
+  await createNote("token", ...target, { title: plan.note, body: "Idea.", root: BOOK_ROOT });
   return repo;
 }
 
@@ -318,7 +326,7 @@ describe("a chapter folder with the fallback name shows the title from its file"
     expect(untitled.local.researchFiles.map((file) => file.title)).toEqual(["Research 2026-11-21"]);
     expect(untitled.github.researchFiles.map((file) => file.title)).toEqual(["Research 2026-11-21"]);
     await i18n.changeLanguage("it");
-    expect((await buildLocalBookStructure(await seedRepository(files(false)))).researchFiles.map((file) => file.title)).toEqual(["Ricerca 2026-11-21"]);
+    expect((await buildLocalBookStructure(await seedRepository(files(false)), BOOK_ENTRY_FIELDS)).researchFiles.map((file) => file.title)).toEqual(["Ricerca 2026-11-21"]);
   });
 
   it("shows the labels too when GitHub cannot give the titles of the files in a batch", async () => {
@@ -363,15 +371,15 @@ describe("reordering the scenes of a chapter written in another script", () => {
       "chapters/001-chapter/002-scene.md": "---\ntype: paragraph\ntitle: 漁師の家\nnumber: 2\n---\n",
       "chapters/001-chapter/003-scene.md": "---\ntype: paragraph\nnumber: 3\n---\n",
     });
-    const before = (await buildLocalBookStructure(repo)).chapters[0].paragraphs;
+    const before = (await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS)).chapters[0].paragraphs;
     expect(before.map((scene) => scene.title)).toEqual(["朝の港", "漁師の家", "Scene 3"]);
 
-    const outcome = await reorderParagraphsInChapter("token", repo.owner, repo.repo, repo.branch, "chapters/001-chapter", before, [before[2], before[0], before[1]]);
+    const outcome = await reorderParagraphsInChapter("token", repo.owner, repo.repo, repo.branch, "chapters/001-chapter", before, [before[2], before[0], before[1]], undefined, { root: BOOK_ROOT });
     expect(outcome.paragraphs.map((scene) => [scene.number, scene.title, scene.path])).toEqual([
       ["001", "Scene 1", "chapters/001-chapter/001-scene.md"],
       ["002", "朝の港", "chapters/001-chapter/002-scene.md"],
       ["003", "漁師の家", "chapters/001-chapter/003-scene.md"],
     ]);
-    expect((await buildLocalBookStructure(repo)).chapters[0].paragraphs.map((scene) => scene.title)).toEqual(["Scene 1", "朝の港", "漁師の家"]);
+    expect((await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS)).chapters[0].paragraphs.map((scene) => scene.title)).toEqual(["Scene 1", "朝の港", "漁師の家"]);
   });
 });

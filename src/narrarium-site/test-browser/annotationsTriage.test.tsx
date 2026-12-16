@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { inBook } from "@/repository/bookLocator";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +50,7 @@ const statusButton = (status: string) => within(screen.getByRole("group", { name
 const cards = () => Array.from(document.querySelectorAll<HTMLElement>("[data-note-id]"));
 const ids = () => cards().map((card) => card.dataset.noteId);
 const card = (id: string) => document.querySelector<HTMLElement>(`[data-note-id="${id}"]`)!;
-const fileOf = async (book: LocalFirstBook, path: string) => (await getLocalFile(book.meta.id, path, captureRepositoryOperationScope()))?.text ?? "";
+const fileOf = async (book: LocalFirstBook, path: string) => (await getLocalFile(book.meta.id, inBook(book.book, path), captureRepositoryOperationScope()))?.text ?? "";
 const notesOf = async (book: LocalFirstBook, chapter: string) => {
   const parsed = parseChapterAnnotations(await fileOf(book, `annotations/chapters/${chapter}.yml`), chapter);
   return parsed.ok ? liveAnnotations(parsed.file) : [];

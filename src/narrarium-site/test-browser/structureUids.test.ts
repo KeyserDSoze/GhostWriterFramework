@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { BOOK_ENTRY_FIELDS, projectFilesOf } from "./helpers/projectTree";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const octokit = vi.hoisted(() => ({ getRepo: vi.fn(), getTree: vi.fn(), graphql: vi.fn() }));
@@ -56,8 +57,8 @@ describe("the uids of the structure of a book (D16)", () => {
     const suffix = crypto.randomUUID();
     const repo = await putLocalRepository({ bookId: `book-${suffix}`, owner: "owner", repo: `repo-${suffix}`, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: new Date().toISOString(), cloneComplete: true }, captureRepositoryOperationScope());
     repoId = repo.id;
-    await Promise.all(Object.entries(FILES).map(([path, text]) => putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
-    expectUids(await buildLocalBookStructure(repo));
+    await Promise.all(Object.entries(projectFilesOf(FILES)).map(([path, text]) => putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
+    expectUids(await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS));
   });
 
   it("on GitHub: the reader of the repository says the same", async () => {

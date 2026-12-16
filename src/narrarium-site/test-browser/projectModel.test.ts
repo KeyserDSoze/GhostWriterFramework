@@ -222,7 +222,7 @@ describe("the library of projects", () => {
       entry({ id: "sagaOnly", kind: "saga", projectId: "sagaOnly", root: "sagas/saga_001", name: "Only a saga" }),
     ];
     const items = libraryItems(books);
-    expect(items.map((item) => (item.kind === "project" ? `project:${item.project.projectId}` : `${item.kind}:${item.entry.id}`))).toEqual(["book:plain", "book:solo", "project:p1", "saga:legacySaga", "project:sagaOnly"]);
+    expect(items.map((item) => (item.kind === "project" ? `project:${item.project.projectId}` : `${item.kind}:${item.entry.id}`))).toEqual(["book:plain", "book:solo", "project:p1", "book:legacySaga", "project:sagaOnly"]);
     const project = items.find((item) => item.kind === "project" && item.project.projectId === "p1");
     expect(project && project.kind === "project" && project.project.books.map((book) => book.id)).toEqual(["p1", "p2"]);
     expect(project && project.kind === "project" && project.project.sagas.map((saga) => saga.id)).toEqual(["s1"]);

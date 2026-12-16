@@ -10,7 +10,6 @@ import type { BookEntry } from "@/types/settings";
 
 export interface SagaAddVolumeProps {
   /** The saga lives in a project (the volumes are its books). `false`: a saga of its own repository (the old format), which cannot take volumes any more. */
-  inProject: boolean;
   /** The books of the saga's project that can join it (`SagaView.candidates`). */
   candidates: BookEntry[];
   busy: boolean;
@@ -20,7 +19,7 @@ export interface SagaAddVolumeProps {
 }
 
 /** Adds a book of the project to the saga, or creates a new book in it (inline: nothing to navigate to). */
-export function SagaAddVolume({ inProject, candidates, busy, onAdd, onCreate }: SagaAddVolumeProps) {
+export function SagaAddVolume({ candidates, busy, onAdd, onCreate }: SagaAddVolumeProps) {
   const { t } = useTranslation();
   const id = useId();
   const [selected, setSelected] = useState("");
@@ -42,10 +41,9 @@ export function SagaAddVolume({ inProject, candidates, busy, onAdd, onCreate }: 
     <section aria-labelledby={`${id}-title`} className="space-y-3 rounded-xl border bg-card p-4">
       <div className="space-y-1">
         <h2 id={`${id}-title`} className="text-base font-semibold">{t("saga.page.add.title")}</h2>
-        <p className="text-sm text-muted-foreground">{inProject ? t("saga.page.add.description") : t("saga.page.add.legacy")}</p>
+        <p className="text-sm text-muted-foreground">{t("saga.page.add.description")}</p>
       </div>
-      {inProject && (
-        <>
+      <>
           {candidates.length ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
               <div className="min-w-0 flex-1 space-y-1.5">
@@ -76,8 +74,7 @@ export function SagaAddVolume({ inProject, candidates, busy, onAdd, onCreate }: 
               </Button>
             </div>
           </form>
-        </>
-      )}
+      </>
     </section>
   );
 }

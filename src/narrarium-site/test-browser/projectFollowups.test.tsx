@@ -157,7 +157,7 @@ describe("a form keeps what was typed when the operation did not succeed", () =>
   it("create a volume from the saga page: the title stays on a failure and clears on a success", async () => {
     const results = [false, true];
     const onCreate = vi.fn(async () => results.shift() as boolean);
-    render(<SagaAddVolume inProject candidates={[]} busy={false} onAdd={() => undefined} onCreate={onCreate} />);
+    render(<SagaAddVolume candidates={[]} busy={false} onAdd={() => undefined} onCreate={onCreate} />);
     const title = screen.getByLabelText(t("saga.page.add.newTitle")) as HTMLInputElement;
     fireEvent.change(title, { target: { value: "Alessandro" } });
     fireEvent.click(screen.getByRole("button", { name: t("saga.page.add.createSubmit") }));

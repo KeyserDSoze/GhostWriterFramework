@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { inBook } from "@/repository/bookLocator";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
@@ -36,7 +37,7 @@ const FILES = [
   { path: "chapters/002-pier/draft.md", content: OLD_CHAPTER },
 ];
 
-const text = async (local: LocalFirstBook, path: string) => (await getLocalFile(local.meta.id, path, captureRepositoryOperationScope()))?.text ?? null;
+const text = async (local: LocalFirstBook, path: string) => (await getLocalFile(local.meta.id, inBook(local.book, path), captureRepositoryOperationScope()))?.text ?? null;
 
 beforeEach(async () => {
   await resetLocalWorkspace();
@@ -71,9 +72,9 @@ describe("moving the drafts of the old folders", () => {
     // One commit holds every write and every removal.
     const commits = await listUnpushedLocalCommits(local.meta.id);
     expect(commits).toHaveLength(before + 1);
-    expect(commits[commits.length - 1].files.map((file) => file.path).sort()).toEqual([...moves.map((move) => move.from), ...moves.map((move) => move.to)].sort());
+    expect(commits[commits.length - 1].files.map((file) => file.path).sort()).toEqual([...moves.map((move) => move.from), ...moves.map((move) => move.to)].map((path) => inBook(local.book, path)).sort());
     // Read again, the book has its drafts where they are read, and nothing is left to move.
-    const structure = await buildLocalBookStructure(local.meta);
+    const structure = await buildLocalBookStructure(local.meta, local.book);
     const gate = structure.chapters.find((chapter) => chapter.slug === "001-gate");
     expect(gate?.paragraphs.find((paragraph) => paragraph.path.endsWith("002-the-key.md"))?.draftPath).toBe("drafts/001-gate/002-the-key.md");
     expect(structure.chapters.find((chapter) => chapter.slug === "002-pier")?.draftPath).toBe("drafts/002-pier/chapter.md");
@@ -85,7 +86,7 @@ describe("moving the drafts of the old folders", () => {
     blockNetwork();
     const local = await createLocalOnlyBook("The Glass Harbor", FILES);
     const moves = legacyDraftsOf(local.structure);
-    await putCleanLocalFile({ repoId: local.meta.id, path: "drafts/002-pier/chapter.md", kind: "text", text: "Written meanwhile.\n", size: 18 });
+    await putCleanLocalFile({ repoId: local.meta.id, path: inBook(local.book, "drafts/002-pier/chapter.md"), kind: "text", text: "Written meanwhile.\n", size: 18 });
     await expect(moveLegacyDrafts({ token: local.token, book: local.book, branch: local.branch, moves })).rejects.toBeInstanceOf(LegacyDraftsChangedError);
     expect(await text(local, "drafts/002-pier/chapter.md")).toBe("Written meanwhile.\n");
     for (const move of moves) expect(await text(local, move.from)).not.toBeNull();
@@ -124,7 +125,7 @@ describe.each(["en", "it"] as const)("the notice of the drafts in the old folder
     const local = await createLocalOnlyBook("The Glass Harbor", FILES);
     const onMoved = vi.fn();
     show(local, local.structure, onMoved);
-    await putCleanLocalFile({ repoId: local.meta.id, path: "drafts/001-gate/002-the-key.md", kind: "text", text: "Written meanwhile.\n", size: 18 });
+    await putCleanLocalFile({ repoId: local.meta.id, path: inBook(local.book, "drafts/001-gate/002-the-key.md"), kind: "text", text: "Written meanwhile.\n", size: 18 });
     const notice = screen.getByRole("region", { name: t("bookPage.legacyDrafts.title") });
     fireEvent.click(within(notice).getByRole("button", { name: t("bookPage.legacyDrafts.move", { count: 3 }) }));
     expect(await within(notice).findByText(t("bookPage.legacyDrafts.changed"))).toBeInTheDocument();

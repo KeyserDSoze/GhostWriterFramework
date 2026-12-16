@@ -129,7 +129,6 @@ const sagaIt = {
         newPlaceholder: "Marta",
         createSubmit: "Crea il libro",
         creating: "Creo il libro…",
-        legacy: "Questa saga è un repository a sé (il formato vecchio): qui non si possono aggiungere libri. Una saga fatta ora vive in un progetto insieme ai suoi libri.",
       },
       issues: {
         title: "Che cosa non torna",

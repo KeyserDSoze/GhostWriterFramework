@@ -1102,7 +1102,7 @@ export const docMarkdown: Record<string, () => Promise<{ default: string }>> = {
 export const mcpTools: ToolEntry[] = [
   {
     "name": "add_project_book",
-    "description": "Add a book to a project (layout 2): the next free folder under books/ (book_002, …), the book scaffold inside it and its line in project.md. rootPath is the project folder.",
+    "description": "Add a book to a project: the next free folder under books/ (book_002, …), the book scaffold inside it and its line in project.md. rootPath is the project folder.",
     "surface": "local",
     "category": "Other"
   },
@@ -1251,14 +1251,8 @@ export const mcpTools: ToolEntry[] = [
     "category": "Creation and assets"
   },
   {
-    "name": "init_book_repo",
-    "description": "Scaffold the Narrarium structure of ONE book (folders, guidelines, summaries, evaluations, reusable skills) at rootPath, which is a book folder: for a new repository use init_project, which writes a project (project.md, the tooling once at the root, the first book in books/book_001).",
-    "surface": "local",
-    "category": "Creation and assets"
-  },
-  {
     "name": "init_project",
-    "description": "Create a new Narrarium repository as a project (schema 2) at rootPath: project.md, the repository tooling once at the root, and the first book in books/book_001. This is how every new repository starts, also for a single book. The books of a project are then used with rootPath = this folder and bookFolder.",
+    "description": "Create a new Narrarium repository as a project at rootPath: project.md, the repository tooling once at the root, and the first book in books/book_001. This is how every new repository starts, also for a single book. The books of a project are then used with rootPath = this folder and bookFolder.",
     "surface": "local",
     "category": "Other"
   },
@@ -1270,7 +1264,7 @@ export const mcpTools: ToolEntry[] = [
   },
   {
     "name": "list_project_books",
-    "description": "List what rootPath is: a project of layout 2 with its books (folder, uid, title), or a book repository of layout 1 (a single book, no bookFolder needed).",
+    "description": "List the books (folder, uid, title) and sagas of the project at rootPath. A folder that is not a project is refused with the reason.",
     "surface": "local",
     "category": "Search and continuity"
   },

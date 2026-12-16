@@ -28,7 +28,6 @@ import { openSagaProject } from "@/saga/sagaView";
 import { addExistingBookToSaga, createSagaProject } from "@/saga/sagaActions";
 import { addSagaToProject, browserProjectPorts, createProject } from "@/project/projectActions";
 import { newSagaManifest, addBookToSaga } from "narrarium-engine";
-import { sagaRepositoryFiles } from "@/saga/sagaModel";
 import { blockNetwork, createLocalOnlyBook, resetLocalWorkspace } from "./helpers/localFirst";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
@@ -122,21 +121,6 @@ describe.each(["en", "it"] as const)("the library with sagas (%s)", (language) =
     // Neither the saga nor the books of a project are cards of books.
     expect(cardOf(saga)).toBeNull();
     expect(cardOf(first)).toBeNull();
-  });
-
-  it("still shows a saga of the old layout (a repository of its own) with its volumes in reading order, read only", async () => {
-    const manifest = addBookToSaga(addBookToSaga(newSagaManifest({ title: "Old Saga", language: "en" }), { ref: "book:bk-111111111111", title: "Two" }, new Date()).manifest, { ref: "book:bk-222222222222", title: "One", readingOrder: 2 }, new Date()).manifest;
-    const sagaCopy = await createLocalOnlyBook("Old Saga", sagaRepositoryFiles(manifest));
-    const saga: BookEntry = { ...sagaCopy.book, kind: "saga" };
-    const withUid = async (title: string, uid: string) => (await createLocalOnlyBook(title, [{ path: BOOK_FILE, content: `---\ntype: book\nid: book\ntitle: ${title}\nuid: ${uid}\nsaga: ${manifest.id}\n---\n` }])).book;
-    const two = { ...(await withUid("Two", "bk-111111111111")), sagaId: saga.id };
-    const one = { ...(await withUid("One", "bk-222222222222")), sagaId: saga.id };
-    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [saga, two, one] } });
-    render(<MemoryRouter><BooksPage /></MemoryRouter>);
-
-    expect(await screen.findByRole("link", { name: "Old Saga" })).toHaveAttribute("href", `/app/books/${saga.id}/saga`);
-    const list = await screen.findByRole("list", { name: t("saga.library.volumes", { saga: "Old Saga" }) });
-    await waitFor(() => expect(within(list).getAllByRole("link").map((link) => link.textContent)).toEqual(["Two", "One"]));
   });
 
   it("keeps a library without sagas as it was: the cards of the books, no sections, no saga", async () => {

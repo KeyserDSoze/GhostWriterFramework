@@ -181,9 +181,7 @@ export function SagaPage() {
           {bookStorageMode(entry) === "local-only"
             ? <Badge variant="secondary" className="gap-1"><HardDrive className="h-3 w-3" aria-hidden="true" />{t("localFirst.deviceOnly")}</Badge>
             : <Badge variant="secondary" className="gap-1"><GitBranch className="h-3 w-3" aria-hidden="true" />{`${entry.owner}/${entry.repo}`}</Badge>}
-          {entry.root && (
-            <Link to={projectPageHref(entry.projectId ?? entry.id)} className="inline-flex items-center text-xs font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("saga.page.openProject", { project: entry.projectTitle ?? entry.name })}</Link>
-          )}
+          <Link to={projectPageHref(entry.projectId ?? entry.id)} className="inline-flex items-center text-xs font-medium underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">{t("saga.page.openProject", { project: entry.projectTitle ?? entry.name })}</Link>
         </>}
         actions={manifest && !editing ? (
           <Button variant="outline" className="min-h-11 sm:min-h-10" onClick={() => setEditing(true)}>
@@ -268,7 +266,6 @@ export function SagaPage() {
 
       {manifest && (
         <SagaAddVolume
-          inProject={Boolean(entry.root)}
           candidates={view.candidates}
           busy={busy}
           onAdd={(book) => void run("add", (project) => addExistingBookToSaga(ports!, project, book))}

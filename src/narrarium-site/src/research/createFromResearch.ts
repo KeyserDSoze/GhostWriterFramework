@@ -1,6 +1,7 @@
 // ─── Create From Research Engine ─────────────────────────────────────────────
 // Takes a saved research document and generates a Narrarium canon entity from it.
 
+import { bookRoot } from "@/repository/bookLocator";
 import type { AppSettings, BookEntry } from "@/types/settings";
 import { completeTextRouted } from "@/assistant/router";
 import { createCanonEntity } from "@/narrarium/canon";
@@ -188,7 +189,7 @@ export function parseEntityFromResearchResponse(entityKind: EntityKind, raw: str
 
 export async function createEntityFromResearch(input: CreateFromResearchInput): Promise<CreateFromResearchResult> {
   const proposal = await generateEntityFromResearchProposal(input);
-  const created = await createCanonEntity(input.token, input.book.owner, input.book.repo, input.branch, { root: input.book.root,
+  const created = await createCanonEntity(input.token, input.book.owner, input.book.repo, input.branch, { root: bookRoot(input.book),
     kind: input.entityKind,
     label: proposal.label,
     body: proposal.body,

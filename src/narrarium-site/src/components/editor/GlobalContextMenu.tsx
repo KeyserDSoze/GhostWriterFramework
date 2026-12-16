@@ -1,3 +1,4 @@
+import { bookRoot } from "@/repository/bookLocator";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -138,7 +139,7 @@ export function GlobalContextMenu() {
     if (!book || !token) return;
     close();
     try {
-      await openCanonDossier({ token, owner: book.owner, repo: book.repo, root: book.root, branch: dossierBranch, bookId: dossierBookId, section: dossierMatch.section, file: { path: dossierMatch.path, name: dossierMatch.name, imagePath: dossierMatch.imagePath } });
+      await openCanonDossier({ token, owner: book.owner, repo: book.repo, root: bookRoot(book), branch: dossierBranch, bookId: dossierBookId, section: dossierMatch.section, file: { path: dossierMatch.path, name: dossierMatch.name, imagePath: dossierMatch.imagePath } });
     } catch (err) {
       toast({ title: t("dossier.openFailed"), description: String(err), variant: "destructive" });
     }

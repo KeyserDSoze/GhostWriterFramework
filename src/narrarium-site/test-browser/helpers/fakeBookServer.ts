@@ -5,6 +5,7 @@ import {
   GITHUB_CONFLICT_CODE,
   MIN_SERVER_VERSION,
   NarrariumServerClient,
+  SERVER_FEATURE_LAYOUT_2,
   SERVER_FEATURE_GITHUB,
   SERVER_FEATURE_GITHUB_CONFLICTS,
   ServerRequestError,
@@ -43,7 +44,7 @@ import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi } from 
  * capabilities of its computer — `github` and `github-conflicts` when a test gives it the conflicts with GitHub (`FakeBookServer.githubConflicts`), none
  * otherwise. A test of an older server sets `FakeBookServer.serverVersion`.
  */
-export const SERVER_INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: MIN_SERVER_VERSION, engineVersion: "0.1.5", serverId: "server-1", label: "Home server", git: true, features: [] } as ServerInfo;
+export const SERVER_INFO = { name: "narrarium-server", apiVersion: 1, serverVersion: MIN_SERVER_VERSION, engineVersion: "0.1.5", serverId: "server-1", label: "Home server", git: true, features: ["layout-2"] } as ServerInfo;
 export const PIN = "f".repeat(64);
 /** What the server says of an MCP address while it has no public address (the words of narrarium-server). */
 export const MCP_LOCAL_MESSAGE = "This server has no public address yet, so this address works only from this computer. Set the public address of the server in the admin panel (Approved network), then connect from anywhere.";
@@ -193,7 +194,7 @@ export class FakeBookServer {
 
   /** The server's own `GET /info`: its version (`serverVersion`) and the capabilities of its computer (`github` and `github-conflicts` with `githubConflicts`). */
   info(): ServerInfo {
-    const info = this.githubConflicts ? { ...SERVER_INFO, features: [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] } : SERVER_INFO;
+    const info = this.githubConflicts ? { ...SERVER_INFO, features: [SERVER_FEATURE_LAYOUT_2, SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] } : SERVER_INFO;
     return this.serverVersion === SERVER_INFO.serverVersion ? info : { ...info, serverVersion: this.serverVersion };
   }
 

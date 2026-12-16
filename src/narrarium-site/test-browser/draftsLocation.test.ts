@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { BOOK_ENTRY_FIELDS, BOOK_ROOT, projectFilesOf } from "./helpers/projectTree";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const octokit = vi.hoisted(() => ({ getRepo: vi.fn(), getTree: vi.fn() }));
@@ -66,12 +67,12 @@ describe("where the drafts of a book are", () => {
     const suffix = crypto.randomUUID();
     const repo = await putLocalRepository({ bookId: `book-${suffix}`, owner: "owner", repo: `repo-${suffix}`, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: new Date().toISOString(), cloneComplete: true }, captureRepositoryOperationScope());
     repoId = repo.id;
-    await Promise.all(Object.entries(files).map(([path, text]) => putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
+    await Promise.all(Object.entries(projectFilesOf(files)).map(([path, text]) => putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
     return repo;
   }
 
   it("in the working copy: only drafts/<chapter>/ holds them, and the old places are neither drafts nor scenes", async () => {
-    expectDraftsOnlyInDraftsFolder(await buildLocalBookStructure(await seed(FILES)));
+    expectDraftsOnlyInDraftsFolder(await buildLocalBookStructure(await seed(FILES), BOOK_ENTRY_FIELDS));
   });
 
   it("on GitHub: the reader of the repository says the same", async () => {
@@ -82,15 +83,15 @@ describe("where the drafts of a book are", () => {
 
   it("a reorder of the scenes moves their drafts in drafts/<chapter>/, and a file of the old place stays where it is", async () => {
     const repo = await seed(FILES);
-    const chapter = (await buildLocalBookStructure(repo)).chapters[0];
-    const outcome = await reorderParagraphsInChapter("token", repo.owner, repo.repo, repo.branch, chapter.path, chapter.paragraphs, [chapter.paragraphs[1], chapter.paragraphs[0]]);
+    const chapter = (await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS)).chapters[0];
+    const outcome = await reorderParagraphsInChapter("token", repo.owner, repo.repo, repo.branch, chapter.path, chapter.paragraphs, [chapter.paragraphs[1], chapter.paragraphs[0]], undefined, { root: BOOK_ROOT });
     expect(outcome.paragraphs.map((paragraph) => [paragraph.path, paragraph.draftPath])).toEqual([
       ["chapters/001-gate/001-the-key.md", undefined],
       ["chapters/001-gate/002-arrival.md", "drafts/001-gate/002-arrival.md"],
     ]);
-    expect(await getLocalFile(repoId, "drafts/001-gate/002-arrival.md")).not.toBeNull();
-    expect(await getLocalFile(repoId, "drafts/001-gate/001-arrival.md")).toBeNull();
-    expect(await getLocalFile(repoId, "chapters/001-gate/drafts/002-the-key.md")).not.toBeNull();
-    expect(await getLocalFile(repoId, "chapters/001-gate/drafts/001-the-key.md")).toBeNull();
+    expect(await getLocalFile(repoId, `${BOOK_ROOT}/drafts/001-gate/002-arrival.md`)).not.toBeNull();
+    expect(await getLocalFile(repoId, `${BOOK_ROOT}/drafts/001-gate/001-arrival.md`)).toBeNull();
+    expect(await getLocalFile(repoId, `${BOOK_ROOT}/chapters/001-gate/drafts/002-the-key.md`)).not.toBeNull();
+    expect(await getLocalFile(repoId, `${BOOK_ROOT}/chapters/001-gate/drafts/001-the-key.md`)).toBeNull();
   });
 });

@@ -108,13 +108,11 @@ export async function fetchListingPage(token: string, sources: readonly ListingS
   return { items, cursor: at };
 }
 
-/** What a repository holds: `project.md` at its root makes it a Narrarium project, `book.md` a book of the old layout (schema 1); a branch with other files is something else; no branch at all is empty. */
+/** What a repository holds: `project.md` at its root makes it a Narrarium project; a branch with other files (a book at the root included: it was never migrated) is something else; no branch at all is empty. */
 export async function inspectRepository(token: string, target: { owner: string; repo: string; defaultBranch: string }, signal?: AbortSignal): Promise<ExistingState> {
   const base = `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}`;
   const project = await get(`${base}/contents/project.md`, token, signal);
   if (project.status === 200) return "book";
-  const book = await get(`${base}/contents/book.md`, token, signal);
-  if (book.status === 200) return "book";
   const branch = await get(`${base}/git/ref/heads/${encodeURIComponent(target.defaultBranch)}`, token, signal);
   return branch.status === 200 ? "other" : "empty";
 }

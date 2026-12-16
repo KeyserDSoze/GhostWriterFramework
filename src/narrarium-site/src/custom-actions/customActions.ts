@@ -1,5 +1,5 @@
 import { parseDocument } from "yaml";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { completeTextRouted } from "@/assistant/router";
 import { currentRequest, untrustedData } from "@/assistant/promptTrust";
 import { loadWriterContext, parseAppRoute, type AppRouteContext } from "@/assistant/context";
@@ -372,7 +372,7 @@ async function loadGhostwriter(target: CustomActionTargetContext, frontmatter: R
       token: target.token,
       owner: target.book.owner,
       repo: target.book.repo,
-      root: target.book.root,
+      root: bookRoot(target.book),
       branch: target.branch,
       settings,
       structure: target.structure,

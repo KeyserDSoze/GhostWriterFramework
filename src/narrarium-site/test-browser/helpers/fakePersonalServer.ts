@@ -110,7 +110,7 @@ export function createFakeNetwork(servers: Record<string, FakeServer>) {
         serverId: server.identity.serverId,
         label: server.label ?? "Test server",
         git: true,
-        features: [],
+        features: ["layout-2"],
         publicKey: server.identity.publicKey,
         fingerprint: server.identity.fingerprint,
         ...(nonce && !server.unsigned ? { nonce, signature: await signer.sign(nonce) } : {}),

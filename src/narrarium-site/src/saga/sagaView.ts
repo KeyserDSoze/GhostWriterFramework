@@ -17,7 +17,7 @@ import {
 } from "narrarium-engine";
 import type { BookEntry } from "@/types/settings";
 import { sameProject } from "@/project/projectCatalog";
-import { bookEntries, cachedVolumes, isSagaEntry, sagaEntries, sagaOfBook } from "@/saga/sagaCatalog";
+import { bookEntries, isSagaEntry, sagaOfBook } from "@/saga/sagaCatalog";
 import { bookTitleOf } from "@/saga/sagaModel";
 import type { SagaPorts } from "@/saga/sagaPorts";
 
@@ -90,17 +90,6 @@ export async function readLibraryBooks(ports: SagaPorts, entries: readonly BookE
   };
 }
 
-/** The manifests of the other sagas of the library that this device has, by the id of their entry. */
-export async function readOtherSagas(ports: SagaPorts, sagaId: string): Promise<Array<{ entry: BookEntry; manifest: SagaManifest }>> {
-  const others = sagaEntries(ports.books()).filter((entry) => entry.id !== sagaId);
-  const read = await Promise.all(others.map(async (entry) => {
-    const store = await ports.openStore(entry).catch(() => null);
-    const file = store ? await store.read(SAGA_FILE).catch(() => null) : null;
-    return file ? { entry, manifest: readSagaManifest(file.content).value } : null;
-  }));
-  return read.filter((item): item is { entry: BookEntry; manifest: SagaManifest } => item !== null);
-}
-
 /** A volume of the saga, in reading order: its entry in the manifest and, when this device has it, the book of the library it is. */
 export interface SagaVolume {
   entry: SagaBookEntry;
@@ -142,19 +131,17 @@ export interface SagaView {
 export async function loadSagaView(ports: SagaPorts, entry: BookEntry): Promise<SagaView> {
   const project = await openSagaProject(ports, entry);
   const library = bookEntries(ports.books()).filter((book) => book.id !== entry.id);
-  const [{ read }, others] = await Promise.all([readLibraryBooks(ports, library), readOtherSagas(ports, entry.id)]);
+  const { read } = await readLibraryBooks(ports, library);
   const manifest = project.manifest;
   const byUid = new Map<string, SagaLibraryBook>();
   for (const book of read) if (book.uid && !byUid.has(book.uid)) byUid.set(book.uid, book);
-  const listedElsewhere = new Set(others.flatMap((other) => other.manifest.books.map((book) => sagaBookUid(book.ref)).filter((uid): uid is string => Boolean(uid))));
-  // The library's cache decides only for a saga this device cannot read: for the others their files say it.
-  const readable = new Set([entry.id, ...others.map((other) => other.entry.id)]);
+  // A book the library caches in another saga is not free; one that names a saga in its book.md is not either.
   const cachedElsewhere = (book: BookEntry) => {
     const cached = sagaOfBook(ports.books(), book);
-    return Boolean(cached && !readable.has(cached.id));
+    return Boolean(cached && cached.id !== entry.id);
   };
   const free = (book: SagaLibraryBook, listed: ReadonlySet<string>) =>
-    !book.sagaRef && !book.problems.length && !cachedElsewhere(book.entry) && !(book.uid && (listed.has(book.uid) || listedElsewhere.has(book.uid)));
+    !book.sagaRef && !book.problems.length && !cachedElsewhere(book.entry) && !(book.uid && listed.has(book.uid));
   if (!manifest) {
     return { project, volumes: [], issues: [], candidates: read.filter((book) => free(book, new Set()) && sameProject(entry, book.entry)).map((book) => book.entry) };
   }
@@ -169,7 +156,7 @@ export async function loadSagaView(ports: SagaPorts, entry: BookEntry): Promise<
 
   const issues: SagaIssue[] = [];
   const membershipBooks = read.filter((book) => book.uid).map((book) => ({ uid: book.uid as string, ...(book.sagaRef ? { sagaRef: book.sagaRef } : {}) }));
-  const problems = sagaMembershipProblems([manifest, ...others.map((other) => other.manifest)], membershipBooks).filter((problem) => {
+  const problems = sagaMembershipProblems([manifest], membershipBooks).filter((problem) => {
     if (problem.saga === sagaRef || problem.sagas?.includes(sagaRef)) return true;
     if (problem.kind === "duplicate_uid") return listed.has(problem.book);
     if (problem.kind === "invalid_link") return byUid.get(problem.book)?.entry.sagaId === entry.id;
@@ -200,42 +187,6 @@ export async function loadSagaView(ports: SagaPorts, entry: BookEntry): Promise<
 
   const candidates = read.filter((book) => free(book, listed) && sameProject(entry, book.entry)).map((book) => book.entry);
   return { project, volumes, issues, candidates };
-}
-
-/** A saga as its card in the library shows it: its volumes in reading order, each with the book of the library it is when this device has it. */
-export interface SagaShelf {
-  title: string;
-  description: string;
-  volumes: Array<{ ref: string; title: string; readingOrder: number; book?: BookEntry }>;
-}
-
-/**
- * The volumes of a saga for its card in the library. The books the library says are in the saga are read first (its cache), and the others only when a
- * volume is still unresolved, to find which book each volume is by its uid: the card is a view, the saga's page checks everything. `null` when this
- * device has no copy of the saga, or no `saga.md`.
- */
-export async function sagaShelf(ports: SagaPorts, saga: BookEntry): Promise<SagaShelf | null> {
-  const store = await ports.openStore(saga);
-  const file = store ? await store.read(SAGA_FILE) : null;
-  if (!file) return null;
-  const manifest = readSagaManifest(file.content).value;
-  const ordered = sagaBooksInOrder(manifest, "reading");
-  const library = ports.books();
-  const members = cachedVolumes(library, saga.id);
-  const read = (await readLibraryBooks(ports, members)).read;
-  const found = (uid: string | undefined) => (uid ? read.find((item) => item.uid === uid)?.entry : undefined);
-  if (ordered.some((volume) => !found(sagaBookUid(volume.ref)))) {
-    const rest = bookEntries(library).filter((book) => book.id !== saga.id && !members.includes(book) && !sagaOfBook(library, book));
-    read.push(...(await readLibraryBooks(ports, rest)).read);
-  }
-  return {
-    title: manifest.title,
-    description: manifest.description,
-    volumes: ordered.map((volume) => {
-      const book = found(sagaBookUid(volume.ref));
-      return { ref: volume.ref, title: volume.title, readingOrder: volume.readingOrder, ...(book ? { book } : {}) };
-    }),
-  };
 }
 
 /** The place of a book in the reading order of its saga, when both are on this device and agree; `null` otherwise. */

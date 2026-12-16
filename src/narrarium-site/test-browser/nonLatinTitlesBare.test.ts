@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { BOOK_ENTRY_FIELDS, BOOK_ROOT, PROJECT_MD, projectFilesOf } from "./helpers/projectTree";
 import { describe, expect, it, vi } from "vitest";
 
 // A screen test that replaces the translation hooks must still be able to load the book code, so the code that
@@ -30,9 +31,10 @@ describe("the names of untitled things before any translation is loaded", () => 
     const repo = await putLocalRepository({ bookId: `book-${suffix}`, owner: "owner", repo: `repo-${suffix}`, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: new Date().toISOString(), cloneComplete: true }, captureRepositoryOperationScope());
     try {
       for (const [path, text] of Object.entries({ "chapters/001-chapter/chapter.md": "---\ntype: chapter\n---\n", "chapters/001-chapter/002-scene.md": "---\ntype: paragraph\n---\n", "characters/character-0crj2m.md": "---\ntype: character\n---\n" })) {
-        await putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: text.length });
+        await putCleanLocalFile({ repoId: repo.id, path: `${BOOK_ROOT}/${path}`, kind: "text", text, size: text.length });
       }
-      const structure = await buildLocalBookStructure(repo);
+      await putCleanLocalFile({ repoId: repo.id, path: "project.md", kind: "text", text: PROJECT_MD, size: PROJECT_MD.length });
+      const structure = await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS);
       expect(structure.chapters.map((chapter) => chapter.title)).toEqual(["Chapter 1"]);
       expect(structure.chapters[0].paragraphs.map((scene) => scene.title)).toEqual(["Scene 2"]);
       expect(structure.characters.map((file) => file.name)).toEqual(["Character"]);

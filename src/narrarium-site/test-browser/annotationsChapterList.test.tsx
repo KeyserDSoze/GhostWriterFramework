@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { inBook } from "@/repository/bookLocator";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -160,7 +161,7 @@ describe("the list of the annotations of a chapter", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: t("annotations.edit.save") }));
 
     await waitFor(() => expect(quotes()).toEqual(["a bell that nobody rang", "smelled of rain and oranges"]));
-    const parsed = parseChapterAnnotations((await getLocalFile(book.meta.id, PATH, captureRepositoryOperationScope()))!.text!, CHAPTER);
+    const parsed = parseChapterAnnotations((await getLocalFile(book.meta.id, inBook(book.book, PATH), captureRepositoryOperationScope()))!.text!, CHAPTER);
     expect(parsed.ok && liveAnnotations(parsed.file).find((item) => item.id === "a-mi4k2000-aaaaaa")?.status).toBe("handled");
     expect(network.requests).toEqual([]);
   });

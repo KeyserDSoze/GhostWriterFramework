@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { BOOK_ENTRY_FIELDS, BOOK_ROOT, projectFilesOf } from "./helpers/projectTree";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildAvailableFileManifest, loadWriterContext } from "@/assistant/context";
 import { canSearchAvailableFile, secretAccessMapForRoute } from "@/assistant/secretPolicy";
@@ -43,14 +44,14 @@ async function localSecretFixture() {
     "chapters/003-reveal/chapter.md": "---\ntitle: Reveal\n---\n",
     "secrets/the-truth.md": "---\ntitle: The Truth\nknown_from: chapter:002-suspicion\nreveal_in: chapter:003-reveal\n---\n\nThe crown is counterfeit.\n",
   };
-  await Promise.all(Object.entries(files).map(([path, text]) => putCleanLocalFile({
+  await Promise.all(Object.entries(projectFilesOf(files)).map(([path, text]) => putCleanLocalFile({
     repoId,
     path,
     kind: "text",
     text,
     size: new TextEncoder().encode(text).byteLength,
   })));
-  return { repo, files, structure: await buildLocalBookStructure(repo) };
+  return { repo, files, structure: await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS) };
 }
 
 describe("local repository secret thresholds", () => {
@@ -81,7 +82,7 @@ describe("local repository secret thresholds", () => {
     const book = { id: repo.bookId, owner: repo.owner, repo: repo.repo, activeBranch: "main", tokenIndex: null } as any;
     const settings = { books: [book], defaultGitHubToken: "token" } as any;
     const read = async (_token: string, _owner: string, _repo: string, path: string) => {
-      const file = await getLocalFile(repo.id, path, captureRepositoryOperationScope());
+      const file = await getLocalFile(repo.id, `${BOOK_ROOT}/${path}`, captureRepositoryOperationScope());
       if (!file?.text) throw new RepositoryError(`Missing local fixture file: ${path}`, "not-found", "read", 404);
       return file.text;
     };

@@ -1,5 +1,7 @@
 import "fake-indexeddb/auto";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { BOOK_ENTRY_FIELDS, BOOK_ROOT, PROJECT_MD } from "./helpers/projectTree";
+import { inBook } from "@/repository/bookLocator";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -70,9 +72,9 @@ describe("the repository status of a book kept on this device", () => {
   it("shows what the book has, says that GitHub is needed for the rest, and compares and undoes only what the device holds", async () => {
     const network = blockNetwork();
     const local = await createLocalOnlyBook();
-    const ideas = await getLocalFile(local.meta.id, "ideas.md", captureRepositoryOperationScope());
-    await updateFile(local.token, local.book.owner, local.book.repo, local.branch, "ideas.md", ideas!.currentHash, "# Ideas\n\n- A gate of glass.\n", "Edit ideas");
-    await createFile(local.token, local.book.owner, local.book.repo, local.branch, "notes/gate.md", "# The gate\n", "Add a note");
+    const ideas = await getLocalFile(local.meta.id, inBook(local.book, "ideas.md"), captureRepositoryOperationScope());
+    await updateFile(local.token, local.book.owner, local.book.repo, local.branch, inBook(local.book, "ideas.md"), ideas!.currentHash, "# Ideas\n\n- A gate of glass.\n", "Edit ideas");
+    await createFile(local.token, local.book.owner, local.book.repo, local.branch, inBook(local.book, "notes/gate.md"), "# The gate\n", "Add a note");
     const settings = { ...DEFAULT_SETTINGS, books: [local.book] };
 
     render(<RepositoryStatusDialog open onOpenChange={() => undefined} book={local.book} branch={local.branch} settings={settings} />);
@@ -89,17 +91,17 @@ describe("the repository status of a book kept on this device", () => {
     // The previous text of a changed file is not kept on this device: the dialog says so instead of comparing it with an empty file.
     expect(await screen.findByText(t("localFirst.diffNoBase"))).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: t("localFirst.selectForRestore", { path: "ideas.md" }) }));
+    fireEvent.click(screen.getByRole("checkbox", { name: t("localFirst.selectForRestore", { path: inBook(local.book, "ideas.md") }) }));
     fireEvent.click(screen.getByRole("button", { name: t("localFirst.restoreSelected") }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ title: t("repoStatus.actionFailed"), description: t("localFirst.restoreNoBase"), variant: "destructive" }));
-    expect((await getLocalFile(local.meta.id, "ideas.md", captureRepositoryOperationScope()))?.text).toBe("# Ideas\n\n- A gate of glass.\n");
+    expect((await getLocalFile(local.meta.id, inBook(local.book, "ideas.md"), captureRepositoryOperationScope()))?.text).toBe("# Ideas\n\n- A gate of glass.\n");
 
     mocks.toast.mockReset();
-    fireEvent.click(screen.getByRole("checkbox", { name: t("localFirst.selectForRestore", { path: "ideas.md" }) }));
-    fireEvent.click(screen.getByRole("checkbox", { name: t("localFirst.selectForRestore", { path: "notes/gate.md" }) }));
+    fireEvent.click(screen.getByRole("checkbox", { name: t("localFirst.selectForRestore", { path: inBook(local.book, "ideas.md") }) }));
+    fireEvent.click(screen.getByRole("checkbox", { name: t("localFirst.selectForRestore", { path: inBook(local.book, "notes/gate.md") }) }));
     fireEvent.click(screen.getByRole("button", { name: t("localFirst.restoreSelected") }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ title: t("localFirst.restoredFiles", { count: 1 }) }));
-    expect(await getLocalFile(local.meta.id, "notes/gate.md", captureRepositoryOperationScope())).toBeNull();
+    expect(await getLocalFile(local.meta.id, inBook(local.book, "notes/gate.md"), captureRepositoryOperationScope())).toBeNull();
     expect(network.requests).toEqual([]);
   });
 });
@@ -140,7 +142,8 @@ describe("a GitHub book without a credential", () => {
   async function copyOn(book: BookEntry, branch: string) {
     const scope = captureRepositoryOperationScope();
     const meta = await putLocalRepository({ bookId: book.id, repositoryKind: "book", remoteKind: "github", owner: book.owner, repo: book.repo, branch, defaultBranch: "main", remoteHeadSha: "remote-head", clonedAt: new Date().toISOString(), cloneComplete: true, cloneStatus: "complete", expectedFileCount: 1 }, scope);
-    await putCleanLocalFile({ repoId: meta.id, path: "book.md", kind: "text", text: files[0].content, baseSha: "blob-0", size: files[0].content.length }, scope);
+    await putCleanLocalFile({ repoId: meta.id, path: `${BOOK_ROOT}/book.md`, kind: "text", text: files[0].content, baseSha: "blob-0", size: files[0].content.length }, scope);
+    await putCleanLocalFile({ repoId: meta.id, path: "project.md", kind: "text", text: PROJECT_MD, baseSha: "blob-1", size: PROJECT_MD.length }, scope);
   }
 
   it("opens from its working copy, with no request to GitHub", async () => {
@@ -160,7 +163,7 @@ describe("a GitHub book without a credential", () => {
     const network = blockNetwork();
     signedIn();
     resetBookStructureLoadCoordinator();
-    const book: BookEntry = { id: "personal", owner: "writer", repo: "novel", name: "Novel", tokenIndex: null, addedAt: "2026-01-01T00:00:00.000Z" };
+    const book: BookEntry = { id: "personal", owner: "writer", repo: "novel", ...BOOK_ENTRY_FIELDS, name: "Novel", tokenIndex: null, addedAt: "2026-01-01T00:00:00.000Z" };
     await copyOn(book, "main");
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [book] } });
 
@@ -174,7 +177,7 @@ describe("a GitHub book without a credential", () => {
   it("says which branch it is set to is not on this device, and offers to connect GitHub", async () => {
     const network = blockNetwork();
     resetBookStructureLoadCoordinator();
-    const book: BookEntry = { id: "branch", owner: "writer", repo: "novel", name: "Novel", tokenIndex: null, activeBranch: "chapter-nine", addedAt: "2026-01-01T00:00:00.000Z" };
+    const book: BookEntry = { id: "branch", owner: "writer", repo: "novel", ...BOOK_ENTRY_FIELDS, name: "Novel", tokenIndex: null, activeBranch: "chapter-nine", addedAt: "2026-01-01T00:00:00.000Z" };
     await copyOn(book, "main");
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, books: [book] } });
 
@@ -208,8 +211,8 @@ describe("a GitHub book without a credential", () => {
   it("shows its repository status, offers to connect GitHub, and undoes only what the device holds", async () => {
     const network = blockNetwork();
     const linked = await createLinkedBookWithoutCredential({ files });
-    const ideas = await getLocalFile(linked.meta.id, "ideas.md", captureRepositoryOperationScope());
-    await updateFile(linked.token, linked.book.owner, linked.book.repo, linked.branch, "ideas.md", ideas!.currentHash, "# Ideas\n\n- A gate.\n", "Edit ideas");
+    const ideas = await getLocalFile(linked.meta.id, inBook(linked.book, "ideas.md"), captureRepositoryOperationScope());
+    await updateFile(linked.token, linked.book.owner, linked.book.repo, linked.branch, inBook(linked.book, "ideas.md"), ideas!.currentHash, "# Ideas\n\n- A gate.\n", "Edit ideas");
     const settings = { ...DEFAULT_SETTINGS, books: [linked.book] };
 
     render(<MemoryRouter><RepositoryStatusDialog open onOpenChange={() => undefined} book={linked.book} branch={linked.branch} settings={settings} /></MemoryRouter>);
@@ -219,10 +222,10 @@ describe("a GitHub book without a credential", () => {
     for (const githubOnly of [t("repoStatus.checkToken"), t("repoStatus.reclone"), t("repoStatus.fetch"), t("repoStatus.pull")]) {
       expect(screen.getByRole("button", { name: githubOnly })).toBeDisabled();
     }
-    fireEvent.click(await screen.findByRole("checkbox", { name: t("localFirst.selectForRestore", { path: "ideas.md" }) }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: t("localFirst.selectForRestore", { path: inBook(linked.book, "ideas.md") }) }));
     fireEvent.click(screen.getByRole("button", { name: t("localFirst.restoreSelected") }));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ title: t("repoStatus.actionFailed"), description: t("localFirst.restoreNoCredential"), variant: "destructive" }));
-    expect((await getLocalFile(linked.meta.id, "ideas.md", captureRepositoryOperationScope()))?.text).toBe("# Ideas\n\n- A gate.\n");
+    expect((await getLocalFile(linked.meta.id, inBook(linked.book, "ideas.md"), captureRepositoryOperationScope()))?.text).toBe("# Ideas\n\n- A gate.\n");
     expect(network.requests).toEqual([]);
   });
 });

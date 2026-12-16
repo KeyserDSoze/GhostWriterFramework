@@ -341,7 +341,7 @@ describe("the router configuration carries the request settings and the one poli
   describe("moving a book to the personal server", () => {
     const ORIGIN = "http://127.0.0.1:24244";
     const TOKEN = "nrs_client_token_for_the_request_settings_test";
-    const BOOK: BookEntry = { id: "book-request-settings", owner: "local", repo: "book-request-settings", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
+    const BOOK: BookEntry = { id: "book-request-settings", owner: "local", repo: "book-request-settings", root: "books/book_001", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
 
     async function move(forSettings: AppSettings) {
       const identity = await createFakeIdentity();

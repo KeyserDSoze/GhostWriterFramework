@@ -24,7 +24,6 @@ import { addExistingBookToSaga, createSagaProject, updateVolume } from "@/saga/s
 import { chooseOption, polyfillRadix } from "./helpers/radix";
 import { addSagaToProject, browserProjectPorts, createProject } from "@/project/projectActions";
 import { createLocalOnlyBook, resetLocalWorkspace } from "./helpers/localFirst";
-import { sagaRepositoryFiles } from "@/saga/sagaModel";
 import { accessibilityProblems } from "./helpers/a11y";
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
@@ -153,15 +152,6 @@ describe.each(["en", "it"] as const)("the page of a saga (%s)", (language) => {
     expect(await linkOf(book)).toEqual({ uid: book.bookUid, saga: (await manifestOf(saga)).id });
     expect(screen.getByTestId("where")).toHaveTextContent(`/app/books/${saga.id}/saga`);
     await waitFor(async () => expect(await volumes()).toHaveLength(1));
-  });
-
-  it("says a saga of its own repository (the old layout) takes no volumes any more, and offers no form", async () => {
-    const copy = await createLocalOnlyBook("Old", sagaRepositoryFiles(newSagaManifest({ title: "Old", language: "en" })));
-    const old: BookEntry = { ...copy.book, kind: "saga" };
-    useSettingsStore.setState((state) => ({ settings: { ...state.settings, books: [old] } }));
-    open(old);
-    expect(await screen.findByText(t("saga.page.add.legacy"))).toBeInTheDocument();
-    expect(screen.queryByLabelText(t("saga.page.add.newTitle"))).toBeNull();
   });
 
   it("moves a volume with the arrows: only the reading order changes", async () => {

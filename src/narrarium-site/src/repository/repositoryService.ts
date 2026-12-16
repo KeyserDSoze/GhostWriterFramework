@@ -1,5 +1,5 @@
 import type { LayoutEntryRef } from "@/repository/repositoryLayoutError";
-import { workingCopyOwnerId } from "@/repository/bookLocator";
+import { inBook, workingCopyOwnerId } from "@/repository/bookLocator";
 import { Octokit } from "@octokit/rest";
 import type { BookEntry } from "@/types/settings";
 import type { BookStructure } from "@/types/book";
@@ -74,7 +74,6 @@ import { fetchRepositoryBlobBytes } from "@/repository/repositoryBlobTransport";
 import { RecoveryStepError, type RecoveryContext } from "@/repository/recoveryRun";
 import { mapLimitStop, recoveryFetch } from "@/repository/recoveryTransfer";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
-import { buildInitialBookFiles } from "@/narrarium/bookScaffold";
 import { REPOSITORY_LOCK_PREFIX } from "@/branches/locks";
 import { isAnnotationsPath } from "@/annotations/paths";
 
@@ -444,7 +443,8 @@ async function ensureLocalBookStructureOnce(input: {
 
   if (input.book.storageMode === "local-only") {
     if (!input.book.localRepositoryId) throw new Error("This local-only book belongs to another device and has no content in this workspace.");
-    return createLocalOnlyBookRepository({ book: input.book, accountIdentity: input.accountIdentity, branch: branch || `local:${input.book.localRepositoryId}` });
+    // A project that lives on this device exists only in its working copy: one that is gone is not made again out of an empty scaffold.
+    throw new Error("The working copy of this local-only book is not on this device, so there is nothing to open.");
   }
 
   const octokit = createTrackedGitHubClient(input.token);
@@ -524,24 +524,6 @@ async function ensureLocalBookStructureOnce(input: {
 
   const finalMeta = await getLocalRepository(input.book.owner, input.book.repo, resolvedBranch, scope) ?? meta;
   return { meta: finalMeta, structure: await buildLocalBookStructure(finalMeta, input.book), cloned: true };
-}
-
-export async function createLocalOnlyBookRepository(input: {
-  book: BookEntry;
-  accountIdentity?: string;
-  branch?: string;
-  title?: string;
-  author?: string;
-  language?: string;
-  /** Files the book starts with besides the scaffold: the outline of a size chosen at the creation. */
-  files?: Array<{ path: string; content: string }>;
-}): Promise<{ meta: LocalRepositoryMeta; structure: BookStructure; cloned: boolean }> {
-  return createLocalOnlyRepository({
-    book: input.book,
-    accountIdentity: input.accountIdentity,
-    branch: input.branch,
-    files: () => [...buildInitialBookFiles({ title: input.title ?? input.book.name, author: input.author, language: input.language }), ...(input.files ?? [])],
-  });
 }
 
 /**
@@ -639,7 +621,7 @@ export async function attachLocalBookToGitHub(input: {
     if (file.kind === "text") files.push({ path: file.path, content: file.text ?? "" });
     else files.push({ path: file.path, bytes: file.blob ? new Uint8Array(await file.blob.arrayBuffer()) : new Uint8Array() });
   }
-  const title = localFiles.find((file) => file.path === "book.md")?.text?.match(/^title:\s*(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") || input.book.name;
+  const title = localFiles.find((file) => file.path === inBook(input.book, "book.md"))?.text?.match(/^title:\s*(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") || input.book.name;
   const template = await loadBookTemplate();
   const added = templateFilesMissingFrom(template, files.map((file) => file.path), title);
   const creation = await createCompleteBookRepository({

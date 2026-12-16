@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { inBook } from "@/repository/bookLocator";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,7 +52,7 @@ const statusButton = (status: string) => within(screen.getByRole("group", { name
 const cards = () => Array.from(document.querySelectorAll<HTMLElement>("[data-note-id]"));
 const ids = () => cards().map((card) => card.dataset.noteId);
 const card = (id: string) => document.querySelector<HTMLElement>(`[data-note-id="${id}"]`)!;
-const fileOf = async (book: LocalFirstBook, path: string) => (await getLocalFile(book.meta.id, path, captureRepositoryOperationScope()))?.text ?? "";
+const fileOf = async (book: LocalFirstBook, path: string) => (await getLocalFile(book.meta.id, inBook(book.book, path), captureRepositoryOperationScope()))?.text ?? "";
 const notesOf = async (book: LocalFirstBook, chapter: string) => {
   const parsed = parseChapterAnnotations(await fileOf(book, `annotations/chapters/${chapter}.yml`), chapter);
   return parsed.ok ? liveAnnotations(parsed.file) : [];
@@ -336,8 +337,8 @@ describe("fixing a note with the AI", () => {
     fireEvent.click(within(card(IDS.steel)).getByRole("button", { name: t("annotationsPage.fixWithAi") }));
     await within(dialog()).findByText(t("annotationsPage.fix.reviewTitle"));
     const { updateFile } = await import("@/github/githubClient");
-    const current = await getLocalFile(book.meta.id, `chapters/${GATE}/001-opening.md`, captureRepositoryOperationScope());
-    await updateFile(book.token, book.book.owner, book.book.repo, book.branch, `chapters/${GATE}/001-opening.md`, current!.currentHash, `${current!.text}\nAn edit by hand.\n`, "Edit");
+    const current = await getLocalFile(book.meta.id, inBook(book.book, `chapters/${GATE}/001-opening.md`), captureRepositoryOperationScope());
+    await updateFile(book.token, book.book.owner, book.book.repo, book.branch, inBook(book.book, `chapters/${GATE}/001-opening.md`), current!.currentHash, `${current!.text}\nAn edit by hand.\n`, "Edit");
     // The review hands its text over in an effect: the button is enabled a moment after the review is shown.
     await waitFor(() => expect(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.apply") })).toBeEnabled());
     fireEvent.click(within(dialog()).getByRole("button", { name: t("annotationsPage.fix.apply") }));

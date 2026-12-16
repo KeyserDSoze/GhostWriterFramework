@@ -11,7 +11,7 @@ export interface OpenStream {
   fail: (error: unknown) => void;
 }
 
-const INFO: ServerInfo = { name: "narrarium-server", apiVersion: 1, serverVersion: MIN_SERVER_VERSION, engineVersion: "0.1.2", serverId: "server-1", label: "Home server", git: true, features: [] };
+const INFO: ServerInfo = { name: "narrarium-server", apiVersion: 1, serverVersion: MIN_SERVER_VERSION, engineVersion: "0.1.2", serverId: "server-1", label: "Home server", git: true, features: ["layout-2"] };
 
 /**
  * A personal server as the live connection sees it: it lists books, answers snapshots and holds streams open,

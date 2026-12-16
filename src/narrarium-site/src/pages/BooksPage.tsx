@@ -25,9 +25,7 @@ import "@/i18n/saga";
 import { NEW_SAGA_HREF, sagaOfBook } from "@/saga/sagaCatalog";
 import { libraryItems, type LibraryProject } from "@/project/projectCatalog";
 
-// The sagas' cards read their volumes from the working copies: they load only for a library that has a saga of the old layout. The projects' cards are a chunk
-// of their own as well, loaded only for a library that has a project with several books or a saga.
-const SagaShelf = lazy(() => import("@/components/saga/SagaShelf").then((module) => ({ default: module.SagaShelf })));
+// The projects' cards are a chunk of their own, loaded only for a library that has a project with several books or a saga.
 const ProjectShelf = lazy(() => import("@/components/project/ProjectShelf").then((module) => ({ default: module.ProjectShelf })));
 
 /** What the removal dialog is about: one entry, or every entry of a project (the library forgets them; nothing is deleted from a repository). */
@@ -44,10 +42,9 @@ export function BooksPage() {
   const { save } = useSettings();
   const books = settings.books;
   const items = libraryItems(books);
-  const sagas = items.flatMap((item) => (item.kind === "saga" ? [item.entry] : []));
   const projects = items.flatMap((item) => (item.kind === "project" ? [item.project] : []));
   const plainBooks = items.flatMap((item) => (item.kind === "book" ? [item.entry] : []));
-  const hasShelf = sagas.length > 0 || projects.length > 0;
+  const hasShelf = projects.length > 0;
 
   const [toDelete, setToDelete] = useState<Removal | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -96,11 +93,6 @@ export function BooksPage() {
         <EmptyState />
       ) : (
         <>
-        {sagas.length > 0 && (
-          <Suspense fallback={null}>
-            <SagaShelf sagas={sagas} books={books} onRemove={(saga) => setToDelete({ name: saga.name, ids: [saga.id] })} />
-          </Suspense>
-        )}
         {projects.length > 0 && (
           <Suspense fallback={null}>
             <ProjectShelf projects={projects} onRemove={(project: LibraryProject) => setToDelete({ name: project.title, ids: [...project.sagas, ...project.books].map((entry) => entry.id), names: [...project.sagas, ...project.books].map((entry) => entry.name) })} />

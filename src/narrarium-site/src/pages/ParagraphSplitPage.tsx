@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeftRight, Loader2, Save, Columns2, Wand2 } from "lucide-react";
@@ -85,7 +85,7 @@ export function ParagraphSplitPage() {
 
   const buildSource = (): PipelineSource | null => {
     if (!book || !structure || !chapter) return null;
-    return { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph, accountScope: localWorkspaceScope() };
+    return { token, owner: book.owner, repo: book.repo, root: bookRoot(book), branch, settings, structure, chapter, paragraph, accountScope: localWorkspaceScope() };
   };
 
   const draftAssist = useProseAssist({ textareaRef: draftRef, getBody: () => draft.body, setBody: (v) => setDraft((s) => ({ ...s, body: v })), buildSource });

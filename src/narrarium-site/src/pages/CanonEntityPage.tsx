@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Lock, Plus, RefreshCcw, Save, X } from "lucide-react";
@@ -111,7 +111,7 @@ export function CanonEntityPage() {
     textareaRef: bodyRef,
     getBody: () => body,
     setBody,
-    buildSource: () => (book && structure && token ? { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, accountScope: localWorkspaceScope() } : null),
+    buildSource: () => (book && structure && token ? { token, owner: book.owner, repo: book.repo, root: bookRoot(book), branch, settings, structure, accountScope: localWorkspaceScope() } : null),
   });
   useRegisterProseEditor(bodyRef, {
     improve: (s) => proseAssist.improve(s),

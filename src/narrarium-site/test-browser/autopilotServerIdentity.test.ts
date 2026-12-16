@@ -19,7 +19,7 @@ const TOKEN = "nrs_shared_client_token";
 const API_KEY = "sk-super-secret-api-key";
 
 const AI: AIIntegration = { id: "ai-1", name: "Primary", provider: "openai", endpoint: "https://api.openai.com/v1", apiKey: API_KEY, chatModels: [{ id: "m1", name: "gpt-4o", capabilities: ["default"] }] } as AIIntegration;
-const BOOK: BookEntry = { id: "book-server", owner: "local", repo: "book-server", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
+const BOOK: BookEntry = { id: "book-server", owner: "local", repo: "book-server", root: "books/book_001", name: "The Glass Harbor", tokenIndex: null, storageMode: "local-only", activeBranch: "main", addedAt: "2026-11-21T00:00:00.000Z" };
 const SERVER_BOOK: BookEntry = { ...BOOK, id: "book-on-server", repo: "book-on-server", autopilotHost: "server" };
 
 let identity: FakeIdentity;

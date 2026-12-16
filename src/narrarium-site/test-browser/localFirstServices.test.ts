@@ -14,6 +14,7 @@ import { captureRepositoryOperationScope } from "@/repository/repositoryOperatio
 import { commitLocalChanges } from "@/repository/repositoryService";
 import { resolveRepositoryHeadForMutation } from "@/repository/safeRepositoryMutation";
 import { localWorkspaceScope } from "@/account/deviceIdentity";
+import { bookRoot, inBook } from "@/repository/bookLocator";
 import { useDossierStore } from "@/store/dossierStore";
 import { DEFAULT_SETTINGS, resolveBookExportSettings } from "@/types/settings";
 import { blockNetwork, createLinkedBookWithoutCredential, createLocalOnlyBook, resetLocalWorkspace, type LocalFirstBook } from "./helpers/localFirst";
@@ -58,9 +59,9 @@ describe.each(BOOKS)("%s, with GitHub out of reach", (_name, create) => {
     // The author saved once: the book has a local commit, which waits for a sync it may never have.
     await commitLocalChanges({ bookId: local.book.id, owner: local.book.owner, repo: local.book.repo, branch: local.branch, accountIdentity: localWorkspaceScope() }, "Save local book changes").catch(() => undefined);
     const scope = captureRepositoryOperationScope();
-    await writeLocalBinaryScoped(local.meta.id, "assets/book/cover.png", PNG, scope);
-    await writeLocalBinaryScoped(local.meta.id, "assets/characters/mara/primary.png", PNG, scope);
-    local.structure = await buildLocalBookStructure(local.meta);
+    await writeLocalBinaryScoped(local.meta.id, inBook(local.book, "assets/book/cover.png"), PNG, scope);
+    await writeLocalBinaryScoped(local.meta.id, inBook(local.book, "assets/characters/mara/primary.png"), PNG, scope);
+    local.structure = await buildLocalBookStructure(local.meta, local.book);
   });
 
   it("shows its cover and its pictures in the reader", async () => {
@@ -79,27 +80,27 @@ describe.each(BOOKS)("%s, with GitHub out of reach", (_name, create) => {
   it("opens a canon entity in the dossier with its picture", async () => {
     const mara = local.structure.characters.find((entry) => entry.path === "characters/mara.md")!;
     expect(mara.imagePath).toBe("assets/characters/mara/primary.png");
-    await openCanonDossier({ token: local.token, owner: local.book.owner, repo: local.book.repo, branch: local.branch, bookId: local.book.id, section: "characters", file: mara });
+    await openCanonDossier({ token: local.token, owner: local.book.owner, repo: local.book.repo, branch: local.branch, bookId: local.book.id, root: bookRoot(local.book), section: "characters", file: mara });
     expect(useDossierStore.getState().docked).toMatchObject({ path: "characters/mara.md", imageUrl: expect.stringMatching(/^blob:local-/) });
   });
 
   it("creates notes, drafts, scripts and resumes next to its local commit", async () => {
-    await createNote(local.token, local.book.owner, local.book.repo, local.branch, { title: "A gate of glass", body: "# A gate of glass\n" });
-    await createParagraphDraftArtifact(local.token, local.book.owner, local.book.repo, local.branch, { chapterSlug: CHAPTER, number: 1, title: "Opening", paragraphSlug: "001-opening" });
+    await createNote(local.token, local.book.owner, local.book.repo, local.branch, { title: "A gate of glass", body: "# A gate of glass\n", root: bookRoot(local.book) });
+    await createParagraphDraftArtifact(local.token, local.book.owner, local.book.repo, local.branch, { chapterSlug: CHAPTER, number: 1, title: "Opening", paragraphSlug: "001-opening", root: bookRoot(local.book) });
     const script = await createParagraphScriptArtifact(local.token, local.book, local.branch, { chapterSlug: CHAPTER, number: 1, title: "Opening", paragraphSlug: "001-opening" });
     expect(script.changed).toBe(true);
-    await createChapterResumeArtifact(local.token, local.book.owner, local.book.repo, local.branch, { chapterSlug: CHAPTER });
+    await createChapterResumeArtifact(local.token, local.book.owner, local.book.repo, local.branch, { chapterSlug: CHAPTER, root: bookRoot(local.book) });
     const scope = captureRepositoryOperationScope();
-    for (const path of [`drafts/${CHAPTER}/001-opening.md`, `scripts/${CHAPTER}/001-opening.md`, `resumes/chapters/${CHAPTER}.md`]) expect(await getLocalFile(local.meta.id, path, scope), path).not.toBeNull();
+    for (const path of [`drafts/${CHAPTER}/001-opening.md`, `scripts/${CHAPTER}/001-opening.md`, `resumes/chapters/${CHAPTER}.md`]) expect(await getLocalFile(local.meta.id, inBook(local.book, path), scope), path).not.toBeNull();
   });
 
   it("deletes a scene of a chapter, with the check of the working copy and no remote check", async () => {
     const chapter = local.structure.chapters[0];
     const closing = chapter.paragraphs[1];
     const head = await resolveRepositoryHeadForMutation({ token: local.token, book: local.book, branch: local.branch });
-    const outcome = await reorderParagraphsInChapter(local.token, local.book.owner, local.book.repo, local.branch, chapter.path, chapter.paragraphs, [chapter.paragraphs[0]], "Delete paragraph 002: Closing", { expectedRemoteHeadSha: head, expectedParagraphHashes: { [closing.path]: closing.revision! } });
+    const outcome = await reorderParagraphsInChapter(local.token, local.book.owner, local.book.repo, local.branch, chapter.path, chapter.paragraphs, [chapter.paragraphs[0]], "Delete paragraph 002: Closing", { expectedRemoteHeadSha: head, root: bookRoot(local.book), expectedParagraphHashes: { [closing.path]: closing.revision! } });
     expect(outcome.paragraphs.map((paragraph) => paragraph.path)).toEqual([`chapters/${CHAPTER}/001-opening.md`]);
-    expect(await getLocalFile(local.meta.id, closing.path, captureRepositoryOperationScope())).toBeNull();
+    expect(await getLocalFile(local.meta.id, inBook(local.book, closing.path), captureRepositoryOperationScope())).toBeNull();
   });
 
   it("lists its simulated readers and reads the drafts of a rewrite from the working copy", async () => {
@@ -110,7 +111,7 @@ describe.each(BOOKS)("%s, with GitHub out of reach", (_name, create) => {
   });
 
   it("keeps every change in the one local commit of the book", async () => {
-    await createNote(local.token, local.book.owner, local.book.repo, local.branch, { title: "Another", body: "# Another\n" });
+    await createNote(local.token, local.book.owner, local.book.repo, local.branch, { title: "Another", body: "# Another\n", root: bookRoot(local.book) });
     expect((await listUnpushedLocalCommits(local.meta.id)).length).toBeLessThanOrEqual(1);
   });
 });

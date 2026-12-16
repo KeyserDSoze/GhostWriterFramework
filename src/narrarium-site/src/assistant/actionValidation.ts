@@ -1,7 +1,7 @@
 import type { AssistantAction, AssistantActionProvenance } from "@/assistant/store";
 import { isValidGitBranchName } from "../github/branchNameParser.ts";
 import { isEnvironmentActionShape } from "./environment/ids.ts";
-import { isCreateSagaShape, isPilotEditShape, isProjectActionShape, isRouteChangeShape } from "./settingsActions.ts";
+import { isPilotEditShape, isProjectActionShape, isRouteChangeShape } from "./settingsActions.ts";
 import { IMMEDIATE_WRITER_IDS } from "./writers/guards.ts";
 
 export const ASSISTANT_ACTION_MAX_AGE_MS = 24 * 60 * 60 * 1_000;
@@ -167,7 +167,6 @@ export function isValidAssistantActionShape(action: AssistantAction): boolean {
   if (action.kind === "confirm-environment-action") return isEnvironmentActionShape(action);
   if (action.kind === "confirm-route-change") return isRouteChangeShape(action);
   if (action.kind === "confirm-pilot-edit") return isPilotEditShape(action);
-  if (action.kind === "confirm-create-saga") return isCreateSagaShape(action);
   if (action.kind === "confirm-project-action") return isProjectActionShape(action);
   return false;
 }

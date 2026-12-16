@@ -28,7 +28,7 @@ export interface OpenDossierInput {
   token: string;
   owner: string;
   repo: string;
-  root?: string;
+  root: string;
   branch: string;
   bookId: string;
   section: CanonSection | string;

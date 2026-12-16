@@ -412,8 +412,8 @@ describe("what is done with the repository that was picked", () => {
     expect(await screen.findByText("ada/ready-book is already a Narrarium book: it is added as it is, and nothing in it is written.")).toBeInTheDocument();
     await waitFor(() => expect(decisionText()).toBe("existing|ready-book|connect-book|ready|false"));
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
-    // A project is recognised by its project.md; a repository of the old layout (a book.md at its root) is still a book.
-    expect(api.paths().filter((path) => path.includes("/contents/"))).toEqual(["/repos/ada/ready-book/contents/project.md", "/repos/ada/ready-book/contents/book.md"]);
+    // A project is recognised by its project.md, and by nothing else: a book.md at the root is not a project.
+    expect(api.paths().filter((path) => path.includes("/contents/"))).toEqual(["/repos/ada/ready-book/contents/project.md"]);
   });
 
   it("says, for a book of this device, that the book that is there is added as a book of its own and the local one stays", async () => {

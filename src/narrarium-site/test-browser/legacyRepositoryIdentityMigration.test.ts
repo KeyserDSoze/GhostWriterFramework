@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BOOK_ROOT, PROJECT_MD, PROJECT_TREE_ENTRY } from "./helpers/projectTree";
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 
 const octokit = vi.hoisted(() => ({
@@ -42,7 +43,8 @@ async function seedLegacy(db: IDBDatabase, bookId: string, repo: string): Promis
     const tx = db.transaction(["repositories", "files", "commits", "logs"], "readwrite");
     const now = new Date().toISOString();
     tx.objectStore("repositories").put({ id, bookId, owner: "owner", repo, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: now, updatedAt: now, cloneComplete: true, accountScope: legacyScope });
-    tx.objectStore("files").put({ key: `${id}::book.md`, repoId: id, path: "book.md", kind: "text", text: "---\ntitle: Existing Book\n---\nLocal prose", baseSha: "blob", baseHash: "hash", currentHash: "hash", status: "clean", committed: false, size: 50, updatedAt: now });
+    tx.objectStore("files").put({ key: `${id}::${BOOK_ROOT}/book.md`, repoId: id, path: `${BOOK_ROOT}/book.md`, kind: "text", text: "---\ntitle: Existing Book\n---\nLocal prose", baseSha: "blob", baseHash: "hash", currentHash: "hash", status: "clean", committed: false, size: 50, updatedAt: now });
+    tx.objectStore("files").put({ key: `${id}::project.md`, repoId: id, path: "project.md", kind: "text", text: PROJECT_MD, baseSha: "project-blob", baseHash: "project-hash", currentHash: "project-hash", status: "clean", committed: false, size: PROJECT_MD.length, updatedAt: now });
     tx.objectStore("commits").put({ id: `${bookId}-commit`, repoId: id, message: "Local work", createdAt: now, files: [], pushed: false });
     tx.objectStore("logs").put({ id: `${bookId}-log`, repoId: id, kind: "clone", message: "Legacy clone", createdAt: now });
     tx.oncomplete = () => resolve();
@@ -57,7 +59,8 @@ async function seedImmutableTarget(db: IDBDatabase, bookId: string, repo: string
     const tx = db.transaction(["repositories", "files"], "readwrite");
     const now = new Date().toISOString();
     tx.objectStore("repositories").put({ id, localInstanceId: crypto.randomUUID(), bookId, owner: "owner", repo, branch: "main", defaultBranch: "main", remoteHeadSha: "new-head", clonedAt: now, updatedAt: now, cloneComplete: !dirty, accountScope: "google:sub-a" });
-    tx.objectStore("files").put({ key: `${id}::book.md`, repoId: id, path: "book.md", kind: "text", text: dirty ? "user edit" : "remote", baseSha: "new-blob", baseHash: dirty ? "base" : "mirror", currentHash: dirty ? "changed" : "mirror", status: dirty ? "modified" : "clean", committed: false, size: 8, updatedAt: now });
+    tx.objectStore("files").put({ key: `${id}::${BOOK_ROOT}/book.md`, repoId: id, path: `${BOOK_ROOT}/book.md`, kind: "text", text: dirty ? "user edit" : "remote", baseSha: "new-blob", baseHash: dirty ? "base" : "mirror", currentHash: dirty ? "changed" : "mirror", status: dirty ? "modified" : "clean", committed: false, size: 8, updatedAt: now });
+    tx.objectStore("files").put({ key: `${id}::project.md`, repoId: id, path: "project.md", kind: "text", text: PROJECT_MD, baseSha: "project-blob", baseHash: "project-hash", currentHash: "project-hash", status: "clean", committed: false, size: PROJECT_MD.length, updatedAt: now });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -131,15 +134,15 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     useAuthStore.getState().setInteractiveAuth("token", { ...legacyUser, providerAccountId: "sub-a" });
     await grantAdoptionConsent({ ...legacyUser, providerAccountId: "sub-a" }, "legacy-book", "legacy-repo");
 
-    const first = ensureLocalBookStructure({ bookId: "legacy-book", book: { id: "legacy-book", owner: "owner", repo: "legacy-repo" } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" });
-    const second = ensureLocalBookStructure({ bookId: "legacy-book", book: { id: "legacy-book", owner: "owner", repo: "legacy-repo" } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" });
+    const first = ensureLocalBookStructure({ bookId: "legacy-book", book: { id: "legacy-book", owner: "owner", repo: "legacy-repo", root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" });
+    const second = ensureLocalBookStructure({ bookId: "legacy-book", book: { id: "legacy-book", owner: "owner", repo: "legacy-repo", root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" });
     const [adopted, concurrent] = await Promise.all([first, second]);
 
     const id = "google:sub-a::owner/legacy-repo#main";
     expect(adopted.meta).toMatchObject({ id, accountScope: "google:sub-a", cloneComplete: true });
     expect(concurrent.meta.id).toBe(id);
     expect(adopted.structure.title).toBe("Existing Book");
-    expect(await getLocalFile(id, "book.md", captureRepositoryOperationScope())).toMatchObject({ repoId: id, text: expect.stringContaining("Local prose") });
+    expect(await getLocalFile(id, `${BOOK_ROOT}/book.md`, captureRepositoryOperationScope())).toMatchObject({ repoId: id, text: expect.stringContaining("Local prose") });
     expect(await listUnpushedLocalCommits(id)).toHaveLength(1);
     expect(await getLocalRepositoryById(`${legacyScope}::owner/legacy-repo#main`, "google:sub-a")).toBeNull();
     expect(octokit.getRepo).not.toHaveBeenCalled();
@@ -152,7 +155,7 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     db.close();
     useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-b", name: "Other", email, picture: "" } });
 
-    await expect(ensureLocalBookStructure({ bookId: "isolated-book", book: { id: "isolated-book", owner: "owner", repo: "isolated-repo" } as never, token: "token", accountIdentity: "google:sub-b", branch: "main" }))
+    await expect(ensureLocalBookStructure({ bookId: "isolated-book", book: { id: "isolated-book", owner: "owner", repo: "isolated-repo", root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-b", branch: "main" }))
       .rejects.toMatchObject({ code: "LEGACY_REPOSITORY_AUTH_REQUIRED" });
     const raw = await open();
     const preserved = await new Promise<unknown>((resolve, reject) => {
@@ -171,7 +174,7 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     db.close();
     const user = { provider: "google" as const, providerAccountId: "sub-a", name: "Writer", email, picture: "" };
     useAuthStore.setState({ user, accessToken: "persisted" });
-    const input = { bookId: "stranded-book", book: { id: "stranded-book", owner: "owner", repo: "stranded-repo" } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
+    const input = { bookId: "stranded-book", book: { id: "stranded-book", owner: "owner", repo: "stranded-repo", root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
     await expect(ensureLocalBookStructure(input)).rejects.toMatchObject({ code: "LEGACY_REPOSITORY_AUTH_REQUIRED" });
     await freshStrandedProof(user);
     await expect(ensureLocalBookStructure(input)).rejects.toMatchObject({ code: "LEGACY_REPOSITORY_ADOPTION_DECLINED" });
@@ -189,8 +192,8 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     useAuthStore.setState({ user });
     await freshStrandedProof(user);
     await grantAdoptionConsent(user, "replace-book", "replace-repo", true);
-    await expect(ensureLocalBookStructure({ bookId: "replace-book", book: { id: "replace-book", owner: "owner", repo: "replace-repo" } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" })).resolves.toMatchObject({ structure: { title: "Existing Book" } });
-    expect(await getLocalFile(targetId, "book.md", captureRepositoryOperationScope())).toMatchObject({ text: expect.stringContaining("Local prose") });
+    await expect(ensureLocalBookStructure({ bookId: "replace-book", book: { id: "replace-book", owner: "owner", repo: "replace-repo", root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" })).resolves.toMatchObject({ structure: { title: "Existing Book" } });
+    expect(await getLocalFile(targetId, `${BOOK_ROOT}/book.md`, captureRepositoryOperationScope())).toMatchObject({ text: expect.stringContaining("Local prose") });
     expect(octokit.getBlob).not.toHaveBeenCalled();
   });
 
@@ -202,8 +205,8 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     const user = { provider: "google" as const, providerAccountId: "sub-a", name: "Writer", email, picture: "" };
     useAuthStore.setState({ user });
     await freshStrandedProof(user);
-    await expect(ensureLocalBookStructure({ bookId: "blocked-book", book: { id: "blocked-book", owner: "owner", repo: "blocked-repo" } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" })).rejects.toMatchObject({ code: "LEGACY_REPOSITORY_COPY_CONFLICT" });
-    expect(await getLocalFile(targetId, "book.md", captureRepositoryOperationScope())).toMatchObject({ text: "user edit" });
+    await expect(ensureLocalBookStructure({ bookId: "blocked-book", book: { id: "blocked-book", owner: "owner", repo: "blocked-repo", root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" })).rejects.toMatchObject({ code: "LEGACY_REPOSITORY_COPY_CONFLICT" });
+    expect(await getLocalFile(targetId, `${BOOK_ROOT}/book.md`, captureRepositoryOperationScope())).toMatchObject({ text: "user edit" });
     const raw = await open();
     const legacy = await new Promise((resolve) => { const request = raw.transaction("repositories").objectStore("repositories").get(legacyId); request.onsuccess = () => resolve(request.result); });
     raw.close();
@@ -214,7 +217,7 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     const db = await open(); await seedLegacy(db, "decline-book", "decline-repo"); db.close();
     const user = { provider: "google" as const, providerAccountId: "sub-a", name: "Writer", email, picture: "" };
     useAuthStore.setState({ user }); await freshStrandedProof(user);
-    const input = { bookId: "decline-book", book: { id: "decline-book", owner: "owner", repo: "decline-repo" } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
+    const input = { bookId: "decline-book", book: { id: "decline-book", owner: "owner", repo: "decline-repo", root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
     await expect(ensureLocalBookStructure(input)).rejects.toMatchObject({ code: "LEGACY_REPOSITORY_ADOPTION_DECLINED" });
     await grantAdoptionConsent(user, "decline-book", "decline-repo");
     await expect(ensureLocalBookStructure(input)).resolves.toMatchObject({ structure: { title: "Existing Book" } });
@@ -224,11 +227,13 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     useAuthStore.setState({ user: { provider: "google", providerAccountId: "sub-c", name: "New", email: "new@example.com", picture: "" } });
     octokit.getRepo.mockResolvedValue({ data: { default_branch: "main" } });
     octokit.getRef.mockResolvedValue({ data: { object: { sha: "head" } } });
-    octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [] } });
+    octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY] } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(PROJECT_MD, { status: 200, headers: { "content-type": "text/plain" } })));
     const progress: Array<{ phase?: string; done: number; total: number }> = [];
-    const result = await ensureLocalBookStructure({ bookId: "new-book", book: { id: "new-book", owner: "owner", repo: "new-repo" } as never, token: "token", accountIdentity: "google:sub-c", branch: "main", onProgress: (value) => progress.push(value) });
-    expect(progress[progress.length - 1]).toEqual({ done: 0, total: 0, phase: "finalizing" });
+    const result = await ensureLocalBookStructure({ bookId: "new-book", book: { id: "new-book", owner: "owner", repo: "new-repo", root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-c", branch: "main", onProgress: (value) => progress.push(value) });
+    expect(progress[progress.length - 1]).toEqual({ done: 1, total: 1, phase: "finalizing" });
     expect(result.meta).toMatchObject({ cloneComplete: true, cloneStatus: "complete" });
+    vi.unstubAllGlobals();
   });
 
   it.each(["journal", "rewrite-prepared", "primary-rekeyed", "rewrite-finalized"] as const)("resumes idempotently after a crash following %s", async (phase) => {
@@ -245,7 +250,7 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     useAuthStore.getState().setInteractiveAuth("token", { ...legacyUser, providerAccountId: "sub-a" });
     await grantAdoptionConsent({ ...legacyUser, providerAccountId: "sub-a" }, bookId, repo);
     crashNextRepositoryMigrationForTests(phase);
-    const input = { bookId, book: { id: bookId, owner: "owner", repo } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
+    const input = { bookId, book: { id: bookId, owner: "owner", repo, root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
     await expect(ensureLocalBookStructure(input)).rejects.toThrow("Simulated repository migration crash");
     await expect(ensureLocalBookStructure(input)).resolves.toMatchObject({ meta: { id: `google:sub-a::owner/${repo}#main`, accountScope: "google:sub-a" } });
     expect(octokit.getBlob).not.toHaveBeenCalled();
@@ -268,7 +273,7 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     useAuthStore.getState().setInteractiveAuth("token", { ...legacyUser, providerAccountId: "sub-a" });
     await grantAdoptionConsent({ ...legacyUser, providerAccountId: "sub-a" }, bookId, repo);
     crashNextRepositoryMigrationForTests("primary-rekeyed");
-    const input = { bookId, book: { id: bookId, owner: "owner", repo } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
+    const input = { bookId, book: { id: bookId, owner: "owner", repo, root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
     await expect(ensureLocalBookStructure(input)).rejects.toThrow("Simulated repository migration crash");
     const newRepoId = `google:sub-a::owner/${repo}#main`;
     await expect(loadLocalRewriteOperation(operationId, newRepoId, captureRepositoryOperationScope())).rejects.toThrow("migration or removal is incomplete");
@@ -289,7 +294,7 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     useAuthStore.getState().setInteractiveAuth("token", { ...legacyUser, providerAccountId: "sub-a" });
     await grantAdoptionConsent({ ...legacyUser, providerAccountId: "sub-a" }, bookId, repo);
     crashNextRepositoryMigrationForTests("rewrite-finalized");
-    const input = { bookId, book: { id: bookId, owner: "owner", repo } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
+    const input = { bookId, book: { id: bookId, owner: "owner", repo, root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" };
     await expect(ensureLocalBookStructure(input)).rejects.toThrow("Simulated repository migration crash");
     const interrupted = await open();
     const journalCount = await new Promise<number>((resolve, reject) => { const tx = interrupted.transaction("migrationJournals", "readonly"); const request = tx.objectStore("migrationJournals").getAll(); request.onsuccess = () => resolve(request.result.length); request.onerror = () => reject(request.error); });
@@ -321,7 +326,7 @@ describe.sequential("pre-0.76.38 repository identity migration", () => {
     currentDb.close();
     await saveLocalRewriteOperation({ operationId, operation: "rewriteFromReaderFeedback", scope: "chapter", bookId, chapterId: "chapter", paragraphIds: [], startedAt: now, completedAt: null, status: "preparing", createdAt: now, updatedAt: now, repoId: newRepoId, localInstanceId: current.localInstanceId, owner: "owner", repo, branch: "main", chapterSlug: "chapter", targetIds: [], feedbackMode: "panel-summary", feedbackPath: "feedback.md", feedbackSummaryPath: "feedback.md", feedbackSourceHash: "hash", staleFeedback: false, progress: { completed: 0, total: 0 }, modifiedFiles: [], generationRuns: [], aggregateInputTokens: 0, aggregateCachedInputTokens: 0, aggregateOutputTokens: 0, aggregateCost: 0, conflicts: [] } as never, captureRepositoryOperationScope());
     await freshStrandedProof(user);
-    await expect(ensureLocalBookStructure({ bookId, book: { id: bookId, owner: "owner", repo } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" })).rejects.toMatchObject({ code: "LEGACY_REPOSITORY_COPY_CONFLICT" });
+    await expect(ensureLocalBookStructure({ bookId, book: { id: bookId, owner: "owner", repo, root: BOOK_ROOT } as never, token: "token", accountIdentity: "google:sub-a", branch: "main" })).rejects.toMatchObject({ code: "LEGACY_REPOSITORY_COPY_CONFLICT" });
     await expect(loadLocalRewriteOperation(operationId, newRepoId, captureRepositoryOperationScope())).resolves.toMatchObject({ operationId, repoId: newRepoId });
   });
 });

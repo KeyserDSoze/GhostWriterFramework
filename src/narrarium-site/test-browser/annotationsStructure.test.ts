@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { BOOK_ENTRY_FIELDS, BOOK_ROOT, projectFilesOf } from "./helpers/projectTree";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@octokit/rest", () => ({ Octokit: class { rest = {}; } }));
@@ -33,10 +34,11 @@ describe("the annotations in the working copy", () => {
     const suffix = crypto.randomUUID();
     const repo = await putLocalRepository({ bookId: `book-${suffix}`, owner: "owner", repo: `repo-${suffix}`, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: new Date().toISOString(), cloneComplete: true }, captureRepositoryOperationScope());
     repoId = repo.id;
-    await Promise.all(Object.entries(files).map(([path, text]) => putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
+    await Promise.all(Object.entries(projectFilesOf(files)).map(([path, text]) => putCleanLocalFile({ repoId, path, kind: "text", text, size: new TextEncoder().encode(text).byteLength })));
     return repo;
   }
 
+  const inBookRootPath = (path: string) => `${BOOK_ROOT}/${path}`;
   const annotationsOf = (chapter: string, ...entries: Annotation[]) => serializeChapterAnnotations(entries.reduce(upsertAnnotation, emptyChapterAnnotations(chapter)));
 
   it("are in the structure of the book with their text, and nothing else of annotations/ is", async () => {
@@ -48,7 +50,7 @@ describe("the annotations in the working copy", () => {
       [ANNOTATION_TAGS_PATH]: serializeBookTags(emptyBookTags()),
       "annotations/readme.md": "# not ours",
     });
-    const structure = await buildLocalBookStructure(repo);
+    const structure = await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS);
     expect(structure.annotationFiles?.map((file) => [file.path, file.content === text || file.path === ANNOTATION_TAGS_PATH])).toEqual([
       ["annotations/chapters/001-a.yml", true],
       ["annotations/tags.yml", true],
@@ -66,16 +68,16 @@ describe("the annotations in the working copy", () => {
       [annotationsChapterPath("001-a")]: annotationsOf("001-a", annotation("001-a", "001-x", "a-1")),
       [annotationsChapterPath("002-b")]: annotationsOf("002-b", annotation("002-b", "001-y", "a-2")),
     });
-    await reorderChaptersInBook("token", repo.owner, repo.repo, repo.branch, [{ slug: "002-b" }, { slug: "001-a" }]);
-    const old = await getLocalFile(repoId, annotationsChapterPath("001-a"));
+    await reorderChaptersInBook("token", repo.owner, repo.repo, repo.branch, [{ slug: "002-b" }, { slug: "001-a" }], undefined, { root: BOOK_ROOT });
+    const old = await getLocalFile(repoId, inBookRootPath(annotationsChapterPath("001-a")));
     expect(old === null || old.status === "deleted").toBe(true);
-    const moved = await getLocalFile(repoId, annotationsChapterPath("002-a"));
+    const moved = await getLocalFile(repoId, inBookRootPath(annotationsChapterPath("002-a")));
     expect(moved?.text).toContain("chapter: chapter:002-a");
     expect(moved?.text).toContain("paragraph: paragraph:002-a:001-x");
     const parsed = parseChapterAnnotations(moved!.text!, "002-a");
     expect(parsed.ok && liveAnnotations(parsed.file)[0]).toMatchObject({ id: "a-1", chapter: "002-a", paragraph: "001-x" });
-    expect((await getLocalFile(repoId, annotationsChapterPath("001-b")))?.text).toContain("paragraph: paragraph:001-b:001-y");
-    const structure = await buildLocalBookStructure(repo);
+    expect((await getLocalFile(repoId, inBookRootPath(annotationsChapterPath("001-b"))))?.text).toContain("paragraph: paragraph:001-b:001-y");
+    const structure = await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS);
     expect(structure.annotationFiles?.map((file) => file.path)).toEqual(["annotations/chapters/001-b.yml", "annotations/chapters/002-a.yml"]);
   });
 
@@ -87,16 +89,16 @@ describe("the annotations in the working copy", () => {
       "chapters/001-a/002-second.md": sceneMd("001-a", "002-second", 2),
       [annotationsChapterPath("001-a")]: annotationsOf("001-a", annotation("001-a", "001-first", "a-1"), annotation("001-a", "002-second", "a-2")),
     });
-    const structure = await buildLocalBookStructure(repo);
+    const structure = await buildLocalBookStructure(repo, BOOK_ENTRY_FIELDS);
     const chapter = structure.chapters[0];
-    const outcome = await reorderParagraphsInChapter("token", repo.owner, repo.repo, repo.branch, chapter.path, chapter.paragraphs, [chapter.paragraphs[1], chapter.paragraphs[0]]);
-    const afterReorder = parseChapterAnnotations((await getLocalFile(repoId, annotationsChapterPath("001-a")))!.text!, "001-a");
+    const outcome = await reorderParagraphsInChapter("token", repo.owner, repo.repo, repo.branch, chapter.path, chapter.paragraphs, [chapter.paragraphs[1], chapter.paragraphs[0]], undefined, { root: BOOK_ROOT });
+    const afterReorder = parseChapterAnnotations((await getLocalFile(repoId, inBookRootPath(annotationsChapterPath("001-a"))))!.text!, "001-a");
     expect(afterReorder.ok && liveAnnotations(afterReorder.file).map((entry) => [entry.id, entry.paragraph])).toEqual([["a-1", "002-first"], ["a-2", "001-second"]]);
 
     const second = outcome.paragraphs.find((paragraph) => paragraph.path.endsWith("001-second.md"))!;
-    const current = (await getLocalFile(repoId, second.path))!.text!;
-    await renameParagraphWithCompanions("token", repo.owner, repo.repo, repo.branch, chapter.path, second, "chapters/001-a/001-the-bell.md", current, "Rename");
-    const afterRename = parseChapterAnnotations((await getLocalFile(repoId, annotationsChapterPath("001-a")))!.text!, "001-a");
+    const current = (await getLocalFile(repoId, inBookRootPath(second.path)))!.text!;
+    await renameParagraphWithCompanions("token", repo.owner, repo.repo, repo.branch, chapter.path, second, "chapters/001-a/001-the-bell.md", current, "Rename", { root: BOOK_ROOT });
+    const afterRename = parseChapterAnnotations((await getLocalFile(repoId, inBookRootPath(annotationsChapterPath("001-a"))))!.text!, "001-a");
     expect(afterRename.ok && liveAnnotations(afterRename.file).map((entry) => [entry.id, entry.paragraph])).toEqual([["a-1", "002-first"], ["a-2", "001-the-bell"]]);
   });
 });

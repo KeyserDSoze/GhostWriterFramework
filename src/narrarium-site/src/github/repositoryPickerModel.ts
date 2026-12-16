@@ -59,7 +59,7 @@ export function filterRepositories(items: readonly PickerRepository[], query: st
   return ranked.sort((left, right) => left.rank - right.rank || left.index - right.index).map((entry) => entry.item);
 }
 
-/** What the repository that was picked holds: a Narrarium book (it has `book.md` at its root), nothing at all, or something else. */
+/** What the repository that was picked holds: a Narrarium project (it has `project.md` at its root), nothing at all, or something else. */
 export type ExistingState = "book" | "empty" | "other";
 
 export type PickerContext = "add" | "attach";

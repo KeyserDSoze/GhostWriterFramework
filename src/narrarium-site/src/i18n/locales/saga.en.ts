@@ -129,7 +129,6 @@ const sagaEn = {
         newPlaceholder: "Marta",
         createSubmit: "Create the book",
         creating: "Creating the book…",
-        legacy: "This saga is a repository of its own (the old format): books cannot be added to it here. A saga made now lives in a project together with its books.",
       },
       issues: {
         title: "What does not match",

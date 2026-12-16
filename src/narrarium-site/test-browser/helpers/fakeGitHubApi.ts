@@ -2,7 +2,7 @@ import { vi } from "vitest";
 
 /**
  * A small api.github.com for the repository picker: the user's repositories and an organization's, the installations of the app and what each lists, what a
- * repository holds (`book.md`, a branch), and whether a name is taken. It replaces the global `fetch` (Octokit uses it too), so nothing reaches the network
+ * repository holds (`project.md`, a branch), and whether a name is taken. It replaces the global `fetch` (Octokit uses it too), so nothing reaches the network
  * and no token is read. Every request is kept in `calls`, with the path and the token it carried.
  */
 
@@ -15,7 +15,7 @@ export interface FakeApiRepository {
   description?: string;
   archived?: boolean;
   branch?: string;
-  /** What it holds: a Narrarium book of the old layout (`book.md`), a project (`project.md`, given by `projectMd`), nothing, or other files. Default: a book. */
+  /** What it holds: a Narrarium project (`project.md`, given by `projectMd`, empty when the test gives none; `book` and `project` are the same), nothing, or other files. Default: a book (a project). */
   holds?: "book" | "project" | "empty" | "other";
   /** The text of its `project.md`, served raw when it holds a project. */
   projectMd?: string;
@@ -96,9 +96,7 @@ export function installFakeGitHubApi(options: FakeApiOptions = {}) {
       return json({ total_count: items.length, repositories: result.slice }, 200, result.headers);
     }
     const project = /^\/repos\/([^/]+)\/([^/]+)\/contents\/project\.md$/.exec(path);
-    if (project) { const found = find(project[1], project[2]); return found?.holds === "project" ? new Response(found.projectMd ?? "", { status: 200, headers: { "content-type": "application/vnd.github.raw" } }) : json({ message: "Not Found" }, 404); }
-    const contents = /^\/repos\/([^/]+)\/([^/]+)\/contents\/book\.md$/.exec(path);
-    if (contents) { const found = find(contents[1], contents[2]); return found && (found.holds ?? "book") === "book" ? json({ name: "book.md" }) : json({ message: "Not Found" }, 404); }
+    if (project) { const found = find(project[1], project[2]); return found && ["book", "project", undefined].includes(found.holds) ? new Response(found.projectMd ?? "", { status: 200, headers: { "content-type": "application/vnd.github.raw" } }) : json({ message: "Not Found" }, 404); }
     const ref = /^\/repos\/([^/]+)\/([^/]+)\/git\/ref\/heads\/.+$/.exec(path);
     if (ref) { const found = find(ref[1], ref[2]); return found && (found.holds ?? "book") !== "empty" ? json({ object: { sha: "a".repeat(40) } }) : json({ message: "Git Repository is empty." }, 409); }
     const named = /^\/repos\/([^/]+)\/([^/]+)$/.exec(path);

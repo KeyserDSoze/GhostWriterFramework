@@ -28,11 +28,6 @@ export function sagaOfBook(books: readonly BookEntry[], book: Pick<BookEntry, "s
   return isSagaEntry(saga) ? saga : undefined;
 }
 
-/** The books the library says belong to a saga (its cache: the saga's manifest is the truth). */
-export function cachedVolumes(books: readonly BookEntry[], sagaId: string): BookEntry[] {
-  return books.filter((entry) => !isSagaEntry(entry) && entry.sagaId === sagaId);
-}
-
 /** The page of a saga. */
 export function sagaPageHref(sagaId: string): string {
   return `/app/books/${sagaId}/saga`;

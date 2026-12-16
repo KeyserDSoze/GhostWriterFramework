@@ -123,19 +123,19 @@ describe("what a repository holds", () => {
     expect(await inspectRepository("ghp_x", target)).toBe("book");
     expect(calls).toHaveLength(1);
   });
-  it("is still a book when only book.md is at its root (a repository of the old layout)", async () => {
-    reply((url) => (has(url, "project.md") ? { status: 404 } : has(url, "book.md") ? { body: { name: "book.md" } } : { status: 500 }));
-    expect(await inspectRepository("ghp_x", target)).toBe("book");
-    expect(calls).toHaveLength(2);
+  it("is something else, not a book, when only book.md is at its root: a repository of the old layout was never migrated, and only project.md is looked for", async () => {
+    reply((url) => (has(url, "project.md") ? { status: 404 } : { body: { object: { sha: "a" } } }));
+    expect(await inspectRepository("ghp_x", target)).toBe("other");
+    expect(calls.some((call) => call.url.endsWith("/contents/book.md"))).toBe(false);
   });
-  it("is empty when there is no project.md, no book.md and no branch", async () => {
-    reply((url) => (has(url, "project.md") || has(url, "book.md") ? { status: 404, body: { message: "This repository is empty." } } : { status: 409, body: { message: "Git Repository is empty." } }));
+  it("is empty when there is no project.md and no branch", async () => {
+    reply((url) => (has(url, "project.md") ? { status: 404, body: { message: "This repository is empty." } } : { status: 409, body: { message: "Git Repository is empty." } }));
     expect(await inspectRepository("ghp_x", target)).toBe("empty");
   });
-  it("is something else when it has a branch but no project.md or book.md", async () => {
-    reply((url) => (has(url, "project.md") || has(url, "book.md") ? { status: 404 } : { body: { object: { sha: "a" } } }));
+  it("is something else when it has a branch but no project.md", async () => {
+    reply((url) => (has(url, "project.md") ? { status: 404 } : { body: { object: { sha: "a" } } }));
     expect(await inspectRepository("ghp_x", target)).toBe("other");
-    expect(calls[2].url).toBe("/repos/ada/book/git/ref/heads/main");
+    expect(calls[1].url).toBe("/repos/ada/book/git/ref/heads/main");
   });
   it("passes a refusal on instead of guessing", async () => {
     reply(() => ({ status: 403, body: { message: "Resource not accessible" } }));

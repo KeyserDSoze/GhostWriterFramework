@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowLeftRight, Loader2, Lock, Plus, Wand2, X } from "lucide-react";
@@ -367,7 +367,7 @@ export function WorkspaceDocPage() {
     ghostwriter: effectiveGhostwriter,
     ghostwriterLabel: effectiveGhostwriterLabel,
     ghostwriterInherited: !explicitGhostwriter,
-    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
+    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, root: bookRoot(book), branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
   });
   useRegisterProseEditor(bodyRef, {
     improve: (s) => proseAssist.improve(s),
@@ -389,7 +389,7 @@ export function WorkspaceDocPage() {
   // Merge draft + final (paragraph draft workspace only).
   const finalBodyRef = useRef("");
   const merge = useMergeDraftFinal({
-    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
+    buildSource: () => (book && structure && chapter && token ? { token, owner: book.owner, repo: book.repo, root: bookRoot(book), branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() } : null),
     getDraftBody: () => body,
     getFinalBody: () => finalBodyRef.current,
     getDraftFrontmatter: () => buildFrontmatter(entries, "").replace(/\n*$/, "\n"),
@@ -602,7 +602,7 @@ export function WorkspaceDocPage() {
         token,
         owner: book.owner,
         repo: book.repo,
-        root: book.root,
+        root: bookRoot(book),
         branch,
         chapterSlug: chapter.slug,
         chapterPath: chapter.path,
@@ -679,7 +679,7 @@ export function WorkspaceDocPage() {
     if (!book || !token || !structure || !chapter || !paragraph) return;
     setScriptGenLoading(true);
     try {
-      const src: PipelineSource = { token, owner: book.owner, repo: book.repo, root: book.root, branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() };
+      const src: PipelineSource = { token, owner: book.owner, repo: book.repo, root: bookRoot(book), branch, settings, structure, chapter, paragraph: paragraph ?? undefined, accountScope: localWorkspaceScope() };
       const load = (p?: string) => p ? loadFileContent(token, book.owner, book.repo, inBook(book, p), branch).then(stripFrontmatter).catch(() => "") : Promise.resolve("");
       const prose = (await load(paragraph.draftPath)) || (await load(paragraph.path));
       if (!prose.trim()) { toast({ title: t("script.noProse") }); return; }
@@ -700,7 +700,7 @@ export function WorkspaceDocPage() {
     const bookRef = book;
     const chapterRef = chapter;
     const currentPath = path;
-    const src: PipelineSource = { token, owner: bookRef.owner, repo: bookRef.repo, root: bookRef.root, branch, settings, structure, chapter: chapterRef, accountScope: localWorkspaceScope() };
+    const src: PipelineSource = { token, owner: bookRef.owner, repo: bookRef.repo, root: bookRoot(bookRef), branch, settings, structure, chapter: chapterRef, accountScope: localWorkspaceScope() };
     const loadProse = async (p?: string) => (p ? loadFileContent(token, bookRef.owner, bookRef.repo, inBook(bookRef, p), branch).then(stripFrontmatter).catch(() => "") : "");
 
     useGenerateDiffStore.getState().start(async () => {

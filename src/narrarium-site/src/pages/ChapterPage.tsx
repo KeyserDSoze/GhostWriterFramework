@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { inBook } from "@/repository/bookLocator";
+import { inBook , bookRoot } from "@/repository/bookLocator";
 import { newUid } from "narrarium-engine";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -250,7 +250,7 @@ export function ChapterPage() {
         chapter.paragraphs,
         pendingReorder,
         `Reorder paragraphs in ${chapter.slug}`,
-        { root: book.root },
+        { root: bookRoot(book) },
       );
       const updated = outcome.paragraphs;
       if (outcome.canonical?.warningCount) toast({ title: t("common.saved"), description: outcome.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
@@ -301,7 +301,7 @@ export function ChapterPage() {
         chapter.paragraphs,
         remaining,
         `Delete paragraph ${toDelete.paragraph.number}: ${toDelete.paragraph.title}`,
-        { expectedRemoteHeadSha: toDelete.expectedRemoteHeadSha, expectedParagraphHashes: { [toDelete.paragraph.path]: toDelete.expectedCurrentHash }, root: book.root },
+        { expectedRemoteHeadSha: toDelete.expectedRemoteHeadSha, expectedParagraphHashes: { [toDelete.paragraph.path]: toDelete.expectedCurrentHash }, root: bookRoot(book) },
       );
       const updated = outcome.paragraphs;
       if (outcome.canonical?.warningCount) toast({ title: t("common.saved"), description: outcome.canonical.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") });
@@ -394,7 +394,7 @@ export function ChapterPage() {
     if (!book || !chapter) return;
     try {
       if (kind === "draft") {
-        await createParagraphDraftArtifact(token, book.owner, book.repo, branch, { root: book.root,
+        await createParagraphDraftArtifact(token, book.owner, book.repo, branch, { root: bookRoot(book),
           chapterSlug: chapter.slug,
           number: Number(paragraph.number),
           title: paragraph.title,
@@ -410,7 +410,7 @@ export function ChapterPage() {
         });
         toast({ title: result.changed ? t("chapter.scriptCreatedFor", { title: paragraph.title }) : t("chapter.scriptAlreadyExists", { title: paragraph.title }), description: result.warningCount ? result.checks.filter((check) => check.severity === "warning").map((check) => check.message).join("\n") : undefined });
       } else {
-        await createParagraphEvaluationArtifact(token, book.owner, book.repo, branch, { root: book.root,
+        await createParagraphEvaluationArtifact(token, book.owner, book.repo, branch, { root: bookRoot(book),
           chapterSlug: chapter.slug,
           paragraphPath: paragraph.path,
         });

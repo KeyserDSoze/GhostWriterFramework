@@ -345,7 +345,7 @@ async function fetchFrontmatterMetadata(
   return result;
 }
 
-/** `root` is the folder of the book in its repository (`""`: the repository is the book): the structure holds book-relative paths, whatever the root. */
+/** `root` is the folder of the book in its repository (`""` reads the whole tree as one book: what the structure tests seed): the structure holds book-relative paths. */
 export async function loadBookStructure(
   token: string,
   owner: string,

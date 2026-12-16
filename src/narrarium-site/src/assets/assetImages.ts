@@ -113,7 +113,7 @@ export async function saveAssetMarkdown(input: {
   token: string;
   owner: string;
   repo: string;
-  root?: string;
+  root: string;
   branch: string;
   path: string;
   content: string;
@@ -125,7 +125,7 @@ export async function saveAssetBundle(input: {
   token: string;
   owner: string;
   repo: string;
-  root?: string;
+  root: string;
   branch: string;
   markdownPath: string;
   markdown: string;
@@ -147,7 +147,7 @@ export async function loadExistingAssetImage(input: {
   token: string;
   owner: string;
   repo: string;
-  root?: string;
+  root: string;
   branch: string;
   target: AssetTarget;
 }): Promise<ExistingAssetImage | null> {

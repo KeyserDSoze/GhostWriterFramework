@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { inBook } from "@/repository/bookLocator";
 import {
   createFileIfAbsent,
   createOrUpdateTextFile,
@@ -72,7 +73,7 @@ describe("a book linked to GitHub, with its working copy on this device", () => 
     const network = blockNetwork();
     const linked = await createLinkedBookClone({ token: "ghp_real_token", files });
 
-    await expect(readFileWithSha(linked.token, linked.book.owner, linked.book.repo, linked.branch, "audit/book.md")).rejects.toMatchObject(notFound);
+    await expect(readFileWithSha(linked.token, linked.book.owner, linked.book.repo, linked.branch, inBook(linked.book, "audit/book.md"))).rejects.toMatchObject(notFound);
     await expect(loadFileContent(linked.token, linked.book.owner, linked.book.repo, "plot.md", linked.branch)).rejects.toMatchObject(notFound);
     await expect(optionalBinaryFileContent(linked.token, linked.book.owner, linked.book.repo, "assets/book/cover.webp", linked.branch)).resolves.toBeNull();
     await expect(loadAuditReport({ token: linked.token, book: linked.book, branch: linked.branch, structure: linked.structure, target: { scope: "book", bookId: linked.book.id } })).resolves.toBeNull();
@@ -126,8 +127,8 @@ describe("a GitHub book without a credential", () => {
     const network = blockNetwork();
     const linked = await createLinkedBookWithoutCredential({ files });
 
-    expect((await readFileWithSha(linked.token, linked.book.owner, linked.book.repo, linked.branch, "book.md")).content).toContain("A linked book.");
-    await expect(readFileWithSha(linked.token, linked.book.owner, linked.book.repo, linked.branch, "audit/book.md")).rejects.toMatchObject(notFound);
+    expect((await readFileWithSha(linked.token, linked.book.owner, linked.book.repo, linked.branch, inBook(linked.book, "book.md"))).content).toContain("A linked book.");
+    await expect(readFileWithSha(linked.token, linked.book.owner, linked.book.repo, linked.branch, inBook(linked.book, "audit/book.md"))).rejects.toMatchObject(notFound);
     await expect(optionalBinaryFileContent(linked.token, linked.book.owner, linked.book.repo, "assets/book/cover.webp", linked.branch)).resolves.toBeNull();
     await expect(loadAuditReport({ token: linked.token, book: linked.book, branch: linked.branch, structure: linked.structure, target: { scope: "book", bookId: linked.book.id } })).resolves.toBeNull();
     expect(linked.structure.chapters.map((chapter) => chapter.slug)).toEqual(["001-the-gate"]);
