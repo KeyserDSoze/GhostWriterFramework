@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.182.0",
+    "date": "2026-12-16",
+    "en": {
+      "title": "The Copilot creates and manages projects, sagas and volumes; the old repository layout is gone",
+      "summary": "The Copilot can now create a saga with its first volume in one confirmation, add and remove volumes and rename books and sagas, using the same functions as the pages. Every repository is a project; a repository with a book at its root is refused with a clear message and a way to re-clone. The server's update history says why an install failed.",
+      "changes": [
+        "Copilot: «a saga with its first volume» becomes one card that creates the project, the saga and the book together; it can also add a book or a saga to a project, add an existing book to a saga, rename a book or a saga, and take a volume out (the book and its files stay). New read tools list projects, books and sagas. Everything it creates in a project takes the project's language.",
+        "Adding a book or a saga to an existing project takes the project's language, not the language of the interface; the forms keep what you typed when an operation fails, and removing a project card or a shared local copy says it applies to every book and saga of the project and lists them.",
+        "The app, the personal server and every package now read only the project layout. A repository with a book at its root and no project.md is refused with a clear message instead of being opened; the repository status offers the re-clone from GitHub. The old cross-repository saga linking and the migration code are removed.",
+        "Personal server: when an update fails at npm install, the update history shows npm's own error (for example a 404 for a file published a moment ago); that 404 is retried once after a minute. The server also refuses to host a GitHub book that is not a project.",
+        "Conversation export, the agent instructions and the example book describe and use the project layout; with several books and no NARRARIUM_BOOK the export stops with a message instead of writing at the root."
+      ]
+    },
+    "it": {
+      "title": "Il Copilot crea e gestisce progetti, saghe e volumi; il vecchio layout dei repository non c'è più",
+      "summary": "Il Copilot ora crea una saga con il suo primo volume in una sola conferma, aggiunge e toglie volumi e rinomina libri e saghe, con le stesse funzioni delle pagine. Ogni repository è un progetto; un repository con un libro alla radice viene rifiutato con un messaggio chiaro e la possibilità di riclonare. La cronologia degli aggiornamenti del server dice perché un'installazione è fallita.",
+      "changes": [
+        "Copilot: «una saga con il primo volume» diventa una sola scheda che crea insieme progetto, saga e libro; può anche aggiungere un libro o una saga a un progetto, aggiungere un libro esistente a una saga, rinominare un libro o una saga e togliere un volume (il libro e i suoi file restano). Nuovi strumenti di lettura elencano progetti, libri e saghe. Tutto ciò che crea in un progetto prende la lingua del progetto.",
+        "Aggiungere un libro o una saga a un progetto esistente prende la lingua del progetto e non quella dell'interfaccia; i moduli tengono quanto scritto quando un'operazione fallisce, e togliere una scheda di progetto o una copia locale condivisa dice che vale per tutti i libri e le saghe del progetto e li elenca.",
+        "L'app, il server personale e tutti i pacchetti ora leggono solo il layout progetto. Un repository con un libro alla radice e senza project.md viene rifiutato con un messaggio chiaro invece di essere aperto; lo stato del repository offre il reclone da GitHub. Il vecchio collegamento di saghe tra repository diversi e il codice di migrazione sono stati rimossi.",
+        "Server personale: quando un aggiornamento fallisce a npm install, la cronologia mostra l'errore di npm (per esempio un 404 per un file pubblicato un attimo prima); quel 404 viene riprovato una volta dopo un minuto. Il server rifiuta anche di ospitare un libro GitHub che non è un progetto.",
+        "L'esportazione delle conversazioni, le istruzioni per gli agenti e il libro d'esempio descrivono e usano il layout progetto; con più libri e senza NARRARIUM_BOOK l'esportazione si ferma con un messaggio invece di scrivere alla radice."
+      ]
+    }
+  },
+  {
     "version": "0.181.1",
     "date": "2026-12-15",
     "en": {
