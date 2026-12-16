@@ -14,6 +14,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { DEFAULT_SETTINGS } from "@/types/settings";
 import { judgedPlan } from "./helpers/autopilotFixtures";
 import { seedRun } from "./helpers/autopilotBand";
+import { projectFilesOf } from "./helpers/projectTree";
 import { putCleanLocalFile } from "./helpers/localRepositorySeed";
 import { GITHUB_BOOK, LOCAL_BOOK, t } from "./helpers/quickCommands";
 
@@ -36,7 +37,7 @@ async function seedWorkingCopy(book = LOCAL_BOOK, extra: Record<string, string> 
     files[`chapters/${slugOf(chapter)}/chapter.md`] = `---\ntype: chapter\n---\nNotes of chapter ${chapter}.`;
     for (let scene = 1; scene <= scenesOf(chapter); scene += 1) files[scenePath(chapter, scene)] = sceneBody(chapter, scene);
   }
-  for (const [path, text] of Object.entries(files)) await putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: new TextEncoder().encode(text).length });
+  for (const [path, text] of Object.entries(projectFilesOf(files))) await putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: new TextEncoder().encode(text).length });
 }
 
 const round = (director: number, patch: Partial<ChapterRound> = {}): ChapterRound => ({ director, accepted: 0, rejected: 0, ...patch });

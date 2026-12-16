@@ -33,6 +33,7 @@ import { listUnpushedLocalCommits, putLocalRepository, removeLocalRepository } f
 import { captureRepositoryOperationScope } from "@/repository/repositoryOperationScope";
 import { useAuthStore } from "@/store/authStore";
 import type { BookEntry } from "@/types/settings";
+import { BOOK_ENTRY_FIELDS, projectFilesOf } from "./helpers/projectTree";
 import { putCleanLocalFile } from "./helpers/localRepositorySeed";
 import { polyfillRadix } from "./helpers/radix";
 import { accessibilityProblems } from "./helpers/a11y";
@@ -509,7 +510,7 @@ describe("the Constitution and the page's single Save", () => {
 });
 
 describe("the Constitution on the book's local working copy", () => {
-  const book: BookEntry = { id: "book-constitution", owner: "owner", repo: "constitution", name: "The Glass Harbor", tokenIndex: null, addedAt: "2026-11-21T00:00:00.000Z" };
+  const book: BookEntry = { id: "book-constitution", owner: "owner", repo: "constitution", ...BOOK_ENTRY_FIELDS, name: "The Glass Harbor", tokenIndex: null, addedAt: "2026-11-21T00:00:00.000Z" };
   let repoId = "";
 
   afterEach(async () => {
@@ -523,7 +524,7 @@ describe("the Constitution on the book's local working copy", () => {
     const scope = captureRepositoryOperationScope();
     const repo = await putLocalRepository({ bookId: book.id, owner: book.owner, repo: book.repo, branch: "main", defaultBranch: "main", remoteHeadSha: "head", clonedAt: "2026-11-21T00:00:00.000Z", cloneComplete: true }, scope);
     repoId = repo.id;
-    for (const [path, text] of Object.entries(bookFiles())) await putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: new TextEncoder().encode(text).length });
+    for (const [path, text] of Object.entries(projectFilesOf(bookFiles()))) await putCleanLocalFile({ repoId: repo.id, path, kind: "text", text, size: new TextEncoder().encode(text).length });
     const source = browserOutlineSource(book, "main");
     render(<ConstitutionSection source={source} refreshKey="0" language="en" />);
     await ready();

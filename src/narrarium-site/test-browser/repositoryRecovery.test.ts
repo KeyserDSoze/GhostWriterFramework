@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { BOOK_ROOT, PROJECT_BLOB_SHA, PROJECT_MD, PROJECT_TREE_ENTRY } from "./helpers/projectTree";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 // «Take GitHub's version» as a recovery: the steps it tells, the downloads several at a time without the files that are already here, a stop before the replacement,
@@ -25,7 +26,7 @@ import { RepositoryError } from "@/repository/repositoryError";
 
 const FILES = 400;
 const target = { bookId: "book", owner: "owner", repo: "repo", branch: "main" };
-const book = { id: "book", owner: "owner", repo: "repo" } as never;
+const book = { id: "book", owner: "owner", repo: "repo", root: BOOK_ROOT } as never;
 let identity = "";
 let repoId = "";
 
@@ -48,8 +49,9 @@ async function diverged() {
   const meta = await putLocalRepository({ ...target, defaultBranch: "main", remoteHeadSha: "old-head", clonedAt: new Date().toISOString(), cloneComplete: true }, scope);
   repoId = meta.id;
   for (let index = 0; index < FILES; index += 1) await putCleanLocalFile({ repoId, path: `chapters/${String(index).padStart(3, "0")}.md`, kind: "text", text: `chapter ${index}\n`, baseSha: `blob-${index}`, size: 12 }, scope);
+  await putCleanLocalFile({ repoId, path: "project.md", kind: "text", text: PROJECT_MD, baseSha: PROJECT_BLOB_SHA, size: PROJECT_MD.length }, scope);
   await writeLocalText(repoId, "chapters/001.md", "an edit made on this device\n", scope);
-  const remote = Array.from({ length: FILES }, (_, index) => ({ type: "blob", path: `chapters/${String(index).padStart(3, "0")}.md`, sha: index >= 100 && index < 112 ? `new-${index}` : `blob-${index}`, size: 12 }));
+  const remote = [PROJECT_TREE_ENTRY, ...Array.from({ length: FILES }, (_, index) => ({ type: "blob", path: `chapters/${String(index).padStart(3, "0")}.md`, sha: index >= 100 && index < 112 ? `new-${index}` : `blob-${index}`, size: 12 }))];
   octokit.getRef.mockResolvedValue({ data: { object: { sha: "new-head" } } });
   octokit.getCommit.mockImplementation(async ({ commit_sha }: { commit_sha: string }) => ({ data: { tree: { sha: `tree-of-${commit_sha}` } } }));
   octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: remote } });
@@ -64,7 +66,7 @@ function makeRun() {
 
 const reclone = (run: RecoveryRun) => run.execute((recovery) => recloneLocalWorkingCopy({ bookId: "book", book, token: "token", accountIdentity: identity, branch: "main", signal: recovery.signal, recovery }));
 
-function blobAnswer(sha: string) { return { data: { encoding: "base64", content: btoa(`remote text of ${sha}\n`) } }; }
+function blobAnswer(sha: string) { return { data: { encoding: "base64", content: btoa(sha === PROJECT_BLOB_SHA ? PROJECT_MD : `remote text of ${sha}\n`) } }; }
 
 test("re-clones a 400-file copy: downloads only what differs, several at a time, tells every step, keeps the old copy as a safety copy", async () => {
   await diverged();
@@ -80,24 +82,24 @@ test("re-clones a 400-file copy: downloads only what differs, several at a time,
   const { run, published } = makeRun();
   const result = await reclone(run);
 
-  // 12 files changed on GitHub and the edited one is downloaded again (its base is GitHub's own blob): 13 requests, not 400.
+  // (project.md is in both copies and unchanged.) 12 files changed on GitHub and the edited one is downloaded again (its base is GitHub's own blob): 13 requests, not 400.
   expect(octokit.getBlob).toHaveBeenCalledTimes(13);
   expect(peak).toBeGreaterThan(1);
   expect(peak).toBeLessThanOrEqual(6);
   expect(result.meta.remoteHeadSha).toBe("new-head");
   const files = await listAllLocalFiles(repoId);
-  expect(files).toHaveLength(FILES);
+  expect(files).toHaveLength(FILES + 1);
   expect(files.every((file) => file.status === "clean" && !file.committed)).toBe(true);
   expect(files.find((file) => file.path === "chapters/001.md")?.text).toBe("remote text of blob-1\n");
   expect(files.find((file) => file.path === "chapters/105.md")?.text).toBe("remote text of new-105\n");
-  expect(await countLocalFiles(repoId)).toBe(FILES);
+  expect(await countLocalFiles(repoId)).toBe(FILES + 1);
   const safety = await listLocalRecoverySnapshots(repoId, identity);
   expect(safety).toHaveLength(1);
   expect(safety[0].files.find((file) => file.path === "chapters/001.md")?.text).toBe("an edit made on this device\n");
 
   const { view } = run.snapshot();
   expect(view.state).toBe("succeeded");
-  expect(view.facts).toMatchObject({ localFiles: FILES, remoteFiles: FILES, unchangedFiles: FILES - 13 });
+  expect(view.facts).toMatchObject({ localFiles: FILES + 1, remoteFiles: FILES + 1, unchangedFiles: FILES + 1 - 13 });
   expect(view.steps.find((step) => step.id === "transfer")).toMatchObject({ done: 13, total: 13 });
   const order = published.map((entry) => entry.view.steps.find((step) => step.status === "current")?.id).filter((id, index, all) => id && id !== all[index - 1]);
   expect(order).toEqual(["prepare", "list", "transfer", "replace", "verify"]);
@@ -108,7 +110,7 @@ test("re-clones a 400-file copy: downloads only what differs, several at a time,
 test("a 500 on the 60th file fails the step, stops the other downloads, and leaves this device exactly as it was", async () => {
   await diverged();
   // Make every file different on GitHub so that all 400 have to be downloaded.
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: Array.from({ length: FILES }, (_, index) => ({ type: "blob", path: `chapters/${String(index).padStart(3, "0")}.md`, sha: `other-${index}`, size: 12 })) } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, ...Array.from({ length: FILES }, (_, index) => ({ type: "blob", path: `chapters/${String(index).padStart(3, "0")}.md`, sha: `other-${index}`, size: 12 }))] } });
   let calls = 0;
   octokit.getBlob.mockImplementation(async ({ file_sha }: { file_sha: string }) => {
     calls += 1;
@@ -134,7 +136,7 @@ test("a 500 on the 60th file fails the step, stops the other downloads, and leav
 
 test("a retry after the failure keeps the files already downloaded and asks GitHub only for the rest", async () => {
   await diverged();
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: Array.from({ length: 50 }, (_, index) => ({ type: "blob", path: `chapters/${String(index).padStart(3, "0")}.md`, sha: `other-${index}`, size: 12 })) } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, ...Array.from({ length: 50 }, (_, index) => ({ type: "blob", path: `chapters/${String(index).padStart(3, "0")}.md`, sha: `other-${index}`, size: 12 }))] } });
   let failing = true;
   const asked: string[] = [];
   octokit.getBlob.mockImplementation(async ({ file_sha }: { file_sha: string }) => {
@@ -154,12 +156,12 @@ test("a retry after the failure keeps the files already downloaded and asks GitH
   // The second attempt downloads only what the first did not bring (at most the failed file and the ones not started).
   expect(asked.length).toBeLessThanOrEqual(50 - 30 + 6);
   expect(asked.length).toBeLessThan(50);
-  expect(await countLocalFiles(repoId)).toBe(50);
+  expect(await countLocalFiles(repoId)).toBe(51);
 });
 
 test("a stop during the download changes nothing and is the person's, not a failure", async () => {
   await diverged();
-  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: Array.from({ length: FILES }, (_, index) => ({ type: "blob", path: `chapters/${String(index).padStart(3, "0")}.md`, sha: `other-${index}`, size: 12 })) } });
+  octokit.getTree.mockResolvedValue({ data: { truncated: false, tree: [PROJECT_TREE_ENTRY, ...Array.from({ length: FILES }, (_, index) => ({ type: "blob", path: `chapters/${String(index).padStart(3, "0")}.md`, sha: `other-${index}`, size: 12 }))] } });
   const { run } = makeRun();
   octokit.getBlob.mockImplementation(async ({ file_sha }: { file_sha: string }) => {
     if (file_sha === "other-20") run.cancel();
