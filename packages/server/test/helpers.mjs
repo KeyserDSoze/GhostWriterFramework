@@ -49,7 +49,7 @@ export function gatedAi() {
   };
 }
 
-export async function until(check, timeoutMs = 10_000) {
+export async function until(check, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();

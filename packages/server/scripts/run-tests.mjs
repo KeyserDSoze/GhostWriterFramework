@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const SERIAL = ["github-conflicts.test.mjs", "rollback.test.mjs", "supervisor.test.mjs", "update-history.test.mjs", "update-verification.test.mjs"];
+const SERIAL = ["github-conflicts.test.mjs", "publish-every.test.mjs", "rollback.test.mjs", "supervisor.test.mjs", "update-history.test.mjs", "update-verification.test.mjs"];
 const REPORTER = pathToFileURL(fileURLToPath(new URL("./failed-files-reporter.mjs", import.meta.url))).href;
 // What node shows when no reporter is named (Node 22: TAP when the output is not a terminal; later versions: spec), kept as it was.
 const SHOWN = Number(process.versions.node.split(".")[0]) >= 23 || process.stdout.isTTY ? "spec" : "tap";

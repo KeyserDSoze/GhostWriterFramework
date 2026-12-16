@@ -17,7 +17,7 @@ import { fakeAi, startOf } from "./hold.mjs";
 const { GitRepository } = testing;
 const remove = (...directories) => Promise.all(directories.map((directory) => rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })));
 const temporary = (prefix) => mkdtemp(path.join(os.tmpdir(), prefix));
-const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-C", cwd, ...args], { encoding: "utf8" }).trim();
+const git = (cwd, ...args) => execFileSync("git", ["-c", "core.autocrlf=false", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-C", cwd, ...args], { encoding: "utf8" }).trim();
 const GITHUB = { kind: "github", owner: "me", repo: "project", branch: "main" };
 const TOKEN = "ghp_projectLayoutTestToken0123456789";
 const exists = (file) => stat(file).then(() => true, () => false);
