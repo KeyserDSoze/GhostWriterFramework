@@ -85,7 +85,7 @@ import { recordMissingParticipation } from "./participation.js";
 import { blockersText, readerStanding } from "./review-readers.js";
 import { SCENES_PER_CHAPTER, batchesNamed, firstMissingChapter, importedChapters, isExtensionNote, nextPlanBatch, planRange, revisionBatchStarts, sceneFile, scenesForChapter, type TaskDescriptor } from "./planner.js";
 import { chapterWritingContext, designLines, type ChapterWritingContext, type WritingContextKind } from "./writing-context.js";
-import { authorChoicesMessage, markChoiceHandled, parseChoiceCheckpoint, readAuthorChoiceQuestions } from "./author-choices.js";
+import { authorChoicesMessage, markChoiceHandled, readAuthorChoiceQuestions, type ChoiceCheckpoint } from "./author-choices.js";
 import {
   AUTHOR_CHOICES_TOOL,
   CHAPTER_REVIEW_TOOL,
@@ -2267,80 +2267,38 @@ async function runConsolidate(ctx: TaskContext): Promise<TaskResult> {
 
 // ─── The author's choices ───────────────────────────────────────────────────
 
+export interface EditorialChoicesInput {
+  checkpoint: ChoiceCheckpoint;
+  /** The unit the run works on, as a label («Chapter 3»), and its chapter when it has one. */
+  unit: string;
+  chapterNumber?: number;
+  /** The material of the run (what the Director knows of the book and of the unit), as sections of data. */
+  stable: Array<string | false | undefined>;
+  /** What changes from a round to the next: the round, the version under review, the Director's verdict. */
+  changing: Array<string | false | undefined>;
+  /** Where the run is, in words: «after the verdict of round 2, before round 3 begins». */
+  where: string;
+}
+
 /**
- * The director's questions for the author at a checkpoint (`options.authorChoices`), named by `task.progressKey` (`stage:trigger:chapter:round`). One call; the checkpoint is recorded as
- * handled in the same commit whatever comes of it, so that a restart or a retry never asks twice. A reply with no question leaves the run going; a reply that stays malformed after the
- * retry skips the checkpoint (and says so): the choices of the author never block the run by themselves.
+ * The Director's questions for the author at a checkpoint of an editorial run of the pilot (`options.authorChoices`; the checkpoint is named by `pilotCheckpoint`). One call, within the
+ * editorial step that finds the run at the checkpoint; the checkpoint is recorded as handled in the same commit whatever comes of it, so that a restart or a retry never asks twice. A reply with
+ * no question leaves the run going (`none`); a reply that stays malformed after the retry skips the checkpoint and says so (`skipped`): the choices of the author never block the run by themselves.
  */
-async function runAuthorChoices(ctx: TaskContext): Promise<TaskResult> {
-  const checkpoint = parseChoiceCheckpoint(ctx.task.progressKey);
-  if (!checkpoint) throw new Error("The step of the author's choices has no checkpoint.");
+export async function askEditorialChoices(ctx: TaskContext, input: EditorialChoicesInput): Promise<"asked" | "none" | "skipped"> {
+  const { checkpoint } = input;
   const italian = isItalian(ctx.language);
-  const plan = ctx.state.plan!;
-  const chapter = checkpoint.chapterNumber !== undefined ? plan.chapters.find((entry) => entry.number === checkpoint.chapterNumber) : undefined;
-  if (checkpoint.stage !== "planning" && !chapter) {
-    markChoiceHandled(ctx.state, checkpoint.key);
-    return { changes: [], summary: "Skipped: the chapter is not in the plan." };
-  }
-  const where = checkpoint.stage === "planning"
-    ? (checkpoint.trigger === "loop" ? "the plan, after a round of its review" : "the approved plan, before the book is begun")
-    : checkpoint.stage === "scripting" ? `the scenes of chapter ${chapter!.number}, before they are written` : checkpoint.trigger === "loop" ? `chapter ${chapter!.number}, after a round of its review` : `chapter ${chapter!.number}, before it is closed`;
-  const sections: Array<string | false | undefined> = [bookHeader(ctx), briefBlock(ctx), directorGuidance(ctx)];
-  const changing: Array<string | false | undefined> = [];
-  if (checkpoint.stage === "planning") {
-    const [design, view] = await Promise.all([readBody(ctx.store, STORY_DESIGN_FILE, 4000), authorOutline(ctx)]);
-    sections.push(
-      outlineBookSection(view),
-      design ? `STORY DESIGN:\n${design}` : "",
-      `CANON:\n${canonManifest(ctx.snapshot, { includeSecrets: true }) || "-"}`,
-      outlineListSection([...view.entries.values()], planFocus(plan), "AUTHOR'S OUTLINE (binding)"),
-      listSection("CHAPTER PLAN", outlineList(plan, { around: planFocus(plan) })),
-    );
-    changing.push(plan.revisionNotes.length ? `CHANGES THE DIRECTOR ASKED OF THE PLAN (not made yet):\n${bulletList(plan.revisionNotes)}` : "");
-  } else {
-    const current = chapter!;
-    const previous = plan.chapters.find((entry) => entry.number === current.number - 1);
-    const next = plan.chapters.find((entry) => entry.number === current.number + 1);
-    const [resume, secrets, writing] = await Promise.all([
-      storySoFar(ctx, current.number, 4000),
-      secretRules(ctx.store, ctx.snapshot, current.number),
-      writingContext(ctx, current.number, checkpoint.stage === "scripting" ? "scenes" : "review"),
-    ]);
-    sections.push(
-      chapterPlanBlock(current),
-      ...writing.sections,
-      previous ? `PREVIOUS CHAPTER: ${previous.number}. ${previous.title}${previous.summary ? ` — ${previous.summary}` : ""}` : "",
-      next ? `NEXT CHAPTER (to set up): ${next.number}. ${next.title}${next.summary ? ` — ${next.summary}` : ""}` : "",
-      resume ? `STORY SO FAR (before this chapter):\n${resume}` : "",
-      secrets ? `SECRETS AND REVEAL RULES (never put a secret in an option before its reveal):\n${secrets}` : "",
-    );
-    if (checkpoint.stage === "scripting") {
-      sections.push(`THE SCENES OF THE CHAPTER:\n${current.scenes.map((scene) => scenePlanBlock(scene, `SCENE ${scene.number}`)).join("\n\n")}`);
-    } else {
-      const review = ctx.state.review;
-      const source = await chapterSource(ctx, current);
-      const perScene = sceneLimit(ctx, Math.max(3000, Math.floor(60000 / Math.max(1, source.paragraphs.length))));
-      sections.push(`CHAPTER TEXT:\n${markedChapterText(source.paragraphs, perScene)}`);
-      if (review) {
-        const fixes = review.decisions.filter((decision) => decision.action === "accept" && decision.remediation).map((decision) => `${decision.sceneNumber ? `Scene ${decision.sceneNumber}: ` : ""}${decision.remediation}`);
-        changing.push(
-          `THE DIRECTOR'S REVIEW (round ${review.round}): ${review.verdict ?? "?"}${review.score !== undefined ? `, ${review.score}/10` : ""}${review.summary ? ` — ${review.summary}` : ""}`,
-          fixes.length ? `FIXES THE DIRECTOR ACCEPTED (about to be applied):\n${bulletList(fixes)}` : "",
-        );
-      }
-    }
-  }
-  const prompt = stableFirst(sections, changing, request([
-    `You stand in for the author. At this checkpoint (${where}) decide whether there are plot choices the AUTHOR should make: forks that can change the story (who dies, who knows what, the shape of a reveal, the way a scene turns, what a character chooses), not matters of taste or wording that you settle yourself.`,
+  const prompt = stableFirst([bookHeader(ctx), ...input.stable, authorRules(ctx, false)], input.changing, request([
+    `You stand in for the author. At this checkpoint (${input.where}) decide whether there are plot choices the AUTHOR should make: forks that can change the story (who dies, who knows what, the shape of a reveal, the way a scene turns, what a character chooses), not matters of taste or wording that you settle yourself. Judge them on the unit in front of you (${input.unit}), its current version and your own verdict.`,
     `Ask 0 to ${AUTHOR_CHOICE_QUESTIONS} questions, only for the turns that matter. When you see no fork that can change the story, return an empty list: nothing is asked and the book goes on.`,
     "For each question give ready answers: exactly one recommended (what you really think is best for this book), and at least two more, that are either very valid options or really out-of-the-box ones that think outside the schemes (mark those bold). Each with a one-sentence rationale. Do not offer a free-text option: the author can always write one.",
     "Never contradict the author's rules or a locked decision, and never ask what they already settle. The questions and answers are for the author, who knows the secrets: but never describe a reveal as having happened before its chapter.",
     "Return an empty list if the material gives you nothing real to ask.",
-    authorRules(ctx, false),
+    `Write everything in ${languageName(ctx.language)}, the language of the book.`,
   ]));
   const response = await ctx.ai({
     capability: AI_CAPABILITIES.director,
-    label: `autopilot:author-choices:${checkpoint.stage}${chapter ? `:${chapter.number}` : ""}`,
+    label: `autopilot:author-choices:${checkpoint.stage}${input.chapterNumber !== undefined ? `:${input.chapterNumber}` : ""}`,
     system: directorSystemPrompt(ctx.director, ctx.language),
     user: prompt.user,
     cacheBreak: prompt.cacheBreak,
@@ -2356,26 +2314,28 @@ async function runAuthorChoices(ctx: TaskContext): Promise<TaskResult> {
   } catch (error) {
     if (!(error instanceof AiReplyRejectedError) || !ctx.rejectedBefore) throw error;
     markChoiceHandled(ctx.state, checkpoint.key);
-    ctx.insight("warning", italian ? "Le scelte del direttore per te sono saltate: la risposta è rimasta incompleta anche dopo un nuovo tentativo. L'autopilot prosegue." : "The director's choices for you were skipped: the reply stayed incomplete after a retry. The autopilot goes on.", error.message, { code: "authorChoicesSkipped", ...(chapter ? { chapterNumber: chapter.number } : {}) });
-    return { changes: [], summary: "Skipped (malformed reply)." };
+    ctx.insight("warning", italian ? "Le scelte del direttore per te sono saltate: la risposta è rimasta incompleta anche dopo un nuovo tentativo. L'autopilot prosegue." : "The director's choices for you were skipped: the reply stayed incomplete even after a new attempt. The autopilot goes on.", undefined, { code: "authorChoicesSkipped", ...(input.chapterNumber !== undefined ? { chapterNumber: input.chapterNumber } : {}) });
+    return "skipped";
   }
   markChoiceHandled(ctx.state, checkpoint.key);
   if (!read.questions.length) {
-    ctx.insight("info", italian ? "Il direttore non vede bivi che possano cambiare la storia: nessuna scelta per te." : "The director sees no fork that can change the story: no choice for you.", undefined, chapter ? { chapterNumber: chapter.number } : undefined);
-    return { changes: [], summary: "No choice to ask." };
+    ctx.insight("info", italian ? "Il direttore non vede bivi che possano cambiare la storia: nessuna scelta per te." : "The director sees no fork that can change the story: no choice for you.", undefined, input.chapterNumber !== undefined ? { chapterNumber: input.chapterNumber } : undefined);
+    return "none";
   }
   ctx.state.authorChoices = {
     id: `choices-${ctx.now().getTime()}`,
     stage: checkpoint.stage,
     trigger: checkpoint.trigger,
     checkpoint: checkpoint.key,
-    ...(checkpoint.chapterNumber !== undefined ? { chapterNumber: checkpoint.chapterNumber } : {}),
+    runId: checkpoint.runId,
+    unit: input.unit,
+    ...(input.chapterNumber !== undefined ? { chapterNumber: input.chapterNumber } : {}),
     ...(checkpoint.round !== undefined ? { round: checkpoint.round } : {}),
     questions: read.questions,
     askedAt: ctx.now().toISOString(),
   };
-  ctx.insight("ok", authorChoicesMessage(ctx.language, ctx.state.authorChoices), read.questions.map((entry) => entry.question).join(" · "), { code: "authorChoices", ...(chapter ? { chapterNumber: chapter.number } : {}) });
-  return { changes: [], summary: `${read.questions.length} questions for the author.` };
+  ctx.insight("ok", authorChoicesMessage(ctx.language, ctx.state.authorChoices), read.questions.map((entry) => entry.question).join(" · "), { code: "authorChoices", ...(input.chapterNumber !== undefined ? { chapterNumber: input.chapterNumber } : {}) });
+  return "asked";
 }
 
 // ─── Author revision and final review ───────────────────────────────────────
@@ -2809,7 +2769,6 @@ export const TASK_EXECUTORS: Record<TaskDescriptor["kind"], (ctx: TaskContext) =
   revise: runRevise,
   final: runFinal,
   "book-corrections": runBookCorrections,
-  "author-choices": runAuthorChoices,
   editorial: runEditorialTask,
   freeze: runFreeze,
 };

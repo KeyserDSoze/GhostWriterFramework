@@ -1,3 +1,5 @@
+import { isEditorialRunId } from "../editorial/run-store.js";
+import type { SquadFamily } from "../squads/stages.js";
 import { asArray, asInteger, asOneOf, asRecord, asString } from "../util/json.js";
 import { clipText, isItalian } from "../util/text.js";
 import {
@@ -6,6 +8,7 @@ import {
   AUTHOR_CHOICE_MAX_QUESTIONS,
   AUTHOR_CHOICE_STAGES,
   type AuthorChoiceAnswer,
+  type AuthorChoiceEffect,
   type AuthorChoiceKind,
   type AuthorChoiceMode,
   type AuthorChoiceOption,
@@ -14,12 +17,12 @@ import {
   type AuthorChoiceSet,
   type AuthorChoiceStage,
   type AutopilotState,
-  type PlannedChapter,
 } from "./types.js";
 
 /** How much of each text of a question the state keeps. */
 export const AUTHOR_CHOICE_QUESTION_CHARACTERS = 400;
 export const AUTHOR_CHOICE_CONTEXT_CHARACTERS = 900;
+export const AUTHOR_CHOICE_UNIT_CHARACTERS = 200;
 export const AUTHOR_CHOICE_LABEL_CHARACTERS = 300;
 export const AUTHOR_CHOICE_RATIONALE_CHARACTERS = 400;
 /** The free text of an answer. */
@@ -36,80 +39,72 @@ export interface ChoiceCheckpoint {
   stage: AuthorChoiceStage;
   trigger: "loop" | "chapter";
   key: string;
-  chapterNumber?: number;
+  runId: string;
   round?: number;
 }
 
-/** The name of a checkpoint: `stage:trigger:chapter:round` (chapter and round empty when the checkpoint has none). */
-export function choiceCheckpointKey(stage: AuthorChoiceStage, trigger: "loop" | "chapter", chapterNumber?: number, round?: number): string {
-  return `${stage}:${trigger}:${chapterNumber ?? ""}:${round ?? ""}`;
+/** The name of a checkpoint: `stage:trigger:run:round` (the round is empty for the checkpoint of the end of the loops of a unit, which is asked once whatever round it ends in). */
+export function choiceCheckpointKey(stage: AuthorChoiceStage, trigger: "loop" | "chapter", runId: string, round?: number): string {
+  return `${stage}:${trigger}:${runId}:${round ?? ""}`;
 }
 
 /** A checkpoint read back from its key, or `null` for what is not one. */
 export function parseChoiceCheckpoint(key: string | undefined): ChoiceCheckpoint | null {
   const parts = (key ?? "").split(":");
   if (parts.length !== 4) return null;
-  const [stage, trigger, chapter, round] = parts as [string, string, string, string];
-  if (!(AUTHOR_CHOICE_STAGES as readonly string[]).includes(stage) || (trigger !== "loop" && trigger !== "chapter")) return null;
-  const chapterNumber = chapter ? Number(chapter) : undefined;
+  const [stage, trigger, runId, round] = parts as [string, string, string, string];
+  if (!(AUTHOR_CHOICE_STAGES as readonly string[]).includes(stage) || (trigger !== "loop" && trigger !== "chapter") || !isEditorialRunId(runId)) return null;
   const roundNumber = round ? Number(round) : undefined;
-  if ((chapterNumber !== undefined && !Number.isSafeInteger(chapterNumber)) || (roundNumber !== undefined && !Number.isSafeInteger(roundNumber))) return null;
-  return { stage: stage as AuthorChoiceStage, trigger, key: key ?? "", ...(chapterNumber !== undefined ? { chapterNumber } : {}), ...(roundNumber !== undefined ? { round: roundNumber } : {}) };
+  if (roundNumber !== undefined && !Number.isSafeInteger(roundNumber)) return null;
+  return { stage: stage as AuthorChoiceStage, trigger, key: key ?? "", runId, ...(roundNumber !== undefined ? { round: roundNumber } : {}) };
 }
 
-function handled(state: Pick<AutopilotState, "authorChoiceDone">, key: string): boolean {
+export function choiceHandled(state: Pick<AutopilotState, "authorChoiceDone">, key: string): boolean {
   return Boolean(state.authorChoiceDone?.includes(key));
 }
 
 /** A checkpoint is recorded as handled (asked, skipped or answered): the newest are kept. */
 export function markChoiceHandled(state: AutopilotState, key: string): void {
-  if (handled(state, key)) return;
+  if (choiceHandled(state, key)) return;
   state.authorChoiceDone = [...(state.authorChoiceDone ?? []), key].slice(-AUTHOR_CHOICE_DONE_MAX);
 }
 
-/**
- * The planning checkpoint the run is at, if any and not handled yet. `loop`: a plan-review round asked for changes (`plan.rounds` counts them) and the plan has not been revised yet;
- * `chapter`: the plan has just been approved, before the first chapter is begun and before the gate of the author's review (the end of its loops; with the mode `loop` too, since the last
- * round is the end of the loop).
- */
-export function planningCheckpoint(state: AutopilotState, isExtensionNote: (note: string) => boolean): ChoiceCheckpoint | null {
-  const mode = authorChoiceMode(state, "planning");
-  const plan = state.plan;
-  if (mode === "off" || !plan || state.finalDone) return null;
-  if (!plan.approved) {
-    if (mode !== "loop" || plan.rounds < 1 || !plan.revisionNotes.some((note) => !isExtensionNote(note))) return null;
-    const key = choiceCheckpointKey("planning", "loop", undefined, plan.rounds);
-    return handled(state, key) ? null : { stage: "planning", trigger: "loop", key, round: plan.rounds };
-  }
-  const own = plan.chapters.filter((chapter) => !chapter.imported);
-  if (!own.length || own.some((chapter) => chapter.status !== "planned" || chapter.scenes.length > 0)) return null;
-  const key = choiceCheckpointKey("planning", "chapter");
-  return handled(state, key) ? null : { stage: "planning", trigger: "chapter", key };
+/** The stage of the options a family of the pilot belongs to: the design is the `planning` of the options. */
+export function choiceStageOfFamily(family: SquadFamily): AuthorChoiceStage {
+  return family === "design" ? "planning" : family;
 }
 
-/** The scripting checkpoint: the scenes of the chapter are made and none is written yet (both modes: the scenes are made in one pass). */
-export function scriptingCheckpoint(state: AutopilotState, chapter: PlannedChapter): ChoiceCheckpoint | null {
-  if (authorChoiceMode(state, "scripting") === "off" || chapter.imported || !chapter.scenes.length || chapter.scenes.some((scene) => scene.status !== "planned")) return null;
-  const key = choiceCheckpointKey("scripting", "chapter", chapter.number);
-  return handled(state, key) ? null : { stage: "scripting", trigger: "chapter", key, chapterNumber: chapter.number };
+/** The key that says a run was given the one extra round an answer at the limit of its rounds may ask for. */
+export function choiceExtensionKey(runId: string): string {
+  return `extended:${runId}`;
+}
+
+/** The stop codes of an editorial run whose loops are over and whose result is about to be applied (the others are failures, budget stops and stops for the author). */
+export const CHOICE_END_CODES: ReadonlySet<string> = new Set(["approved", "converged", "rounds", "criteria", "readers"]);
+
+export interface ChoiceMoment {
+  /** The last round the Director has a verdict for. */
+  round: number;
+  /** The round the run is about to start (`next-round`), or the end of its loops (`end`). */
+  at: "next-round" | "end";
+  rounds: number;
+  /** A run with a materializer: an answer can make one more version. */
+  makes: boolean;
 }
 
 /**
- * The writing checkpoints of a chapter in review. `loop`: the director has just reviewed a round (before its fixes are applied); `chapter`: the review loops are over and the chapter
- * is about to be closed. The review of a change of the author's (`authorEdit`) never asks: no fix is applied there.
+ * The checkpoint a run is at, if any and not handled yet. `loop`: after the Director's verdict of a round, when the next round starts or, when the verdict ends the loops, before the
+ * result is applied (once per round). `chapter`: only when the loops are over (once per run, whatever round they end in). A run that makes no version is never asked: its answer
+ * could not be put in one. A run whose extra round is spent is not asked at its end again.
  */
-export function writingCheckpoint(state: AutopilotState, chapter: PlannedChapter, at: "after-review" | "before-closing"): ChoiceCheckpoint | null {
-  const mode = authorChoiceMode(state, "writing");
-  const review = state.review;
-  if (mode === "off" || chapter.imported || !review || review.chapterNumber !== chapter.number || review.authorEdit || !review.directorDone) return null;
-  if (at === "after-review") {
-    if (mode !== "loop") return null;
-    const key = choiceCheckpointKey("writing", "loop", chapter.number, review.round);
-    return handled(state, key) ? null : { stage: "writing", trigger: "loop", key, chapterNumber: chapter.number, round: review.round };
-  }
-  if (mode !== "chapter") return null;
-  const key = choiceCheckpointKey("writing", "chapter", chapter.number);
-  return handled(state, key) ? null : { stage: "writing", trigger: "chapter", key, chapterNumber: chapter.number, round: review.round };
+export function pilotCheckpoint(state: AutopilotState, stage: AuthorChoiceStage, runId: string, moment: ChoiceMoment): ChoiceCheckpoint | null {
+  const mode = authorChoiceMode(state, stage);
+  if (mode === "off" || !moment.makes || moment.round < 1) return null;
+  if (moment.at === "next-round" && mode !== "loop") return null;
+  if (moment.at === "end" && moment.round >= moment.rounds && choiceHandled(state, choiceExtensionKey(runId))) return null;
+  const trigger = mode === "loop" ? "loop" : "chapter";
+  const key = choiceCheckpointKey(stage, trigger, runId, trigger === "loop" ? moment.round : undefined);
+  return choiceHandled(state, key) ? null : { stage, trigger, key, runId, round: moment.round };
 }
 
 // ─── The questions: the reply of the director, and the state ─────────────────
@@ -183,6 +178,9 @@ export function normalizeAuthorChoiceSet(value: unknown): AuthorChoiceSet | null
   const checkpoint = parseChoiceCheckpoint(asString(source.checkpoint));
   const id = asString(source.id);
   if (!checkpoint || !id) return null;
+  const unit = oneLine(source.unit, AUTHOR_CHOICE_UNIT_CHARACTERS);
+  const chapterNumber = asInteger(source.chapterNumber, 0, 0, 1_000_000);
+  const round = asInteger(source.round, 0, 0, 1_000_000);
   const questions: AuthorChoiceQuestion[] = [];
   for (const entry of asArray(source.questions).slice(0, AUTHOR_CHOICE_MAX_QUESTIONS)) {
     const record = asRecord(entry);
@@ -198,11 +196,23 @@ export function normalizeAuthorChoiceSet(value: unknown): AuthorChoiceSet | null
     stage: checkpoint.stage,
     trigger: checkpoint.trigger,
     checkpoint: checkpoint.key,
-    ...(checkpoint.chapterNumber !== undefined ? { chapterNumber: checkpoint.chapterNumber } : {}),
-    ...(checkpoint.round !== undefined ? { round: checkpoint.round } : {}),
+    runId: checkpoint.runId,
+    ...(unit ? { unit } : {}),
+    ...(chapterNumber ? { chapterNumber } : {}),
+    ...(round ? { round } : {}),
     questions,
     askedAt: asString(source.askedAt) || new Date(0).toISOString(),
   };
+}
+
+/** What an answer asks of a run, as the state file has it (`null` for what is not one). */
+export function normalizeAuthorChoiceEffect(value: unknown): AuthorChoiceEffect | null {
+  const source = asRecord(value);
+  const checkpoint = parseChoiceCheckpoint(asString(source.checkpoint));
+  const instructions = asArray(source.instructions).map((line) => clipText(asString(line), AUTHOR_CHOICE_TEXT_CHARACTERS)).filter(Boolean).slice(0, AUTHOR_CHOICE_MAX_QUESTIONS);
+  const round = asInteger(source.round, 0, 0, 1_000_000);
+  if (!checkpoint || !instructions.length || !round) return null;
+  return { runId: checkpoint.runId, round, trigger: checkpoint.trigger, checkpoint: checkpoint.key, instructions };
 }
 
 /** The sets answered, as the state file has them. */
@@ -225,6 +235,8 @@ export function normalizeAuthorChoiceHistory(value: unknown): AuthorChoiceRecord
       setId,
       stage,
       trigger: source.trigger === "loop" ? "loop" : "chapter",
+      ...(asString(source.runId) ? { runId: asString(source.runId) } : {}),
+      ...(oneLine(source.unit, AUTHOR_CHOICE_UNIT_CHARACTERS) ? { unit: oneLine(source.unit, AUTHOR_CHOICE_UNIT_CHARACTERS) } : {}),
       ...(chapterNumber ? { chapterNumber } : {}),
       ...(round ? { round } : {}),
       answeredAt: asString(source.answeredAt) || new Date(0).toISOString(),
@@ -252,13 +264,9 @@ export function choiceInstruction(question: string, chosen: string): string {
 // ─── The words of the engine ─────────────────────────────────────────────────
 
 /** What the run says while it waits for the choices. */
-export function authorChoicesMessage(language: string, set: Pick<AuthorChoiceSet, "stage" | "chapterNumber" | "questions">): string {
+export function authorChoicesMessage(language: string, set: Pick<AuthorChoiceSet, "stage" | "unit" | "chapterNumber" | "questions">): string {
   const count = set.questions.length;
-  const chapter = set.chapterNumber ?? "";
-  if (isItalian(language)) {
-    const where = set.stage === "planning" ? "sul piano" : set.stage === "scripting" ? `sulle scene del capitolo ${chapter}` : `sul capitolo ${chapter}`;
-    return `Il direttore ha ${count === 1 ? "una scelta" : `${count} scelte`} per te ${where}: rispondi per continuare.`;
-  }
-  const where = set.stage === "planning" ? "about the plan" : set.stage === "scripting" ? `about the scenes of chapter ${chapter}` : `about chapter ${chapter}`;
-  return `The director has ${count === 1 ? "a choice" : `${count} choices`} for you ${where}: answer to continue.`;
+  const unit = set.unit || (set.chapterNumber !== undefined ? `${isItalian(language) ? "capitolo" : "chapter"} ${set.chapterNumber}` : "");
+  if (isItalian(language)) return `Il direttore ha ${count === 1 ? "una scelta" : `${count} scelte`} per te${unit ? ` su ${unit}` : ""}: rispondi per continuare.`;
+  return `The director has ${count === 1 ? "a choice" : `${count} choices`} for you${unit ? ` about ${unit}` : ""}: answer to continue.`;
 }

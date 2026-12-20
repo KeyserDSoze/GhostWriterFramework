@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SERVER_FEATURE_AUTHOR_CHOICES, serverSupportsAuthorChoices } from "narrarium-engine";
-import { createFakeAutopilotAi } from "narrarium-engine/testing";
+import { PILOT_STAGES, SERVER_FEATURE_AUTHOR_CHOICES, pilotPreset, preparePilotRuns, remoteBookStore, serverSupportsAuthorChoices, splitStage } from "narrarium-engine";
+import { createFakeAutopilotAi, pilotFixtureRoster } from "narrarium-engine/testing";
 import { withServer } from "./helpers.mjs";
 import { finished, seededBook } from "./fake-provider.mjs";
 import { FAST, startOf } from "./hold.mjs";
@@ -9,7 +9,7 @@ import { FAST, startOf } from "./hold.mjs";
 // The author's choices (docs-internal/autopilot-author-choices-spec.md) through the personal server: the option, the questions in the snapshot, the answer route and the client.
 // The engine does the work (packages/engine/test/author-choices.test.mjs); these tests are about what the server accepts, answers and announces.
 
-const choicesAi = () => createFakeAutopilotAi({ chapters: 2, scenes: 1, reviewVerdict: () => "approve" });
+const startRoute = (bookId = "b") => `/api/v1/books/${bookId}/autopilot/start`;
 const choicesRoute = (bookId = "b") => `/api/v1/books/${bookId}/autopilot/choices`;
 const optionsRoute = (bookId = "b") => `/api/v1/books/${bookId}/autopilot/options`;
 
@@ -61,19 +61,29 @@ test("the options route takes authorChoices per stage (merged, null turns it off
   });
 });
 
-test("a run that reaches a checkpoint waits with the questions in its snapshot; the answer goes through the route and the client, and the run goes on", async () => {
-  const ai = choicesAi();
+test("a pilot run that reaches a checkpoint waits with the questions in its snapshot; the answer goes through the route and the client, and the pilot goes on where it stopped", async () => {
+  const ai = createFakeAutopilotAi({});
   await withServer(async (server, client) => {
     await seededBook(client, "b", { chapters: 2 });
-    await client.startAutopilot("b", startOf(2, { options: { ...FAST, authorChoices: { scripting: "chapter" } } }));
+    const store = remoteBookStore(client, "b");
+    const plan = pilotPreset("auto-design", { roster: pilotFixtureRoster("en"), chapters: [1], gating: "skip" });
+    for (const stage of PILOT_STAGES) plan.stages[stage].squad = `builtin-${splitStage(stage).family}-minimal`;
+    plan.directorMayApprove = true;
+    plan.confirmEach = false;
+    const prepared = await preparePilotRuns(store, plan, { now: new Date() });
+    const api = await rawApi(server);
+    const started = await api("POST", startRoute(), { editorial: { runs: [], purpose: "campaign", selection: prepared.selection }, options: { ...FAST, ...prepared.options, authorChoices: { planning: "loop" } } });
+    assert.equal(started.status, 200, JSON.stringify(started.json));
     const waiting = await finished(client, "b");
     assert.equal(waiting.state.status, "waiting-author", waiting.state.lastError?.message);
     const set = waiting.state.authorChoices;
-    assert.equal(set.stage, "scripting");
-    assert.equal(set.chapterNumber, 1);
+    assert.equal(set.stage, "planning");
+    assert.equal(set.trigger, "loop");
+    assert.match(set.runId, /^run-/);
+    assert.ok(set.unit);
     assert.equal(waiting.summary.authorChoices.id, set.id, "the summary carries the questions");
     assert.equal(waiting.summary.question, null);
-    const api = await rawApi(server);
+    assert.equal(ai.calls.filter((call) => call.json?.name === "author_choices").length, 1);
     // What the route refuses.
     assert.equal((await api("POST", choicesRoute(), { setId: set.id })).status, 400, "answers must be a list");
     const unknownQuestion = await api("POST", choicesRoute(), { setId: set.id, answers: [{ questionId: "q9", optionId: "o1" }] });
@@ -83,27 +93,23 @@ test("a run that reaches a checkpoint waits with the questions in its snapshot; 
     const stale = await api("POST", choicesRoute(), { setId: "choices-other", answers: [] });
     assert.deepEqual([stale.status, stale.json.code], [409, "choices_closed"]);
     assert.equal((await client.autopilot("b")).state.authorChoices.id, set.id, "nothing of that was applied");
-    // The bold answer, with the typed client.
+    // The bold answer, with the typed client: it is the instruction of the next round.
     const bold = set.questions[0].options.find((option) => option.kind === "bold");
     const answered = await client.answerChoices("b", { setId: set.id, answers: [{ questionId: set.questions[0].id, optionId: bold.id }] });
     assert.equal(answered.state.authorChoices, undefined);
     assert.equal(answered.state.status, "paused");
-    assert.equal(answered.state.interventions.at(-1).text, `Author's choice for «${set.questions[0].question}»: ${bold.label}. Follow it.`);
+    assert.equal(answered.state.authorChoiceEffect.runId, set.runId);
     assert.equal(answered.state.authorChoiceHistory.at(-1).answers[0].kind, "bold");
     const again = await attempt(() => client.answerChoices("b", { setId: set.id, answers: [] }));
     assert.deepEqual([again.status, again.code], [409, "choices_closed"], "answered once");
-    // Resumed, the run follows the choice (the scenes of the chapter are made again with it) and stops at the next chapter's checkpoint.
+    // Resumed, the pilot makes one more round of that unit with the choice, and goes on.
     await client.startAutopilot("b", {});
     const next = await finished(client, "b");
-    assert.equal(next.state.authorChoices.chapterNumber, 2);
-    assert.equal(ai.calls.filter((call) => call.label === "autopilot:scenes:1").length, 2, "the scenes of chapter 1 were made again with the choice");
-    const scenes = ai.calls.filter((call) => call.label === "autopilot:scenes:1");
-    assert.match(scenes[1].user, /Author's choice for «/);
-    await client.answerChoices("b", { setId: next.state.authorChoices.id, answers: [] });
-    await client.startAutopilot("b", {});
-    const done = await finished(client, "b");
-    assert.equal(done.state.status, "completed", done.state.lastError?.message);
-    assert.equal(done.state.authorChoiceHistory.length, 2);
+    assert.equal(next.state.authorChoiceEffect, undefined, "handed to the run");
+    const [file] = await client.readFiles("b", [`editorial/runs/${set.runId}/run.json`]);
+    const run = JSON.parse(file.content);
+    assert.equal(run.config.rounds.count, 2, "one more round than the unit was set to make");
+    assert.match(run.rounds[0].decision.instructions.join(" "), new RegExp(`Author's choice for «${set.questions[0].question.replace(/[?]/g, "\\?")}»`));
   }, { ai });
 });
 

@@ -9,7 +9,7 @@ import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { normalizePilotPlan } from "./pilot.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
-import { AUTHOR_CHOICE_DONE_MAX, normalizeAuthorChoiceHistory, normalizeAuthorChoiceSet } from "./author-choices.js";
+import { AUTHOR_CHOICE_DONE_MAX, normalizeAuthorChoiceEffect, normalizeAuthorChoiceHistory, normalizeAuthorChoiceSet } from "./author-choices.js";
 import { authorReviewRequest, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
 import { AUTHOR_CHOICE_MODES, AUTHOR_CHOICE_STAGES, AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
 import type {
@@ -1227,6 +1227,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
   const authorChoices = normalizeAuthorChoiceSet(source.authorChoices);
   const authorChoiceDone = textList(source.authorChoiceDone, AUTHOR_CHOICE_DONE_MAX);
   const authorChoiceHistory = normalizeAuthorChoiceHistory(source.authorChoiceHistory);
+  const authorChoiceEffect = normalizeAuthorChoiceEffect(source.authorChoiceEffect);
   const status = asOneOf(source.status, STATUSES, "idle");
   // Only a paused state was stopped by the server: on any other the word means nothing, and it is dropped.
   const stoppedBy = status === "paused" ? readStopCause(source.stoppedBy) : undefined;
@@ -1256,6 +1257,7 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
     ...(authorChoices ? { authorChoices } : {}),
     ...(authorChoiceDone.length ? { authorChoiceDone } : {}),
     ...(authorChoiceHistory ? { authorChoiceHistory } : {}),
+    ...(authorChoiceEffect ? { authorChoiceEffect } : {}),
     ...(pendingReviews ? { pendingReviews } : {}),
     ...(frozenSince ? { frozenSince } : {}),
     ...(frozenSeen.length ? { frozenSeen } : {}),

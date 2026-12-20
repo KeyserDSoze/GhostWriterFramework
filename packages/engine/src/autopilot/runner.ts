@@ -82,7 +82,7 @@ import {
   withoutStopCause,
 } from "./state.js";
 import { TASK_EXECUTORS, type TaskContext } from "./tasks.js";
-import { choiceCheckpointKey, choiceInstruction, markChoiceHandled, readChoiceAnswer } from "./author-choices.js";
+import { choiceInstruction, markChoiceHandled, readChoiceAnswer } from "./author-choices.js";
 import {
   AUTHOR_CHOICE_HISTORY_MAX,
   LIVE_AUTOPILOT_OPTIONS,
@@ -327,15 +327,10 @@ export function applyAnswer(state: AutopilotState, answer: QuestionAnswer, now: 
 
 
 /**
- * Pure application of the author's answers to the questions the director asked at a checkpoint (`AutopilotState.authorChoices`; see `AuthorChoiceSet`). A question left unanswered accepts
- * the recommended option; free text wins over the option. Every answered set is kept in `authorChoiceHistory`, and the checkpoint stays handled. A choice that is the recommended one needs
- * nothing more (the director planned that way already); one that is not (an option of another kind, or free text) becomes an author intervention (`next_step`, «Author's choice for «…»: ….
- * Follow it.») and shapes what comes next, by the stage:
- * - planning, `loop`: it joins the changes the plan is revised with (`plan.revisionNotes`, and the note the revising step receives), so the next round follows it;
- * - planning, `chapter`: the approved plan is reopened for one revision round with it as the change (`plan.rounds` goes up by one, so the review that follows is bounded by the rounds it has);
- * - scripting: the scenes of the chapter are made again, once, with it as the note of the step (nothing is written yet);
- * - writing: every written scene of the chapter is repaired with it as a mandatory fix and the review round is judged again (`verdict` becomes `revise`), as many times as the rounds of
- *   the review allow: at the limit the fixes are applied and the chapter is closed, as every last round is. The interventions are recorded as applied (they travel in the repairs).
+ * Pure application of the author's answers to the questions the Director asked at a checkpoint of an editorial run (`AutopilotState.authorChoices`; see `AuthorChoiceSet`). A question left
+ * unanswered accepts the recommended option; free text wins over the option. Every answered set is kept in `authorChoiceHistory`, and the checkpoint stays handled. A choice that is the
+ * recommended one changes nothing (the Director planned that way already); one that is not (an option of another kind, or free text) becomes `authorChoiceEffect`: the next step of the run
+ * puts it, as a mandatory instruction, in the Director's decision of the round, and the run makes one more version (`applyChoiceEffect`, editorial-runs.ts).
  */
 export function applyChoiceAnswers(state: AutopilotState, input: AuthorChoicesAnswer, now: Date): AutopilotState {
   const set = state.authorChoices;
@@ -358,57 +353,21 @@ export function applyChoiceAnswers(state: AutopilotState, input: AuthorChoicesAn
     setId: set.id,
     stage: set.stage,
     trigger: set.trigger,
+    ...(set.runId ? { runId: set.runId } : {}),
+    ...(set.unit ? { unit: set.unit } : {}),
     ...(set.chapterNumber !== undefined ? { chapterNumber: set.chapterNumber } : {}),
     ...(set.round !== undefined ? { round: set.round } : {}),
     answeredAt: at,
     answers: reads.map(({ question, read }) => ({ questionId: question.id, question: question.question, chosen: read.chosen, ...(read.optionId ? { optionId: read.optionId } : {}), kind: read.kind, applied: read.deviation })),
   };
   next.authorChoiceHistory = [...(next.authorChoiceHistory ?? []), record].slice(-AUTHOR_CHOICE_HISTORY_MAX);
-  // Writing: the choices travel in the repairs of the chapter, so the intervention is recorded as already applied and never reaches another chapter's steps.
-  const delivered = set.stage === "writing";
-  next.interventions = keepInterventions([...next.interventions, ...deviations.map((entry, index): AuthorIntervention => ({
-    id: randomId("intervention"),
-    scope: "next_step",
-    text: instructions[index],
-    createdAt: at,
-    during: entry.question.question,
-    ...(delivered ? { status: "applied" as const, appliedAt: at, appliedBy: "author-choices" } : { status: "pending" as const }),
-  }))]);
-  if (instructions.length) {
-    const plan = next.plan;
-    const chapter = set.chapterNumber !== undefined ? plan?.chapters.find((entry) => entry.number === set.chapterNumber) : undefined;
-    if (set.stage === "planning" && plan) {
-      if (!plan.approved) plan.revisionNotes = [...plan.revisionNotes, ...instructions].slice(-MAX_REVISION_NOTES);
-      else {
-        plan.approved = false;
-        plan.rounds += 1;
-        plan.revisionNotes = instructions.slice(-MAX_REVISION_NOTES);
-        delete plan.revisionBatches;
-        // The round the reopening starts is not asked again, in the mode `loop` too: the choices were just made.
-        markChoiceHandled(next, choiceCheckpointKey("planning", "loop", undefined, plan.rounds));
-      }
-    } else if (set.stage === "scripting" && chapter && chapter.scenes.length && chapter.scenes.every((scene) => scene.status === "planned")) {
-      chapter.scenes = [];
-      chapter.status = "planned";
-    } else if (set.stage === "writing" && chapter && next.review?.chapterNumber === chapter.number && next.review.directorDone && !next.review.authorEdit) {
-      const review = next.review;
-      const written = chapter.scenes.filter((scene) => scene.status !== "planned");
-      if (written.length) {
-        const remediation = `The author's choice is mandatory: apply it wherever this scene is concerned, and leave the scene as it is where it is not. ${instructions.join(" ")}`;
-        const round = set.round ?? review.round;
-        review.decisions = [
-          ...review.decisions.filter((decision) => !decision.findingId.startsWith("AUTHOR-")),
-          ...written.map((scene) => ({ findingId: `AUTHOR-${round}-${scene.number}`, action: "accept" as const, rationale: "The author's choice.", remediation, sceneNumber: scene.number })),
-        ];
-        review.repairQueue = [...new Set([...review.repairQueue, ...written.map((scene) => scene.number)])].sort((left, right) => left - right);
-        review.verdict = "revise";
-      }
-    }
-  }
+  // What the author chose beyond the recommendation goes to the editorial run the questions are about: its next step puts it in the Director's decision of the round (`applyChoiceEffect`).
+  if (instructions.length && set.runId) next.authorChoiceEffect = { runId: set.runId, round: set.round ?? 1, trigger: set.trigger, checkpoint: set.checkpoint, instructions };
   if (next.status === "waiting-author") next.status = "paused";
   next.message = null;
   return next;
 }
+
 
 /**
  * What the author can change in the options while a run goes on: the live options and the pilot's plan (`AutopilotSession.updatePilot`: a squad changed now reaches the

@@ -42,8 +42,6 @@ export type AutopilotTaskKind =
   | "final"
   /** The director's corrections of the whole book, asked when every chapter of a review has its targets and the book has not (`BookRound`). */
   | "book-corrections"
-  /** The director's questions for the author at a checkpoint of a loop (`AuthorChoiceSet`), asked only when `options.authorChoices` turns the stage on. */
-  | "author-choices"
   /** One phase of the editorial run in progress (`AutopilotState.editorial`): the independent calls of the phase, recorded in the run's own file. */
   | "editorial"
   /** Freezing, without the model: the chapters an older engine approved (once), and the changes the author marked as reviewed. */
@@ -950,15 +948,20 @@ export interface AuthorChoiceQuestion {
 }
 
 /**
- * The questions the director has for the author at a checkpoint (`AutopilotState.authorChoices`) while the run waits (`waiting-author`). `trigger`: `loop` after a round of a loop,
- * `chapter` at the end of its loops (the approved plan; the chapter before it is closed; the scenes of a chapter). `round`: the round of the loop it follows (the plan's, the review's).
+ * The questions the director has for the author at a checkpoint of an editorial run of the pilot (`AutopilotState.authorChoices`) while the run waits (`waiting-author`). `stage`: the
+ * family of the run (`design` → `planning`, `scripting`, `writing`). `trigger`: `loop` after the Director's verdict of a round, `chapter` when the loops of the unit are over, before
+ * its result is applied. `round`: the round whose verdict it follows. `runId`, `unit` (its label) and `chapterNumber` name the unit of the pilot the run works on.
  */
 export interface AuthorChoiceSet {
   id: string;
   stage: AuthorChoiceStage;
   trigger: "loop" | "chapter";
-  /** The key of the checkpoint (`stage:trigger:chapter:round`): asked once. */
+  /** The key of the checkpoint (`stage:trigger:run:round`): asked once. */
   checkpoint: string;
+  /** The editorial run the questions are about. */
+  runId?: string;
+  /** The unit of the pilot (its label: «Chapter 3», «Synopsis, chapter 3»). */
+  unit?: string;
   chapterNumber?: number;
   round?: number;
   questions: AuthorChoiceQuestion[];
@@ -978,11 +981,23 @@ export interface AuthorChoicesAnswer {
   answers: AuthorChoiceAnswer[];
 }
 
+/** What a non-recommended answer hands to the editorial run: its instructions, for the round the verdict belongs to. */
+export interface AuthorChoiceEffect {
+  runId: string;
+  round: number;
+  trigger: "loop" | "chapter";
+  /** The checkpoint it answers. */
+  checkpoint: string;
+  instructions: string[];
+}
+
 /** A set that was answered, as the state remembers it (the newest `AUTHOR_CHOICE_HISTORY_MAX`). */
 export interface AuthorChoiceRecord {
   setId: string;
   stage: AuthorChoiceStage;
   trigger: "loop" | "chapter";
+  runId?: string;
+  unit?: string;
   chapterNumber?: number;
   round?: number;
   answeredAt: string;
@@ -993,7 +1008,7 @@ export interface AuthorChoiceRecord {
     chosen: string;
     optionId?: string;
     kind: AuthorChoiceKind | "free";
-    /** The choice was not the recommended one: it was handed to the next steps as an instruction. */
+    /** The choice was not the recommended one: it was handed to the run as an instruction. */
     applied: boolean;
   }>;
 }
@@ -1433,6 +1448,8 @@ export interface AutopilotState {
   authorChoiceDone?: string[];
   /** The sets the author answered, with what was chosen (the newest `AUTHOR_CHOICE_HISTORY_MAX`). */
   authorChoiceHistory?: AuthorChoiceRecord[];
+  /** What the author's answer asks of the editorial run it is about: the next step of that run puts it in the Director's decision and clears it. */
+  authorChoiceEffect?: AuthorChoiceEffect;
   /**
    * Decisions about changes of frozen chapters (and of the outline of written ones) that wait to be carried out, or are being carried out:
    * the next run does them before it goes on with the plan (a run in progress, at its next step). Absent when there is none.

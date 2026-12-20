@@ -17,6 +17,8 @@ import { editorialDefaults } from "../editorial/defaults.js";
 import { graphContextProvider } from "../editorial/providers.js";
 import { EDITORIAL_FINAL_STATUSES, EDITORIAL_PHASES, type EditorialPhase, type EditorialRunState, type EditorialRunStatus } from "../editorial/types.js";
 import { isItalian } from "../util/text.js";
+import { choiceExtensionKey, markChoiceHandled } from "./author-choices.js";
+import { applyChoiceEffect, editorialChoicesStep } from "./editorial-choices.js";
 import type { TaskContext, TaskResult } from "./tasks.js";
 import type { AutopilotBrief, AutopilotState } from "./types.js";
 import type { EditorialRunRequest } from "../editorial/config.js";
@@ -334,6 +336,16 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
     moveToDone(ctx.state, run, at);
     return { changes: [], summary: italian ? "Giro editoriale già concluso." : "Editorial run already over.", title: editorialStepTitle(run, ctx.language, { ended: run.status }) };
   }
+  // What the author answered to the questions of this run (`authorChoiceEffect`) goes into the Director's decision of the round before the run is planned: the next version follows it.
+  let effectApplied = false;
+  const effect = ctx.state.authorChoiceEffect;
+  if (effect?.runId === runId) {
+    const applied = applyChoiceEffect(run, effect, at, Boolean(ctx.state.authorChoiceDone?.includes(choiceExtensionKey(runId))));
+    run = applied.run;
+    if (applied.extended) markChoiceHandled(ctx.state, choiceExtensionKey(runId));
+    effectApplied = applied.run !== read.state;
+    delete ctx.state.authorChoiceEffect;
+  }
   const services = editorialServicesFor(ctx.bookId);
   const material = await loadEditorialMaterial(ctx.store, run, { snapshot: ctx.snapshot });
   const payloads = await loadEditorialPayloads(ctx.store, run);
@@ -341,6 +353,9 @@ export async function runEditorialTask(ctx: TaskContext): Promise<TaskResult> {
   const context = { ...(services.plannerContext?.(run, material) ?? defaults.plannerContext ?? {}), elapsedMinutes: run.usage.ms / 60_000 };
   const plan = planEditorialSteps({ ...run, status: "running" }, context);
   for (const skip of plan.skips ?? []) run = recordStep(run, skip.step, { status: "skipped", reason: skip.reason }, at);
+  // The author's choices (`options.authorChoices`): at the end of a round or of the loops of the unit, the Director first brings the author the plot choices, and the run waits for the answer.
+  const asked = await editorialChoicesStep(ctx, { editorial, run, plan, material, payloads, ...(effectApplied ? { write: { path: runStatePath(runId), content: serializeEditorialRun(run), expectedHash: read.hash } } : {}) });
+  if (asked) return asked;
   const changes: BookFileChange[] = [];
   if (plan.kind === "stop") {
     run = stopRun(run, plan.status, plan.code, plan.message, at);

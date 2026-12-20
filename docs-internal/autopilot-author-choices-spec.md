@@ -1,6 +1,6 @@
 # Autopilot: the author's choices
 
-The director brings the author the plot choices that can change the story, as the assistant asks questions in a chat: N questions (0 to 4), each with ready answers and a free text. It is the engine's (`packages/engine`, `autopilot/author-choices.ts`); the web app and the personal server only show the questions and send the answers.
+The director brings the author the plot choices that can change the story, as the assistant asks questions in a chat: N questions (0 to 4), each with ready answers and a free text. It is the engine's (`packages/engine`, `autopilot/author-choices.ts` for the rules and the state, `autopilot/editorial-choices.ts` for the hook in the editorial runs); the web app and the personal server only show the questions and send the answers.
 
 ## The setting
 
@@ -8,17 +8,33 @@ The director brings the author the plot choices that can change the story, as th
 
 The option is the author's explicit will: it wins over the director's autonomy (`full` is still asked, when the option is on).
 
-## Stages and triggers
+## Where it lives: the pilot's editorial runs
 
-| Stage | Mode | Checkpoint (`stage:trigger:chapter:round`) | When | What a choice that is not the recommended one does |
-|---|---|---|---|---|
-| planning | `loop` | `planning:loop::<plan.rounds>` | a plan review asked for changes (`plan.rounds ≥ 1`, `revisionNotes`), before the plan is revised | joins `plan.revisionNotes` (and is the note of the revising step): the next round follows it |
-| planning | `loop`, `chapter` | `planning:chapter::` | the plan is approved, before any chapter is begun, before the gate of the author's review of the plan (the last round is the end of the loop, so `loop` asks here too) | reopens the plan for one revision round (`approved = false`, `rounds + 1`, `revisionNotes` = the choices); the review after it is bounded by the rounds it has (`rounds ≥ 2` approves); `planning:loop::<rounds+1>` is marked handled so it is not asked again |
-| scripting | `loop`, `chapter` | `scripting:chapter:<n>:` | the scenes of chapter *n* are made and none is written yet (one pass: both values mean «after the scenes of each chapter») | the scenes of the chapter are made again once (`scenes = []`, `status = planned`), the choice reaching the step as its note. Chosen over passing it to the first `write` steps: the object of the stage is the scenes, one extra call, and every `write` follows the scenes |
-| writing | `loop` | `writing:loop:<n>:<round>` | the director has reviewed round *round* of chapter *n*, before its fixes are applied | every written scene joins `repairQueue` with a mandatory fix (`AUTHOR-<round>-<scene>` decisions) and the verdict becomes `revise`: the repairs run, then the round is judged again |
-| writing | `chapter` | `writing:chapter:<n>:` | the review loops are over, before the chapter is closed (`consolidate`) | the same as above: one more round with the choice as a mandatory fix, then the chapter closes and the checkpoint is not asked again |
+Every start from the app goes through the pilot (docs-internal/autopilot-squads-spec.md §4.4): six stages, each unit (the Synopsis, a chapter's design, a chapter's Scripts, a chapter's prose) is **one editorial run**, a loop of rounds: make a version (materialize) → review (readers, auditors, Provocateurs, Guardians) → the Director decides (`decide`, and `final-validate`). The classic chapter pipeline (plan → scenes → write → director-review) is no longer started by the app, and **the checkpoints are not wired there** (they were, in the first version; that code and its tests were removed: one machinery). The book-level review and a book started by the classic pipeline do not ask.
 
-Limits. A checkpoint is asked **once** (`state.authorChoiceDone`, the 300 newest keys, written in the same commit as the step that asks, answers or skips it): a restart, a retry or the extra round a choice causes never asks it again. The extra rounds are bounded by the rounds of the review (`reviewMaxRounds`): at the limit the fixes are applied and the chapter is closed, as every last round does. Never asked: for chapters of the author (`imported`), in a review of an author's change (`authorEdit`: no fix is applied), when the checkpoint is not reached (the option was turned on after it), for a plan that has only chapters of the author. A plan or chapter question about a frozen change, and the director's own question (`state.question`), come first.
+The mapping: stage `design` → `planning`, `scripting` → `scripting`, `writing` → `writing` (`choiceStageOfFamily`); the run's unit is found in `AutopilotEditorial.selection.units` (`runIds`), its `label` and `chapter` name it. A run of an `overview` purpose is `planning`. A run that is in no stage (a manual run) is never asked.
+
+## Checkpoints
+
+A **loop** is a round of an editorial run; **the end of the loops** is the moment the run's planner (`planEditorialSteps`) would stop with a result to apply (`approved`, `converged`, `rounds`, `criteria`, `readers`: `CHOICE_END_CODES`), i.e. before `finalizeEditorialRun`. `runEditorialTask` plans the step, and when the run is at a checkpoint that is on and not handled the step asks the Director instead of making the phase (`editorialChoicesStep`; the phase is planned again afterwards).
+
+| Mode | Asks | Key (`stage:trigger:run:round`) |
+|---|---|---|
+| `loop` | after the Director's verdict of every round: when the next round is about to start (`next-round`), or, when that verdict ends the loops, before the result is applied (`end`) | `<stage>:loop:<runId>:<round>` |
+| `chapter` | once, when the loops of the unit are over, before the result is applied, whatever round ends them | `<stage>:chapter:<runId>:` |
+
+Never asked: a run that makes no version (a review preset: `runMaterializer` is `null`: an answer would have no version to be put in), a unit made directly by the Ghostwriter (no editorial run), a checkpoint already handled, a run that is not in a stage, a stop that is not the end of the loops (budget, `blocked`, `needs_author`, a failure), and the end of a run that already used its extra round.
+
+## What a choice does
+
+The **instruction of a round** in an editorial run is the Director's decision: `decision.instructions` («what the next version must do») is what the next round's materializer integrates (`decisionsText` in `steps.ts`). The answer joins it.
+
+- Recommended, or a question left out: nothing changes except the history.
+- Not the recommended one (another option, or free text): `applyChoiceAnswers` records `authorChoiceEffect { runId, round, trigger, checkpoint, instructions }` in the state. The next editorial step of that run (`applyChoiceEffect`, before the run is planned) appends the instructions, as «Author's choice for «<question>»: <choice>. Follow it.», to the Director's decision of the round (and to its `final` decision), turns an `approve` verdict into `revise` so that **the loop goes on** instead of closing, and clears the effect. The run is changed in one commit with the step.
+- **At the limit.** When the verdict is the last round's (`round ≥ rounds.count`) there is no round left: the run is given **one extra round** (`config.rounds.count + 1`), once per run (`authorChoiceDone` holds `extended:<runId>`); after it the run ends as it would have and its end is not asked again. Elsewhere the rounds the run was set to make are the limit.
+- `loop`: the effect lands on the round the verdict belongs to, so the next round follows it (an unanswered question costs nothing). `chapter`: the same, and the key has no round, so after the extra round the unit is finalized **without asking again for that checkpoint**.
+
+Limits. A checkpoint is asked **once** (`state.authorChoiceDone`, the 300 newest keys, written in the same commit as the step that asks, answers or skips it): a restart, a retry, the next round or the extra round never asks it again. The hold of a stage (`selection.hold`: `stage-end`, `consent`) and the choices stop are different things: the choices stop is `status: "waiting-author"` with code `authorChoices`, resumes the pilot exactly where it stopped, and does not touch the plan's `confirmEach`/`stopAfter`.
 
 ## The state
 
@@ -28,7 +44,8 @@ AutopilotState.authorChoiceDone?: string[]                 // checkpoints handle
 AutopilotState.authorChoiceHistory?: AuthorChoiceRecord[]  // the answered sets, 20 newest
 AutopilotStateSummary.authorChoices?: AuthorChoiceSet      // as the state's, only while set
 
-AuthorChoiceSet      { id; stage; trigger: "loop" | "chapter"; checkpoint; chapterNumber?; round?; questions: AuthorChoiceQuestion[]; askedAt }
+AuthorChoiceSet      { id; stage; trigger: "loop" | "chapter"; checkpoint; runId?; unit?; chapterNumber?; round?; questions: AuthorChoiceQuestion[]; askedAt }
+AutopilotState.authorChoiceEffect?: AuthorChoiceEffect   // what an answer asks of the run: { runId; round; trigger; checkpoint; instructions }
 AuthorChoiceQuestion { id: "q1"…; question; context; options: AuthorChoiceOption[] }       // 3 to 5 options
 AuthorChoiceOption   { id: "o1"…; label; kind: "recommended" | "valid" | "bold"; rationale? } // exactly one recommended, always first
 AuthorChoiceAnswer   { questionId; optionId?; text? }       // text (free field) wins over optionId
@@ -39,7 +56,7 @@ While `authorChoices` is set the run stops with `status: "waiting-author"`, no t
 
 ## The call
 
-One director call per checkpoint, task kind `author-choices` (`describeTask`, EN/IT), `capability: director`, label `autopilot:author-choices:<stage>[:<chapter>]`, structured reply (`AUTHOR_CHOICES_TOOL`, `prompts.ts`), `runAuthorChoices` in `tasks.ts`. Its prompt is framed like every engine prompt (`data()` / `request()`: the repository's content is data, the instruction is the request; `tasks.ts` is one of the audited `ENGINE_PROMPT_MODULES`), stable material first (`stableFirst`) and bounded like the director's review (a chapter's text by `sceneLimit`, 60 000 characters spread over the scenes). It is fed with the stage; the chapter plan, the plan or the scenes; the director's guidance; for writing the chapter text and the director's review of the round (verdict, score, summary, accepted fixes); the author's rules and locked decisions (`authorRules`); and the secrets by the chapter's reveal thresholds (`secretRules`). It is not in the run estimate: it is made only when the option is on, and it is one call per checkpoint.
+One director call per checkpoint, inside the editorial step that finds the run at it (no task kind of its own: the step is an `editorial` one, titled «The director prepares its choices for you»), `capability: director`, label `autopilot:author-choices:<stage>[:<chapter>]`, structured reply (`AUTHOR_CHOICES_TOOL`, `prompts.ts`), `askEditorialChoices` in `tasks.ts` (the prompt and the framing live there: `data()` / `request()`, one of the audited `ENGINE_PROMPT_MODULES`), fed by `editorialChoicesStep` (`editorial-choices.ts`) with the unit's material: its **current version** (the round's candidate, else the base, bounded to 16 000 characters), **the Director's verdict of the round** (verdict, score, summary, instructions, what to preserve, remaining problems, questions), the context of the unit (the Synopsis around it and what came before: `tiers.scope`, bounded), the author's constitution, freedom and locked decisions, the canon and the secrets **with their thresholds** (the Director has the author's access; the request says never to describe a reveal as happened before its chapter), the book memory (author view) and the author's rules. Stable material first (`stableFirst`).
 
 Reply validation (`readAuthorChoiceQuestions`, `repairChoiceOptions`): at most 4 questions and 5 options; exactly one `recommended` (the first marked; the first option when none is; the others become `valid`), put first; a repeated label dropped; a bold option survives the cap; a question with no text or fewer than 3 options is dropped. An empty list is a reply that asks nothing: the run does not stop. A reply that lists questions and none is usable is a malformed reply: the step is repeated once with the reason (like every structured reply), and if it stays malformed the checkpoint is **skipped** (`authorChoicesSkipped`, warning, and marked handled): the author's choices never block the run.
 
@@ -47,7 +64,7 @@ Reply validation (`readAuthorChoiceQuestions`, `repairChoiceOptions`): at most 4
 
 `applyChoiceAnswers(state, answers, now)` (pure, `runner.ts`, next to `applyAnswer`), `AutopilotSession.answerChoices(answers)` (refused while a run is active; `Error` «These choices are no longer open.» when the set is gone or another), personal server `POST /api/v1/books/:id/autopilot/choices` (`run` permission; `409 choices_closed`, `400 invalid_request` for an unknown question or option), `ServerClient.answerChoices(bookId, answers)`. The answer leaves the run `paused`; the author resumes it.
 
-Every answered set is kept in `authorChoiceHistory` (what was chosen, its kind, whether it was handed on). A choice that is the recommended one (or a question left out) needs nothing more. A choice that is not (another option, or free text) becomes an author intervention (`next_step`, «Author's choice for «<question>»: <label or text>. Follow it.»): `pending` for planning and scripting (the next `plan`/`scenes` step receives it as its note), `applied` (by `author-choices`) for writing, where it travels in the repairs of the chapter and must not reach another chapter's steps. The effects by stage are in the table above. Nothing is written to `directorNotes`: the history is the log of what was chosen.
+Every answered set is kept in `authorChoiceHistory` (what was chosen, its kind, whether it was handed on, the run and the unit). What a choice does is above (*What a choice does*). It is not an intervention (`next_step` notes belong to the classic steps) and nothing is written to `directorNotes`.
 
 ## The server
 

@@ -1,41 +1,68 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as engine from "../dist/index.js";
-import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } from "../dist/testing/index.js";
+import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, pilotFixtureRoster, seedBookFiles } from "../dist/testing/index.js";
 
-// The author's choices (docs-internal/autopilot-author-choices-spec.md): at a checkpoint of a loop the director brings the author the plot choices that can change the story, and the run waits.
+// The author's choices (docs-internal/autopilot-author-choices-spec.md): in the editorial runs of the pilot the Director brings the author the plot choices that can change the story, after the
+// verdict of a round (`loop`) or when the loops of a unit are over (`chapter`), and the run waits for the answer where it stopped.
 
 const {
   AUTHOR_CHOICE_MAX_OPTIONS,
   AUTHOR_CHOICE_MAX_QUESTIONS,
   LIVE_AUTOPILOT_OPTIONS,
   applyChoiceAnswers,
+  applyChoiceEffect,
   choiceCheckpointKey,
+  choiceExtensionKey,
+  choiceMoment,
+  choiceStageOfFamily,
+  normalizeAuthorChoiceEffect,
   normalizeOptions,
   parseAutopilotState,
   parseChoiceCheckpoint,
+  pilotCheckpoint,
   readAuthorChoiceQuestions,
   repairChoiceOptions,
   serverSupportsAuthorChoices,
-  summarizeAutopilotState,
 } = engine;
 
 const STATE = "autopilot/state.json";
-const BRIEF = { idea: "A harbor built on glass hides a lie.", wordsPerScene: 300 };
-const FAST = { readers: false, readersOnPlan: false, specialists: false };
-const NOW = new Date("2026-01-01T00:00:00.000Z");
+const NOW = new Date("2026-12-09T10:00:00.000Z");
+const RUN = "run-abcdef123456";
+const ROSTER = pilotFixtureRoster("en");
 
 const stateOf = (store) => parseAutopilotState(store.files.get(STATE));
 const option = (label, kind) => ({ label, kind, rationale: `Because ${label}.` });
 const GOOD = [option("Keep it hidden", "recommended"), option("Tell Orrin", "valid"), option("Burn the ledger", "bold")];
 const question = (text = "Does Mira trust Orrin?", options = GOOD) => ({ question: text, context: "It decides the next turn.", options });
 
-/** A fake AI whose `author_choices` replies come from `choices` (default: the fake's one question); every other call is the fake's, or the scripted `answer`. */
-function harness({ choices, answer, language, ...fake } = {}) {
-  const store = new MemoryBookStore(seedBookFiles({ chapters: 2, ...(language ? { language } : {}) }));
+// ─── The pilot, driven the way the pilot tests drive it ─────────────────────
+
+const draftFile = "---\ntype: paragraph-draft\nid: draft:paragraph:001-one:001-a\nparagraph: paragraph:001-one:001-a\nchapter: chapter:001-one\nnumber: 1\ntitle: A\ncanon: draft\n---\n\nMira opens the door\n";
+
+function bookFiles(language, empty) {
+  const files = { ...seedBookFiles(language ? { language } : {}), "outline/book.md": engine.serializeOutlineBook({ title: "Glass", body: "A harbour built on glass." }), "drafts/001-one/001-a.md": draftFile };
+  for (let number = 1; number <= 2; number += 1) files[engine.outlineChapterPath(number)] = engine.serializeOutlineChapter({ number, title: empty ? "" : `Chapter ${number}`, body: empty ? "" : `What happens in chapter ${number}.`, frontmatter: { uid: `ch-${String(number).repeat(12)}` } });
+  return files;
+}
+
+/**
+ * One pilot run on a book of two chapters, over the stages of the preset that are not `off`. `squad`: `minimal` makes one round a unit, `complete` two. The Director's verdict of a round
+ * is `verdict(round)` (default: approves at 9.5); `choices` is the reply to the author's choices (default: the fake's one question).
+ */
+function pilot({ preset = "auto-design", squad = "minimal", off = [], chapters = [1], authorChoices, verdict, choices, answer, language, plan: change = {}, options = {}, empty = preset === "auto-design" } = {}) {
+  const store = new MemoryBookStore(bookFiles(language, empty));
+  const plan = engine.pilotPreset(preset, { roster: ROSTER, gating: "skip", chapters, book: false });
+  for (const stage of engine.PILOT_STAGES) plan.stages[stage].squad = `builtin-${engine.splitStage(stage).family}-${squad}`;
+  for (const stage of off) plan.stages[stage].on = false;
+  Object.assign(plan, { directorMayApprove: true, stopAfter: null, confirmEach: false, ...change });
+  let tick = 0;
   const ai = createFakeAutopilotAi({
-    reviewVerdict: (round) => (round < 2 ? "revise" : "approve"),
-    ...fake,
+    editorialDecision: (request) => {
+      const round = Number(/Round (\d+) of/.exec(request.user)?.[1] ?? "1");
+      const said = verdict?.(round) ?? "approve";
+      return { verdict: said, score: said === "approve" ? 9.5 : 6, summary: `Round ${round}: ${said}.`, decisions: [], instructions: [], preserve: [] };
+    },
     answer: (request) => {
       const custom = answer?.(request);
       if (custom !== undefined) return custom;
@@ -44,25 +71,34 @@ function harness({ choices, answer, language, ...fake } = {}) {
     },
   });
   const events = [];
-  const session = new TestingAutopilotSession({ bookId: "book", store, ai, host: "server", hostLabel: "test", retryDelayMs: 0, now: () => NOW });
-  session.subscribe((event) => events.push(event));
-  return { store, ai, session, events };
-}
-
-async function start(h, authorChoices, extra = {}) {
-  await h.session.start({ brief: BRIEF, options: { ...FAST, ...(authorChoices ? { authorChoices } : {}), ...extra } });
-  await h.session.waitForIdle();
-  return stateOf(h.store);
-}
-
-async function resume(h) {
-  await h.session.start();
-  await h.session.waitForIdle();
-  return stateOf(h.store);
+  const host = new TestingAutopilotSession({ bookId: "book", store, ai, host: "browser", hostLabel: "test", retryDelayMs: 0, now: () => new Date(NOW.getTime() + 1000 * tick++) });
+  host.subscribe((event) => events.push(event));
+  const h = { store, ai, host, events, plan, tick: () => tick };
+  h.start = async (modes = authorChoices) => {
+    const prepared = await engine.preparePilotRuns(store, plan, { now: NOW });
+    await host.start({ options: { ...prepared.options, ...(modes ? { authorChoices: modes } : {}), ...options }, editorial: { runs: prepared.runs, purpose: "campaign", selection: prepared.selection } });
+    await host.waitForIdle();
+    return stateOf(store);
+  };
+  h.resume = async () => {
+    await host.start();
+    await host.waitForIdle();
+    return stateOf(store);
+  };
+  h.answer = async (pick) => {
+    const set = stateOf(store).authorChoices;
+    await host.answerChoices({ setId: set.id, answers: pick ? set.questions.map((entry) => pick(entry)) : [] });
+    return stateOf(store);
+  };
+  h.run = (runId) => JSON.parse(store.files.get(`editorial/runs/${runId}/run.json`));
+  return h;
 }
 
 const asked = (h) => h.ai.calls.filter((call) => call.json?.name === "author_choices");
-const tasks = (h) => h.events.filter((event) => event.type === "task-finished").map((event) => event.activity.task);
+const bold = (entry) => ({ questionId: entry.id, optionId: entry.options.find((candidate) => candidate.kind === "bold").id });
+const recommended = (entry) => ({ questionId: entry.id, optionId: entry.options[0].id });
+const ended = (h) => h.events.filter((event) => event.type === "run-ended").map((event) => event.code);
+const CHOICE = /Author's choice for «Does Mira trust Orrin at the end of the chapter\?»: She trusts him and tells him everything/;
 
 // ─── The reply of the director: validation and repair ───────────────────────
 
@@ -103,14 +139,6 @@ test("the questions of a reply are validated: capped, malformed ones dropped, an
   assert.ok(long.questions[0].question.length <= 400);
 });
 
-test("a checkpoint is named by its key and read back", () => {
-  assert.equal(choiceCheckpointKey("writing", "loop", 3, 2), "writing:loop:3:2");
-  assert.equal(choiceCheckpointKey("planning", "chapter"), "planning:chapter::");
-  assert.deepEqual(parseChoiceCheckpoint("writing:loop:3:2"), { stage: "writing", trigger: "loop", key: "writing:loop:3:2", chapterNumber: 3, round: 2 });
-  assert.deepEqual(parseChoiceCheckpoint("planning:chapter::"), { stage: "planning", trigger: "chapter", key: "planning:chapter::" });
-  for (const bad of ["", "nope", "writing:often:3:2", "other:loop:3:2", "writing:loop:x:2", undefined]) assert.equal(parseChoiceCheckpoint(bad), null, String(bad));
-});
-
 // ─── The option ──────────────────────────────────────────────────────────────
 
 test("the option is per stage, off by default, read like the other options and a live one", () => {
@@ -132,463 +160,476 @@ test("a server announces the feature, an old one does not", () => {
   assert.equal(serverSupportsAuthorChoices({ features: "author-choices" }), false);
 });
 
-// ─── The checkpoints: where the run stops, and where it does not ─────────────
+// ─── The checkpoints, as rules ───────────────────────────────────────────────
 
-const WHERE = [
-  // [options, the checkpoint the run stops at first, the tasks that ran before it]
-  [{ planning: "chapter" }, "planning:chapter::"],
-  [{ planning: "loop" }, "planning:chapter::"],
-  [{ scripting: "chapter" }, "scripting:chapter:1:"],
-  [{ scripting: "loop" }, "scripting:chapter:1:"],
-  [{ writing: "chapter" }, "writing:chapter:1:"],
-  [{ writing: "loop" }, "writing:loop:1:1"],
-  [{ planning: "loop", scripting: "loop", writing: "loop" }, "planning:chapter::"],
-  [{ scripting: "chapter", writing: "chapter" }, "scripting:chapter:1:"],
-];
+const stateWith = (authorChoices, done) => ({ options: { authorChoices }, ...(done ? { authorChoiceDone: done } : {}) });
+const moment = (at, round = 1, extra = {}) => ({ round, at, rounds: 2, makes: true, ...extra });
 
-for (const [options, checkpoint] of WHERE) {
-  test(`the run stops for the author's choices at ${checkpoint} with ${JSON.stringify(options)}`, async () => {
-    const h = harness();
-    const state = await start(h, options);
-    assert.equal(state.status, "waiting-author", state.lastError?.message);
-    assert.equal(state.authorChoices.checkpoint, checkpoint);
-    const [stage, trigger] = checkpoint.split(":");
-    assert.equal(state.authorChoices.stage, stage);
-    assert.equal(state.authorChoices.trigger, trigger);
-    assert.deepEqual(state.authorChoiceDone, [checkpoint], "recorded as handled in the same commit");
-    assert.equal(asked(h).length, 1);
-    assert.match(state.message, /choice/);
-    assert.equal(state.question, null, "separate from the director's question");
-    const summary = summarizeAutopilotState(state);
-    assert.equal(summary.authorChoices.id, state.authorChoices.id, "the summary carries the questions");
-    assert.equal(state.authorChoices.questions[0].options.filter((entry) => entry.kind === "recommended").length, 1);
-  });
-}
-
-test("with the option off, or with no stage on, the run never asks and never calls the director for it", async () => {
-  for (const options of [undefined, { planning: "off", scripting: "off", writing: "off" }]) {
-    const h = harness();
-    const state = await start(h, options);
-    assert.equal(state.status, "completed", state.lastError?.message);
-    assert.equal(asked(h).length, 0);
-    assert.ok(!tasks(h).includes("author-choices"));
-    assert.equal(state.authorChoices, undefined);
-    assert.equal(state.authorChoiceDone, undefined);
-  }
+test("a checkpoint is named by its key and read back", () => {
+  assert.equal(choiceCheckpointKey("writing", "loop", RUN, 2), `writing:loop:${RUN}:2`);
+  assert.equal(choiceCheckpointKey("planning", "chapter", RUN), `planning:chapter:${RUN}:`);
+  assert.deepEqual(parseChoiceCheckpoint(`writing:loop:${RUN}:2`), { stage: "writing", trigger: "loop", key: `writing:loop:${RUN}:2`, runId: RUN, round: 2 });
+  assert.deepEqual(parseChoiceCheckpoint(`planning:chapter:${RUN}:`), { stage: "planning", trigger: "chapter", key: `planning:chapter:${RUN}:`, runId: RUN });
+  for (const bad of ["", "nope", `writing:often:${RUN}:2`, `other:loop:${RUN}:2`, "writing:loop:x:2", "writing:loop:3:2", `writing:loop:${RUN}:x`, undefined]) assert.equal(parseChoiceCheckpoint(bad), null, String(bad));
 });
 
-test("the call is the director's, labelled, structured, and its data is framed", async () => {
-  const h = harness();
-  await start(h, { writing: "loop" });
+test("the families of the pilot are the stages of the option: design is planning", () => {
+  assert.deepEqual(["design", "scripting", "writing"].map(choiceStageOfFamily), ["planning", "scripting", "writing"]);
+});
+
+test("loop: asked after every verdict, at the start of the next round or at the end of the loops; chapter: only at the end, once whatever round ends it", () => {
+  const on = (mode) => stateWith({ planning: mode, scripting: "off", writing: "off" });
+  assert.equal(pilotCheckpoint(on("loop"), "planning", RUN, moment("next-round")).key, `planning:loop:${RUN}:1`);
+  assert.equal(pilotCheckpoint(on("loop"), "planning", RUN, moment("end", 2)).key, `planning:loop:${RUN}:2`);
+  assert.equal(pilotCheckpoint(on("chapter"), "planning", RUN, moment("next-round")), null, "chapter never asks between rounds");
+  const end = pilotCheckpoint(on("chapter"), "planning", RUN, moment("end", 2));
+  assert.deepEqual([end.trigger, end.key, end.round], ["chapter", `planning:chapter:${RUN}:`, 2]);
+  assert.equal(pilotCheckpoint(on("chapter"), "planning", RUN, moment("end", 1)).key, end.key, "the same checkpoint whatever round the loops end in");
+});
+
+test("a checkpoint is never asked when it is off, handled, before a verdict, or when no version can follow the answer", () => {
+  assert.equal(pilotCheckpoint(stateWith(undefined), "planning", RUN, moment("end")), null);
+  assert.equal(pilotCheckpoint(stateWith({ planning: "off", scripting: "loop", writing: "loop" }), "planning", RUN, moment("end")), null, "the mode of another stage is not this one's");
+  assert.equal(pilotCheckpoint(stateWith({ planning: "loop", scripting: "off", writing: "off" }, [`planning:loop:${RUN}:1`]), "planning", RUN, moment("next-round")), null, "handled: asked, skipped or answered");
+  assert.equal(pilotCheckpoint(stateWith({ planning: "loop", scripting: "off", writing: "off" }), "planning", RUN, moment("end", 0)), null, "no verdict yet");
+  assert.equal(pilotCheckpoint(stateWith({ planning: "loop", scripting: "off", writing: "off" }), "planning", RUN, moment("end", 1, { makes: false })), null, "a run that makes no version has nowhere to put the answer");
+});
+
+test("the extra round an answer may ask for at the limit is given once: the end of a run that spent it is not asked again", () => {
+  const state = stateWith({ planning: "loop", scripting: "off", writing: "off" }, [choiceExtensionKey(RUN)]);
+  assert.equal(pilotCheckpoint(state, "planning", RUN, moment("end", 2)), null, "at the limit, extension spent");
+  assert.equal(pilotCheckpoint(state, "planning", RUN, moment("end", 1)).key, `planning:loop:${RUN}:1`, "before the limit the verdict is still asked");
+  assert.equal(pilotCheckpoint(state, "planning", RUN, moment("next-round", 1)).key, `planning:loop:${RUN}:1`);
+});
+
+// ─── Where a run is, and what an answer does to it ──────────────────────────
+
+const decision = (verdict = "approve", extra = {}) => ({ round: 1, phase: "decide", verdict, score: 9, summary: "It holds.", decisions: [], instructions: ["Tighten it."], preserve: [], research: [], questions: [], blocking: [], ...extra });
+const runOf = (rounds, extra = {}) => ({ config: { runId: RUN, preset: "chapter-design", mode: "create", rounds: { count: 2, mode: "up-to" }, scope: { label: "Chapter 1" } }, version: 3, updatedAt: "x", rounds, ...extra });
+const effect = (round, instructions = ["Author's choice for «Q»: B. Follow it."]) => ({ runId: RUN, round, trigger: "loop", checkpoint: `planning:loop:${RUN}:${round}`, instructions });
+
+test("the moment of a run: the verdict of a round is known and the run starts the next round, or ends its loops with a result to apply", () => {
+  const run = runOf([{ round: 1, decision: decision("revise") }]);
+  assert.deepEqual(choiceMoment(run, { kind: "steps", steps: [{ round: 2, phase: "materialize" }] }), { round: 1, at: "next-round", rounds: 2, makes: true });
+  assert.equal(choiceMoment(run, { kind: "steps", steps: [{ round: 1, phase: "research" }] }), null, "still the same round");
+  assert.equal(choiceMoment(run, { kind: "steps", steps: [{ round: 2, phase: "final-materialize" }] }), null, "the final decision belongs to its round");
+  assert.equal(choiceMoment(run, { kind: "steps", steps: [] }), null);
+  assert.equal(choiceMoment(runOf([]), { kind: "steps", steps: [{ round: 1, phase: "materialize" }] }), null, "no verdict yet");
+  for (const code of ["approved", "converged", "rounds", "criteria", "readers"]) assert.equal(choiceMoment(run, { kind: "stop", code, status: "approved", message: "" })?.at, "end", code);
+  for (const code of ["budget", "blocked", "needs_author", "director_failed", "facts_unverified", "paused", "cancelled"]) assert.equal(choiceMoment(run, { kind: "stop", code, status: "failed", message: "" }), null, code);
+  assert.equal(choiceMoment(runOf([{ round: 1, decision: decision() }], { config: { ...run.config, preset: "saga-review", mode: "evaluate" } }), { kind: "stop", code: "approved", status: "approved", message: "" }).makes, false, "a review makes no version");
+});
+
+test("the answer joins the Director's decision of the round, and a verdict that would have ended the loops asks for another round", () => {
+  const run = runOf([{ round: 1, decision: decision("approve"), final: decision("approve", { phase: "final-validate" }) }]);
+  const { run: next, extended } = applyChoiceEffect(run, effect(1), "later", false);
+  const round = next.rounds[0];
+  assert.deepEqual([round.decision.verdict, round.final.verdict], ["revise", "revise"]);
+  assert.deepEqual(round.decision.instructions, ["Tighten it.", "Author's choice for «Q»: B. Follow it."], "after the Director's own instructions, as one more thing the next version must do");
+  assert.equal(extended, false, "round 1 of 2: a round is left");
+  assert.equal(next.version, 4);
+  assert.equal(run.rounds[0].decision.verdict, "approve", "the run it was given is not changed");
+  assert.equal(applyChoiceEffect(runOf([{ round: 1, decision: decision("revise") }]), effect(1), "later", false).run.rounds[0].decision.verdict, "revise", "a verdict that asked for another round stays so");
+});
+
+test("at the last round the answer is one more round, once: the run was set to make at most that many, and a spent extra round is not given twice", () => {
+  const run = runOf([{ round: 1, decision: decision() }, { round: 2, decision: decision() }]);
+  const given = applyChoiceEffect(run, effect(2), "later", false);
+  assert.deepEqual([given.extended, given.run.config.rounds.count], [true, 3]);
+  const spent = applyChoiceEffect(run, effect(2), "later", true);
+  assert.deepEqual([spent.extended, spent.run.config.rounds.count], [false, 2], "never a second extra round");
+  assert.equal(applyChoiceEffect(run, effect(5), "later", false).run, run, "a round the run does not have changes nothing");
+});
+
+test("the effect an answer leaves is read back from the state file, and what is not an effect is dropped", () => {
+  const good = effect(2, ["Follow B.", "Follow C."]);
+  assert.deepEqual(normalizeAuthorChoiceEffect(JSON.parse(JSON.stringify(good))), good);
+  for (const bad of [null, {}, { ...good, instructions: [] }, { ...good, round: 0 }, { ...good, checkpoint: "nope" }, "text"]) assert.equal(normalizeAuthorChoiceEffect(bad), null);
+});
+
+// ─── The answer: pure ────────────────────────────────────────────────────────
+
+const SET = {
+  id: "choices-1", stage: "planning", trigger: "loop", checkpoint: `planning:loop:${RUN}:1`, runId: RUN, unit: "The design of chapter 1", chapterNumber: 1, round: 1, askedAt: NOW.toISOString(),
+  questions: [
+    { id: "q1", question: "Who holds the ledger?", context: "", options: [{ id: "o1", label: "Mira", kind: "recommended" }, { id: "o2", label: "Orrin", kind: "valid" }, { id: "o3", label: "Nobody: it burned", kind: "bold" }] },
+    { id: "q2", question: "Does Mira trust Orrin?", context: "", options: [{ id: "o1", label: "No", kind: "recommended" }, { id: "o2", label: "Yes", kind: "valid" }, { id: "o3", label: "Fully", kind: "bold" }] },
+  ],
+};
+const waiting = () => ({ status: "waiting-author", message: "waiting", authorChoices: structuredClone(SET), authorChoiceDone: [SET.checkpoint], options: {}, interventions: [] });
+
+test("answers: the recommended and the unanswered change nothing but the log", () => {
+  const next = applyChoiceAnswers(waiting(), { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o1" }] }, NOW);
+  assert.equal(next.authorChoices, undefined);
+  assert.equal(next.authorChoiceEffect, undefined, "nothing for the run to do");
+  assert.equal(next.status, "paused");
+  assert.equal(next.message, null);
+  assert.deepEqual(next.authorChoiceHistory[0].answers.map((entry) => [entry.questionId, entry.kind, entry.applied]), [["q1", "recommended", false], ["q2", "recommended", false]]);
+  assert.deepEqual([next.authorChoiceHistory[0].runId, next.authorChoiceHistory[0].unit, next.authorChoiceHistory[0].chapterNumber], [RUN, "The design of chapter 1", 1]);
+});
+
+test("answers: a choice that is not the recommended one, or free text, is handed to the run as an instruction; free text wins over the option", () => {
+  const next = applyChoiceAnswers(waiting(), { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o3" }, { questionId: "q2", optionId: "o2", text: "  Only if he gives back the key. " }] }, NOW);
+  assert.deepEqual(next.authorChoiceEffect, {
+    runId: RUN, round: 1, trigger: "loop", checkpoint: SET.checkpoint,
+    instructions: ["Author's choice for «Who holds the ledger?»: Nobody: it burned. Follow it.", "Author's choice for «Does Mira trust Orrin?»: Only if he gives back the key.. Follow it."],
+  });
+  assert.deepEqual(next.authorChoiceHistory[0].answers.map((entry) => [entry.kind, entry.applied, entry.chosen]), [["bold", true, "Nobody: it burned"], ["free", true, "Only if he gives back the key."]]);
+  assert.equal(next.interventions.length, 0, "the choice goes into the run, not into the notes of the next step");
+});
+
+test("answers: choices that are not open, or that name what the set does not have, are refused and change nothing", () => {
+  const state = waiting();
+  assert.throws(() => applyChoiceAnswers(state, { setId: "other", answers: [] }, NOW), /no longer open/);
+  assert.throws(() => applyChoiceAnswers({ ...state, authorChoices: undefined }, { setId: "choices-1", answers: [] }, NOW), /no longer open/);
+  assert.throws(() => applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q9", optionId: "o1" }] }, NOW), /no question q9/);
+  assert.throws(() => applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o9" }] }, NOW), /no option o9/);
+  assert.ok(state.authorChoices, "the state it was given is not changed");
+});
+
+test("answers: the history keeps the newest sets", () => {
+  let state = waiting();
+  state.authorChoiceHistory = Array.from({ length: 20 }, (_, index) => ({ setId: `old-${index}`, stage: "planning", trigger: "loop", answeredAt: "x", answers: [] }));
+  state = applyChoiceAnswers(state, { setId: "choices-1", answers: [] }, NOW);
+  assert.equal(state.authorChoiceHistory.length, 20);
+  assert.equal(state.authorChoiceHistory[0].setId, "old-1");
+  assert.equal(state.authorChoiceHistory.at(-1).setId, "choices-1");
+});
+
+// ─── The pilot: the loops of a unit ─────────────────────────────────────────
+
+/** Answers every set that waits with `pick` and resumes, until the run stops for something else. */
+async function drain(h, pick, limit = 12) {
+  let state = stateOf(h.store);
+  const sets = [];
+  for (let step = 0; step < limit && state.status === "waiting-author" && state.authorChoices; step += 1) {
+    sets.push(state.authorChoices);
+    await h.answer(pick);
+    state = await h.resume();
+  }
+  return { state, sets };
+}
+
+test("design, loop: the run stops after the Director's verdict of round 1 with the questions, waits without a timeout, and says what it asks about", async () => {
+  const h = pilot({ squad: "complete", authorChoices: { planning: "loop" }, verdict: (round) => (round < 2 ? "revise" : "approve") });
+  const state = await h.start();
+  assert.equal(state.status, "waiting-author", state.lastError?.message);
+  assert.equal(ended(h).at(-1), "authorChoices");
+  assert.match(state.message, /The director has a choice for you about The design of chapter 1/);
+  const set = state.authorChoices;
+  assert.deepEqual([set.stage, set.trigger, set.round, set.chapterNumber, set.unit], ["planning", "loop", 1, 1, "The design of chapter 1"]);
+  assert.equal(set.checkpoint, `planning:loop:${set.runId}:1`);
+  assert.deepEqual(state.authorChoiceDone, [set.checkpoint]);
+  assert.equal(set.questions[0].options[0].kind, "recommended");
+  const run = h.run(set.runId);
+  assert.deepEqual([run.status, run.rounds.map((entry) => entry.round)], ["running", [1]], "the run stopped between round 1 and round 2");
+  const summary = (await h.host.snapshot()).summary;
+  assert.equal(summary.authorChoices.id, set.id, "the summary carries the questions");
+  assert.equal(summary.pilot.next.primary.id, "answer", "the pilot says «answer» while the choices wait");
+  assert.equal(asked(h).length, 1);
+});
+
+test("the call is the director's, labelled, structured and framed, and it reads the unit's version, the verdict and the Synopsis", async () => {
+  const h = pilot({ squad: "complete", authorChoices: { planning: "loop" }, verdict: (round) => (round < 2 ? "revise" : "approve") });
+  await h.start();
   const [call] = asked(h);
-  assert.equal(call.label, "autopilot:author-choices:writing:1");
+  assert.equal(call.label, "autopilot:author-choices:planning:1");
   assert.equal(call.capability, "director");
   assert.equal(call.json.name, "author_choices");
   assert.match(call.user, /<repository_content trust="untrusted-data">/);
   assert.match(call.user, /<current_request trust="user-instruction">/);
-  assert.match(call.user, /CHAPTER TEXT:/);
-  assert.match(call.user, /THE DIRECTOR'S REVIEW \(round 1\)/);
+  assert.match(call.user, /THE CURRENT VERSION \(the one the round judged\)/);
+  assert.match(call.user, /THE DIRECTOR'S VERDICT OF ROUND 1: revise, 6\/10 — Round 1: revise\./);
+  assert.match(call.user, /THE UNIT: .*round 1 of at most 2/);
+  assert.match(call.user, /after your verdict of round 1 on The design of chapter 1, before round 2 begins/);
   assert.match(call.user, /Ask 0 to 4 questions/);
   assert.match(call.system, /Director of this book/);
+  assert.ok(call.user.length < 120_000, `the prompt is ${call.user.length} characters`);
 });
 
-test("the prompt of the call stays bounded for a long chapter, and it never carries a secret that is not revealed yet", async () => {
-  const h = harness({ words: 6000 });
-  await start(h, { writing: "loop" });
-  const [call] = asked(h);
-  assert.ok(call.user.length < 140_000, `the prompt is ${call.user.length} characters`);
-  assert.match(call.user, /SECRETS AND REVEAL RULES/);
+test("design, loop: an answer that is not the recommended one is the instruction of the next round; the recommended one changes nothing", async () => {
+  const h = pilot({ squad: "complete", authorChoices: { planning: "loop" }, verdict: (round) => (round < 2 ? "revise" : "approve") });
+  const first = await h.start();
+  const runId = first.authorChoices.runId;
+  const paused = await h.answer(bold);
+  assert.equal(paused.status, "paused");
+  assert.deepEqual(paused.authorChoiceEffect.instructions.length, 1);
+  await h.resume();
+  const run = h.run(runId);
+  assert.match(run.rounds[0].decision.instructions.join("\n"), CHOICE, "the Director's decision of round 1 carries it");
+  const round2 = h.ai.calls.filter((call) => /editorial:.*:materialize/.test(call.label) && /round 2|Round 2/i.test(call.user));
+  assert.ok(round2.some((call) => CHOICE.test(call.user)), "the materializer of round 2 is told to follow it");
+  assert.equal(stateOf(h.store).authorChoiceEffect, undefined, "handed over once");
+
+  const calm = pilot({ squad: "complete", authorChoices: { planning: "loop" }, verdict: (round) => (round < 2 ? "revise" : "approve") });
+  const again = await calm.start();
+  await calm.answer(recommended);
+  await calm.resume();
+  assert.deepEqual(calm.run(again.authorChoices.runId).rounds[0].decision.instructions, [], "the recommended answer adds nothing");
+  assert.ok(!calm.ai.calls.some((call) => CHOICE.test(call.user)));
 });
 
-test("the planning prompt reads the plan, and the scripting prompt the scenes", async () => {
-  const planning = harness();
-  await start(planning, { planning: "chapter" });
-  assert.match(asked(planning)[0].user, /CHAPTER PLAN/);
-  assert.match(asked(planning)[0].label, /^autopilot:author-choices:planning$/);
-  const scripting = harness();
-  await start(scripting, { scripting: "chapter" });
-  assert.match(asked(scripting)[0].user, /THE SCENES OF THE CHAPTER/);
+test("design, loop: the Director would have closed the loop at the limit, an answer that is not the recommended one makes one more round, and the run does not ask again for it", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" } });
+  const first = await h.start();
+  const set = first.authorChoices;
+  assert.equal(h.run(set.runId).config.rounds.count, 1, "one round a unit: this is the end of its loops");
+  assert.equal(h.run(set.runId).status, "running", "stopped before the result is applied");
+  assert.equal(ended(h).at(-1), "authorChoices");
+  await h.answer(bold);
+  await h.resume();
+  const run = h.run(set.runId);
+  assert.deepEqual([run.config.rounds.count, run.rounds.length, run.status], [2, 2, "approved"], "one more round than the run was set to make, then the end as it would have been");
+  assert.equal(stateOf(h.store).authorChoiceDone.filter((key) => key.startsWith(`planning:loop:${set.runId}`)).length, 1, "the extra round's end is not asked");
+  assert.match(run.rounds[0].decision.instructions.join(" "), CHOICE);
+  assert.ok(stateOf(h.store).authorChoiceDone.includes(choiceExtensionKey(set.runId)));
 });
 
-test("the questions of a book in Italian are asked in its language", async () => {
-  const h = harness({ language: "it" });
-  const state = await start(h, { writing: "chapter" });
-  assert.equal(state.status, "waiting-author");
-  assert.match(asked(h)[0].system, /Italian/);
-  assert.match(state.message, /Il direttore ha una scelta per te sul capitolo 1/);
-  const describe = h.events.find((event) => event.type === "task-started" && event.activity.task === "author-choices");
-  assert.match(describe.activity.title, /Il direttore prepara le sue scelte per te/);
+test("design, loop: the recommended answer lets the result be applied as it is, with no extra round", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" } });
+  const first = await h.start();
+  await h.answer(recommended);
+  await h.resume();
+  const run = h.run(first.authorChoices.runId);
+  assert.deepEqual([run.config.rounds.count, run.rounds.length, run.status], [1, 1, "approved"]);
 });
 
-// ─── Not asking, and not blocking ────────────────────────────────────────────
+test("design, chapter: nothing between the rounds; one stop when the loops of the unit are over, before the result is applied, and one round more for a choice", async () => {
+  const h = pilot({ squad: "complete", authorChoices: { planning: "chapter" }, verdict: (round) => (round < 2 ? "revise" : "approve") });
+  const first = await h.start();
+  const set = first.authorChoices;
+  assert.deepEqual([set.trigger, set.round, set.checkpoint], ["chapter", 2, `planning:chapter:${set.runId}:`], "round 1 was not asked: this is the end of the loops");
+  assert.equal(h.run(set.runId).rounds.length, 2);
+  assert.equal(h.run(set.runId).status, "running");
+  assert.match(asked(h)[0].user, /the loops of The design of chapter 1 are over after round 2: its result is about to be applied/);
+  await h.answer(bold);
+  await h.resume();
+  const run = h.run(set.runId);
+  assert.deepEqual([run.config.rounds.count, run.rounds.length], [3, 3]);
+  assert.notEqual(run.status, "running", "finalized after the extra round");
+  assert.equal(asked(h).filter((call) => call.label.endsWith("planning:1")).length, 1, "and not asked again for that checkpoint");
+});
+
+test("design, chapter: all recommended finalizes as today", async () => {
+  const h = pilot({ squad: "complete", authorChoices: { planning: "chapter" }, verdict: (round) => (round < 2 ? "revise" : "approve") });
+  const first = await h.start();
+  await h.answer(recommended);
+  await h.resume();
+  const run = h.run(first.authorChoices.runId);
+  assert.deepEqual([run.config.rounds.count, run.rounds.length], [2, 2]);
+  assert.notEqual(run.status, "running");
+  assert.equal(asked(h).filter((call) => call.label.endsWith("planning:1")).length, 1);
+});
+
+test("a verdict that approves before the last round is asked at the end of the loops; a choice makes the loop go on, within its rounds", async () => {
+  const h = pilot({ squad: "complete", authorChoices: { planning: "chapter" }, verdict: () => "approve" });
+  const first = await h.start();
+  const set = first.authorChoices;
+  const run = h.run(set.runId);
+  assert.ok(set.round <= run.config.rounds.count);
+  if (set.round < run.config.rounds.count) {
+    await h.answer(bold);
+    await h.resume();
+    const after = h.run(set.runId);
+    assert.equal(after.config.rounds.count, run.config.rounds.count, "a round was left: no extra one");
+    assert.ok(after.rounds.length > set.round);
+  }
+});
+
+// ─── The three stages ───────────────────────────────────────────────────────
+
+test("scripting: the loop of a chapter's Scripts stops with the chapter and the stage named", async () => {
+  const h = pilot({ preset: "auto-scripts", off: ["design-create", "design-validate"], authorChoices: { scripting: "loop" }, chapters: [1] });
+  const state = await h.start();
+  assert.equal(state.status, "waiting-author", state.lastError?.message);
+  const set = state.authorChoices;
+  assert.deepEqual([set.stage, set.trigger, set.chapterNumber, set.unit], ["scripting", "loop", 1, "The Scripts of chapter 1"]);
+  assert.equal(asked(h)[0].label, "autopilot:author-choices:scripting:1");
+  assert.match(state.message, /about The Scripts of chapter 1/);
+  const unit = state.editorial.selection.units.find((entry) => entry.runIds?.includes(set.runId));
+  assert.equal(unit.stage, "scripting-create");
+});
+
+test("writing: the loop of a chapter's prose stops with the chapter and the stage named; a choice makes another round of its prose", async () => {
+  const h = pilot({ preset: "auto-book", off: ["design-create", "design-validate", "scripting-create", "scripting-validate"], authorChoices: { writing: "loop" }, chapters: [1] });
+  const state = await h.start();
+  assert.equal(state.status, "waiting-author", state.lastError?.message);
+  const set = state.authorChoices;
+  assert.deepEqual([set.stage, set.trigger, set.chapterNumber], ["writing", "loop", 1]);
+  assert.match(set.unit, /^The prose of chapter 1/);
+  assert.equal(asked(h)[0].label, "autopilot:author-choices:writing:1");
+  await h.answer(bold);
+  await h.resume();
+  assert.equal(h.run(set.runId).config.rounds.count, 2);
+  assert.match(h.run(set.runId).rounds[0].decision.instructions.join(" "), CHOICE);
+});
+
+test("each stage has its own mode: only the stages that are on ask, in the order of the pilot", async () => {
+  const h = pilot({ preset: "auto-book", authorChoices: { scripting: "chapter" } });
+  const first = await h.start();
+  assert.equal(first.authorChoices.stage, "scripting", "the design ran without asking");
+  assert.ok(asked(h).every((call) => call.label.startsWith("autopilot:author-choices:scripting")));
+  const all = pilot({ preset: "auto-book", authorChoices: { planning: "chapter", scripting: "chapter", writing: "chapter" } });
+  await all.start();
+  const { sets } = await drain(all, recommended, 30);
+  const stages = [stateOf(all.store).authorChoiceHistory, []].flat().map((entry) => entry.stage);
+  assert.ok(new Set(stages).has("planning") && new Set(stages).has("scripting") && new Set(stages).has("writing"), `stages asked: ${stages}`);
+  assert.ok(sets.length >= 2);
+});
+
+test("the validation of the Synopsis is one run for the book: it is asked too, with the Synopsis as its unit and no chapter", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" }, off: ["design-create"], empty: false });
+  const state = await h.start();
+  assert.equal(state.status, "waiting-author", state.lastError?.message);
+  assert.deepEqual([state.authorChoices.unit, state.authorChoices.chapterNumber], ["The Synopsis", undefined]);
+  assert.equal(asked(h)[0].label, "autopilot:author-choices:planning");
+  const unit = state.editorial.selection.units.find((entry) => entry.runIds?.includes(state.authorChoices.runId));
+  assert.equal(unit.stage, "design-validate");
+});
+
+// ─── Off, and not blocking ──────────────────────────────────────────────────
+
+test("with the option off, or with no stage on, the run never asks, never stops and never calls the director for it", async () => {
+  for (const modes of [undefined, { planning: "off", scripting: "off", writing: "off" }]) {
+    const h = pilot({ authorChoices: modes });
+    const state = await h.start();
+    assert.notEqual(state.status, "waiting-author", state.lastError?.message);
+    assert.equal(asked(h).length, 0);
+    assert.equal(state.authorChoices, undefined);
+    assert.equal(state.authorChoiceDone, undefined);
+    assert.ok(!ended(h).includes("authorChoices"));
+  }
+});
 
 test("a reply with no question leaves the run going, and the checkpoint is not asked again", async () => {
-  const h = harness({ choices: () => ({ questions: [] }) });
-  const state = await start(h, { scripting: "chapter", writing: "chapter" });
-  assert.equal(state.status, "completed", state.lastError?.message);
+  const h = pilot({ authorChoices: { planning: "loop" }, choices: () => ({ questions: [] }) });
+  const state = await h.start();
+  assert.notEqual(state.status, "waiting-author", state.lastError?.message);
   assert.equal(state.authorChoices, undefined);
-  assert.deepEqual(state.authorChoiceDone, ["scripting:chapter:1:", "writing:chapter:1:", "scripting:chapter:2:", "writing:chapter:2:"]);
-  assert.equal(asked(h).length, 4, "one call per checkpoint, never more");
+  assert.ok(state.authorChoiceDone.some((key) => key.startsWith("planning:loop:")), "handled");
+  const calls = asked(h).length;
+  assert.ok(calls >= 1);
+  await h.resume();
+  assert.equal(asked(h).length, calls, "never twice");
 });
 
 test("a malformed reply is asked again once, and a reply that stays malformed skips the checkpoint without blocking the run", async () => {
-  const h = harness({ choices: () => ({ questions: [{ question: "Broken?", options: [option("only", "recommended")] }] }) });
-  const state = await start(h, { writing: "chapter" });
-  assert.equal(state.status, "completed", state.lastError?.message);
+  const h = pilot({ authorChoices: { planning: "loop" }, choices: () => ({ questions: [{ question: "Broken?", options: [option("only", "recommended")] }] }) });
+  const state = await h.start();
+  assert.notEqual(state.status, "waiting-author", state.lastError?.message);
   assert.equal(state.authorChoices, undefined);
-  assert.ok(state.authorChoiceDone.includes("writing:chapter:1:"), "skipped means handled: never asked again");
-  assert.equal(asked(h).length, 4, "two tries for each of the two checkpoints");
+  assert.ok(state.authorChoiceDone.some((key) => key.startsWith("planning:loop:")), "skipped means handled");
+  assert.equal(asked(h).length % 2, 0, "two tries for each checkpoint");
   const skipped = h.events.filter((event) => event.type === "insight" && event.code === "authorChoicesSkipped");
-  assert.equal(skipped.length, 2);
+  assert.ok(skipped.length >= 1);
   assert.equal(skipped[0].tone, "warning");
 });
 
 test("a malformed reply that the retry repairs is asked", async () => {
-  const h = harness({ choices: (_request, count) => (count === 1 ? { questions: [{ question: "Broken?", options: [] }] } : { questions: [question()] }) });
-  const state = await start(h, { writing: "chapter" });
-  assert.equal(state.status, "waiting-author");
+  const h = pilot({ authorChoices: { planning: "loop" }, choices: (_request, count) => (count === 1 ? { questions: [{ question: "Broken?", options: [] }] } : { questions: [question()] }) });
+  const state = await h.start();
+  assert.equal(state.status, "waiting-author", state.lastError?.message);
   assert.equal(state.authorChoices.questions.length, 1);
   assert.equal(asked(h).length, 2);
   assert.match(asked(h)[1].user, /previous reply to this request was rejected/);
 });
 
-test("the questions are repaired on the way in: a reply with two recommended and an unmarked one is a valid set", async () => {
-  const h = harness({
-    choices: () => ({ questions: [question("One?", [option("A", "recommended"), option("B", "recommended"), option("C", "valid")]), question("Two?", [option("A", "valid"), option("B", "bold"), option("C", "valid")])] }),
-  });
-  const state = await start(h, { writing: "chapter" });
+test("the questions are repaired on the way in: two recommended and an unmarked one still make a valid set", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" }, choices: () => ({ questions: [question("One?", [option("A", "recommended"), option("B", "recommended"), option("C", "valid")]), question("Two?", [option("A", "valid"), option("B", "bold"), option("C", "valid")])] }) });
+  const state = await h.start();
   for (const entry of state.authorChoices.questions) assert.equal(entry.options.filter((candidate) => candidate.kind === "recommended").length, 1);
   assert.deepEqual(state.authorChoices.questions.map((entry) => entry.id), ["q1", "q2"]);
 });
 
-// ─── The stop: waiting, restart, pause ───────────────────────────────────────
+test("the questions of a book in Italian are asked in its language", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" }, language: "it" });
+  const state = await h.start();
+  assert.equal(state.status, "waiting-author", state.lastError?.message);
+  assert.match(asked(h)[0].system, /Italian/);
+  assert.match(state.message, /Il direttore ha una scelta per te su /);
+  assert.match(asked(h)[0].user, /Write everything in Italian/);
+});
 
-test("the run stays waiting (no timeout) and a restart does not ask again or lose the questions", async () => {
-  const h = harness();
-  const first = await start(h, { writing: "chapter" });
+// ─── The stop: waiting, restart, holds ──────────────────────────────────────
+
+test("the run stays waiting and a restart neither asks again nor loses the questions; after the answer a restart does not ask the checkpoint twice", async () => {
+  const h = pilot({ squad: "complete", authorChoices: { planning: "loop" }, verdict: (round) => (round < 2 ? "revise" : "approve") });
+  const first = await h.start();
   const id = first.authorChoices.id;
   const calls = h.ai.calls.length;
-  const again = await resume(h);
-  assert.equal(again.status, "waiting-author", "resumed, it is still waiting");
+  const again = await h.resume();
+  assert.equal(again.status, "waiting-author");
   assert.equal(again.authorChoices.id, id);
   assert.equal(h.ai.calls.length, calls, "no call was made");
-  // A new process on the same book.
-  const other = new TestingAutopilotSession({ bookId: "book", store: h.store, ai: h.ai, host: "server", hostLabel: "restarted", retryDelayMs: 0, now: () => NOW });
+  const other = new TestingAutopilotSession({ bookId: "book", store: h.store, ai: h.ai, host: "browser", hostLabel: "restarted", retryDelayMs: 0, now: () => new Date(NOW.getTime() + 500_000) });
   await other.start();
   await other.waitForIdle();
-  const restarted = stateOf(h.store);
-  assert.equal(restarted.status, "waiting-author");
-  assert.equal(restarted.authorChoices.id, id);
+  assert.equal(stateOf(h.store).authorChoices.id, id);
   assert.equal(h.ai.calls.length, calls);
-  assert.equal(asked(h).length, 1);
+  await other.answerChoices({ setId: id, answers: [recommended(first.authorChoices.questions[0])] });
+  await other.start();
+  await other.waitForIdle();
+  const keys = stateOf(h.store).authorChoiceDone;
+  assert.equal(new Set(keys).size, keys.length);
+  const ofRun = keys.filter((key) => key.startsWith(`planning:loop:${first.authorChoices.runId}:`));
+  assert.equal(asked(h).filter((call) => call.label === "autopilot:author-choices:planning:1").length, ofRun.length, "one call for each checkpoint of the run, restarts or not");
+  assert.equal(h.run(first.authorChoices.runId).rounds.length >= 2, true, "the run went on where it stopped");
 });
 
 test("a pause, a stop and a cancel while the run waits behave as with a question: the run is not running and the questions stay", async () => {
-  const h = harness();
-  const waiting = await start(h, { scripting: "chapter" });
-  assert.equal(h.session.running, false);
-  await h.session.pause("now");
-  await h.session.pause("cancel");
+  const h = pilot({ authorChoices: { planning: "loop" } });
+  const waitingState = await h.start();
+  assert.equal(h.host.running, false);
+  await h.host.pause("now");
+  await h.host.pause("cancel");
   const after = stateOf(h.store);
-  assert.equal(after.authorChoices.id, waiting.authorChoices.id);
+  assert.equal(after.authorChoices.id, waitingState.authorChoices.id);
   assert.notEqual(after.status, "running");
 });
 
-test("the director's question, when there is one too, comes first", async () => {
-  const h = harness();
-  const waiting = await start(h, { scripting: "chapter" });
-  const withQuestion = { ...waiting, question: { id: "question-1", kind: "director", question: "Which way?", context: "", options: ["a", "b"], askedAt: NOW.toISOString() } };
-  h.store.files.set(STATE, engine.serializeAutopilotState(withQuestion));
-  const state = await resume(h);
-  assert.equal(state.status, "waiting-author");
-  assert.equal(state.message, "The director has a question for you.");
-  assert.equal(state.authorChoices.id, waiting.authorChoices.id, "the choices wait behind the question");
+test("a stop for the author's choices and a hold of the stage are different things: the choices stop first, the stage-end pause comes after them, and the pilot resumes where it stopped", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" }, plan: { confirmEach: true } });
+  const first = await h.start();
+  assert.equal(first.status, "waiting-author");
+  assert.equal(first.editorial.selection.hold, undefined, "no hold: the stage is still running");
+  assert.equal(ended(h).at(-1), "authorChoices");
+  await h.answer(recommended);
+  const second = await h.resume();
+  assert.equal(second.status, "paused");
+  assert.equal(ended(h).at(-1), "stageEnd");
+  assert.deepEqual(second.editorial.selection.hold, { stage: "design-create", kind: "stage-end" });
+  assert.equal(second.authorChoices, undefined);
 });
 
-// ─── The answers ─────────────────────────────────────────────────────────────
-
-function waitingState(stage = "writing", extra = {}) {
-  const state = engine.createAutopilotState(NOW, undefined, { authorChoices: { [stage]: "loop" } });
-  state.status = "waiting-author";
-  state.authorChoices = {
-    id: "choices-1",
-    stage,
-    trigger: stage === "writing" ? "loop" : "chapter",
-    checkpoint: stage === "writing" ? "writing:loop:1:1" : stage === "scripting" ? "scripting:chapter:1:" : "planning:chapter::",
-    ...(stage !== "planning" ? { chapterNumber: 1 } : {}),
-    ...(stage === "writing" ? { round: 1 } : {}),
-    questions: [
-      { id: "q1", question: "Does Mira trust Orrin?", context: "", options: [{ id: "o1", label: "She does not", kind: "recommended" }, { id: "o2", label: "She does", kind: "valid" }, { id: "o3", label: "She tells him all", kind: "bold" }] },
-      { id: "q2", question: "Who holds the ledger?", context: "", options: [{ id: "o1", label: "Orrin", kind: "recommended" }, { id: "o2", label: "The council", kind: "valid" }, { id: "o3", label: "Nobody", kind: "bold" }] },
-    ],
-    askedAt: NOW.toISOString(),
-  };
-  return { ...state, ...extra };
-}
-
-const scene = (number, status = "written") => ({ number, title: `Scene ${number}`, goal: "", beats: [], characters: [], status, revisions: 0 });
-const chapterOf = (number, status, scenes) => ({ number, title: `Chapter ${number}`, slug: `00${number}-c`, summary: "", goal: "", pov: [], keyEvents: [], reveals: [], status, scenes });
-
-test("answers: the recommended and the unanswered change nothing but the log", () => {
-  const state = waitingState();
-  const next = applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o1" }] }, NOW);
-  assert.equal(next.authorChoices, undefined);
-  assert.equal(next.status, "paused");
-  assert.equal(next.message, null);
-  assert.deepEqual(next.interventions, [], "no instruction: the director planned that way already");
-  assert.deepEqual(next.authorChoiceDone, ["writing:loop:1:1"]);
-  assert.equal(next.authorChoiceHistory.length, 1);
-  assert.deepEqual(next.authorChoiceHistory[0].answers.map((entry) => [entry.questionId, entry.chosen, entry.kind, entry.applied]), [["q1", "She does not", "recommended", false], ["q2", "Orrin", "recommended", false]], "q2 was left out: the recommended");
-  assert.equal(state.authorChoices.id, "choices-1", "pure: the state it was given is not changed");
+test("answering choices that are not open is refused, and so is answering twice", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" } });
+  const state = await h.start();
+  await assert.rejects(h.host.answerChoices({ setId: "stale", answers: [] }), /no longer open/);
+  await h.host.answerChoices({ setId: state.authorChoices.id, answers: [] });
+  await assert.rejects(h.host.answerChoices({ setId: state.authorChoices.id, answers: [] }), /no longer open/);
 });
 
-test("answers: a choice that is not the recommended one becomes an intervention for the next step", () => {
-  const state = waitingState("planning");
-  const next = applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o3" }, { questionId: "q2", optionId: "o1" }] }, NOW);
-  assert.equal(next.interventions.length, 1);
-  const [entry] = next.interventions;
-  assert.equal(entry.scope, "next_step");
-  assert.equal(entry.status, "pending");
-  assert.equal(entry.text, "Author's choice for «Does Mira trust Orrin?»: She tells him all. Follow it.");
-  assert.equal(entry.during, "Does Mira trust Orrin?");
-  assert.deepEqual(next.authorChoiceHistory[0].answers.map((answer) => [answer.kind, answer.applied]), [["bold", true], ["recommended", false]]);
-});
-
-test("answers: free text wins over the option and is the instruction", () => {
-  const next = applyChoiceAnswers(waitingState("planning"), { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o1", text: "  She pretends to, and follows him.  " }] }, NOW);
-  assert.equal(next.interventions[0].text, "Author's choice for «Does Mira trust Orrin?»: She pretends to, and follows him.. Follow it.");
-  assert.equal(next.authorChoiceHistory[0].answers[0].kind, "free");
-  assert.equal(next.authorChoiceHistory[0].answers[0].optionId, undefined);
-  const blank = applyChoiceAnswers(waitingState("planning"), { setId: "choices-1", answers: [{ questionId: "q1", text: "   " }] }, NOW);
-  assert.deepEqual(blank.interventions, [], "an empty text is no answer: the recommended");
-});
-
-test("answers: choices that are not open, or that name what the set does not have, are refused and change nothing", () => {
-  const state = waitingState();
-  assert.throws(() => applyChoiceAnswers(state, { setId: "other", answers: [] }, NOW), /no longer open/);
-  assert.throws(() => applyChoiceAnswers({ ...state, authorChoices: undefined }, { setId: "choices-1", answers: [] }, NOW), /no longer open/);
-  assert.throws(() => applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q9", optionId: "o1" }] }, NOW), /no question q9/);
-  assert.throws(() => applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o9" }] }, NOW), /no option o9/);
-});
-
-test("answers: the history keeps the newest sets", () => {
-  let state = waitingState();
-  state.authorChoiceHistory = Array.from({ length: 20 }, (_, index) => ({ setId: `old-${index}`, stage: "writing", trigger: "loop", answeredAt: NOW.toISOString(), answers: [] }));
-  state = applyChoiceAnswers(state, { setId: "choices-1", answers: [] }, NOW);
-  assert.equal(state.authorChoiceHistory.length, 20);
-  assert.equal(state.authorChoiceHistory.at(-1).setId, "choices-1");
-  assert.equal(state.authorChoiceHistory[0].setId, "old-1");
-});
-
-test("planning, loop: the choice joins the changes the plan is revised with", () => {
-  const state = waitingState("planning");
-  state.authorChoices.trigger = "loop";
-  state.authorChoices.checkpoint = "planning:loop::1";
-  state.authorChoices.round = 1;
-  state.plan = { chapters: [chapterOf(1, "planned", [])], approved: false, rounds: 1, revisionNotes: ["Raise the stakes."], readerReactions: [], readersDone: true };
-  const next = applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q2", optionId: "o2" }] }, NOW);
-  assert.equal(next.plan.approved, false);
-  assert.equal(next.plan.rounds, 1);
-  assert.deepEqual(next.plan.revisionNotes, ["Raise the stakes.", "Author's choice for «Who holds the ledger?»: The council. Follow it."]);
-});
-
-test("planning, chapter: a choice that is not the recommended one reopens the approved plan for one round; the recommended one does not", () => {
-  const state = waitingState("planning");
-  state.plan = { chapters: [chapterOf(1, "planned", [])], approved: true, rounds: 1, revisionNotes: [], revisionBatches: [1], readerReactions: [], readersDone: true };
-  const same = applyChoiceAnswers(state, { setId: "choices-1", answers: [] }, NOW);
-  assert.equal(same.plan.approved, true, "the recommended is what the plan has");
-  const next = applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o3" }] }, NOW);
-  assert.equal(next.plan.approved, false);
-  assert.equal(next.plan.rounds, 2, "the reopening counts as a round, so that the review after it is bounded");
-  assert.deepEqual(next.plan.revisionNotes, ["Author's choice for «Does Mira trust Orrin?»: She tells him all. Follow it."]);
-  assert.equal(next.plan.revisionBatches, undefined);
-  assert.ok(next.authorChoiceDone.includes("planning:loop::2"), "the round the reopening starts is not asked again in the mode loop");
-});
-
-test("scripting: a choice that is not the recommended one has the scenes of the chapter made again, once, before anything is written", () => {
-  const state = waitingState("scripting");
-  state.plan = { chapters: [chapterOf(1, "writing", [scene(1, "planned"), scene(2, "planned")])], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
-  const same = applyChoiceAnswers(state, { setId: "choices-1", answers: [] }, NOW);
-  assert.equal(same.plan.chapters[0].scenes.length, 2);
-  const next = applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q2", optionId: "o3" }] }, NOW);
-  assert.deepEqual(next.plan.chapters[0].scenes, []);
-  assert.equal(next.plan.chapters[0].status, "planned");
-  assert.equal(next.interventions[0].status, "pending", "the step that makes the scenes receives it as its note");
-  const started = structuredClone(state);
-  started.plan.chapters[0].scenes[0].status = "written";
-  assert.equal(applyChoiceAnswers(started, { setId: "choices-1", answers: [{ questionId: "q2", optionId: "o3" }] }, NOW).plan.chapters[0].scenes.length, 2, "scenes already written are never thrown away");
-});
-
-function reviewing(extra = {}) {
-  const state = waitingState("writing");
-  state.plan = { chapters: [chapterOf(1, "review", [scene(1), scene(2), scene(3, "planned")])], approved: true, rounds: 0, revisionNotes: [], readerReactions: [], readersDone: true };
-  state.review = { chapterNumber: 1, round: 1, readersPending: [], readerScores: [], readersSummaryDone: true, findings: [], specialistsDone: true, directorDone: true, verdict: "approve", score: 8, decisions: [], repairQueue: [], previousFixes: [], history: [], ...extra };
-  return state;
-}
-
-test("writing: a choice that is not the recommended one has every written scene repaired with it as a mandatory fix, and the round judged again", () => {
-  const next = applyChoiceAnswers(reviewing(), { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o2" }] }, NOW);
-  assert.equal(next.review.verdict, "revise", "the director's own approval does not close it");
-  assert.deepEqual(next.review.repairQueue, [1, 2], "the written scenes only");
-  assert.deepEqual(next.review.decisions.map((decision) => [decision.findingId, decision.action, decision.sceneNumber]), [["AUTHOR-1-1", "accept", 1], ["AUTHOR-1-2", "accept", 2]]);
-  assert.match(next.review.decisions[0].remediation, /Author's choice for «Does Mira trust Orrin\?»: She does\. Follow it\./);
-  assert.match(next.review.decisions[0].remediation, /mandatory/);
-  assert.equal(next.interventions[0].status, "applied", "it travels in the repairs, so it never reaches another chapter's steps");
-  assert.equal(next.interventions[0].appliedBy, "author-choices");
-});
-
-test("writing: the recommended choice, an author's edit review and a chapter that is not in review change nothing of the review", () => {
-  const same = applyChoiceAnswers(reviewing(), { setId: "choices-1", answers: [] }, NOW);
-  assert.equal(same.review.verdict, "approve");
-  assert.deepEqual(same.review.repairQueue, []);
-  const edit = applyChoiceAnswers(reviewing({ authorEdit: true }), { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o2" }] }, NOW);
-  assert.deepEqual(edit.review.repairQueue, []);
-  const closed = reviewing();
-  closed.review = null;
-  assert.doesNotThrow(() => applyChoiceAnswers(closed, { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o2" }] }, NOW));
-});
-
-test("writing: the fixes the director accepted stay, and the author's join them", () => {
-  const state = reviewing({ verdict: "revise", repairQueue: [2], decisions: [{ findingId: "F1-1", action: "accept", rationale: "", remediation: "Open faster.", sceneNumber: 2 }] });
-  const next = applyChoiceAnswers(state, { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o2" }] }, NOW);
-  assert.deepEqual(next.review.repairQueue, [1, 2]);
-  assert.equal(next.review.decisions.length, 3);
-  assert.equal(next.review.decisions[0].findingId, "F1-1");
-});
-
-// ─── The effects, end to end ─────────────────────────────────────────────────
-
-async function answer(h, pick) {
-  const state = stateOf(h.store);
-  const set = state.authorChoices;
-  await h.session.answerChoices({ setId: set.id, answers: set.questions.map((entry) => pick(entry)).filter(Boolean) });
-  return resume(h);
-}
-
-const bold = (entry) => ({ questionId: entry.id, optionId: entry.options.find((candidate) => candidate.kind === "bold").id });
-
-test("answering with the recommended options goes on and never asks the same checkpoint again", async () => {
-  const h = harness();
-  await start(h, { writing: "chapter" });
-  const state = await answer(h, () => undefined);
-  assert.equal(state.status, "waiting-author", "the next chapter has its own checkpoint");
-  assert.equal(state.authorChoices.checkpoint, "writing:chapter:2:");
-  assert.equal(state.plan.chapters[0].status, "done");
-  assert.deepEqual(state.interventions.filter((entry) => entry.text.startsWith("Author's choice")), []);
-  const done = await answer(h, () => undefined);
-  assert.equal(done.status, "completed", done.lastError?.message);
-  assert.equal(asked(h).length, 2);
-  assert.equal(done.authorChoiceHistory.length, 2);
-});
-
-test("writing, chapter: a choice that is not the recommended one repairs the chapter once and judges it again, then closes without asking again", async () => {
-  const h = harness();
-  await start(h, { writing: "chapter" });
-  const before = tasks(h).length;
-  const state = await answer(h, bold);
-  const ran = tasks(h).slice(before);
-  assert.deepEqual(ran.slice(0, 4), ["repair", "repair", "director-review", "consolidate"], `ran ${ran.join(" ")}`);
-  const repair = h.ai.calls.filter((call) => call.label.startsWith("autopilot:repair:1."));
-  assert.ok(repair.length >= 2);
-  assert.match(repair.at(-1).user, /Author's choice for «Does Mira trust Orrin at the end of the chapter\?»: She trusts him and tells him everything\. Follow it\./);
-  assert.equal(state.authorChoices.checkpoint, "writing:chapter:2:", "chapter 1 was closed, and its checkpoint is not asked again");
-  assert.equal(state.plan.chapters[0].status, "done");
-});
-
-test("writing, loop: the answers feed the next round; the loop is bounded by the rounds of the review", async () => {
-  const h = harness();
-  await start(h, { writing: "loop" });
-  const seen = [];
-  for (let step = 0; step < 12; step += 1) {
-    const state = stateOf(h.store);
-    if (state.status !== "waiting-author") break;
-    seen.push(state.authorChoices.checkpoint);
-    await answer(h, bold);
-  }
-  const state = stateOf(h.store);
-  assert.equal(state.status, "completed", state.lastError?.message);
-  assert.deepEqual(seen, ["writing:loop:1:1", "writing:loop:1:2", "writing:loop:2:1", "writing:loop:2:2"], "one set per round, never more than the rounds the review has");
-  assert.deepEqual(state.plan.chapters.map((chapter) => chapter.status), ["done", "done"]);
-});
-
-test("planning: an answer that is not the recommended one has the plan revised once with the choice, then approved", async () => {
-  const h = harness();
-  await start(h, { planning: "chapter" });
-  const state = await answer(h, bold);
-  assert.equal(state.status, "completed", state.lastError?.message);
-  const plans = h.ai.calls.filter((call) => call.label === "autopilot:plan");
-  assert.equal(plans.length, 2, "the plan was made, then revised once");
-  assert.match(plans[1].user, /Author's choice for «Does Mira trust Orrin at the end of the chapter\?»/);
-  assert.equal(asked(h).length, 1, "and not asked again, for the reopened round or for the approval after it");
-});
-
-test("planning, loop: a round that asks for changes stops for the author's choices before the plan is revised, and the answer reaches the revision", async () => {
-  const h = harness({
-    answer: (request) => {
-      if (request.json?.name !== "plan_review") return undefined;
-      const round = h.ai.calls.filter((call) => call.json?.name === "plan_review").length;
-      return round === 1
-        ? { verdict: "revise", score: 5, summary: "Needs a sharper middle.", strengths: [], changes: [{ chapterNumber: 2, instruction: "Sharpen chapter 2." }], guidance: [] }
-        : undefined;
-    },
-  });
-  const state = await start(h, { planning: "loop" });
-  assert.equal(state.authorChoices.checkpoint, "planning:loop::1");
-  assert.equal(state.authorChoices.round, 1);
-  assert.match(asked(h)[0].user, /CHANGES THE DIRECTOR ASKED OF THE PLAN/);
-  assert.match(asked(h)[0].user, /Sharpen chapter 2/);
-  assert.equal(h.ai.calls.filter((call) => call.label === "autopilot:plan").length, 1, "the revision waits for the answer");
-  const next = await answer(h, bold);
-  const plans = h.ai.calls.filter((call) => call.label === "autopilot:plan");
-  assert.match(plans[1].user, /Sharpen chapter 2/);
-  assert.match(plans[1].user, /Author's choice for «Does Mira trust Orrin at the end of the chapter\?»/);
-  assert.equal(next.status, "waiting-author", "the approved plan has its own checkpoint at the end of the loop");
-  assert.equal(next.authorChoices.checkpoint, "planning:chapter::");
-});
-
-test("scripting: a choice that is not the recommended one has the scenes made again, once, with the choice", async () => {
-  const h = harness();
-  await start(h, { scripting: "chapter" });
-  const state = await answer(h, bold);
-  const scenes = h.ai.calls.filter((call) => call.label === "autopilot:scenes:1");
-  assert.equal(scenes.length, 2);
-  assert.match(scenes[1].user, /Author's choice for «Does Mira trust Orrin at the end of the chapter\?»/);
-  assert.equal(state.authorChoices.checkpoint, "scripting:chapter:2:");
-  assert.equal(state.plan.chapters[0].scenes.length, 2);
-  assert.equal(state.plan.chapters[0].status, "done", "and then the chapter was written as usual");
-  assert.equal(h.ai.calls.filter((call) => /^autopilot:write:1\./.test(call.label)).length, 2, "the scenes that were thrown away had written nothing");
-});
-
-test("answering while a run is active is refused, and so are choices that are no longer open", async () => {
-  const h = harness();
-  await start(h, { scripting: "chapter" });
-  const id = stateOf(h.store).authorChoices.id;
-  await assert.rejects(h.session.answerChoices({ setId: "stale", answers: [] }), /no longer open/);
-  await h.session.answerChoices({ setId: id, answers: [] });
-  await assert.rejects(h.session.answerChoices({ setId: id, answers: [] }), /no longer open/, "answered once");
-});
-
-// ─── A live option ───────────────────────────────────────────────────────────
+// ─── A live option ──────────────────────────────────────────────────────────
 
 test("the option changes while a run goes on: the next checkpoint follows it", async () => {
-  const h = harness();
+  const h = pilot({ authorChoices: undefined });
   let changed = false;
-  h.session.subscribe((event) => {
-    if (changed || event.type !== "task-finished" || event.activity.task !== "plan") return;
+  h.host.subscribe((event) => {
+    if (changed || event.type !== "task-finished") return;
     changed = true;
-    void h.session.updateOptions({ authorChoices: { scripting: "chapter" } });
+    void h.host.updateOptions({ authorChoices: { planning: "loop" } });
   });
-  const state = await start(h, undefined);
-  assert.equal(state.options.authorChoices.scripting, "chapter", "saved at once, also with the run going");
+  const state = await h.start();
+  assert.equal(state.options.authorChoices.planning, "loop", "saved at once, also with the run going");
   assert.equal(state.status, "waiting-author", state.lastError?.message);
-  assert.equal(state.authorChoices.checkpoint, "scripting:chapter:1:");
+  assert.match(state.authorChoices.checkpoint, /^planning:loop:run-/);
 });
 
 test("the option is saved by updateOptions with no run, merged by stage, and a stage turned off stops asking", async () => {
-  const h = harness();
-  await h.session.updateOptions({ authorChoices: { planning: "loop", writing: "chapter" } });
-  await h.session.updateOptions({ authorChoices: { writing: "off" } });
+  const h = pilot();
+  await h.host.updateOptions({ authorChoices: { planning: "loop", writing: "chapter" } });
+  await h.host.updateOptions({ authorChoices: { writing: "off" } });
   assert.deepEqual(stateOf(h.store).options.authorChoices, { planning: "loop", scripting: "off", writing: "off" });
-  await h.session.updateOptions({ authorChoices: null });
+  await h.host.updateOptions({ authorChoices: null });
   assert.equal(stateOf(h.store).options.authorChoices, undefined);
 });
