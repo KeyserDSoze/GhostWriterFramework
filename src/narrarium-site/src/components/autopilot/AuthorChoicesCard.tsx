@@ -18,13 +18,12 @@ const KIND_TONE: Record<AuthorChoiceKind, string> = {
   bold: "border-violet-600/40 bg-violet-500/10 text-violet-800 dark:text-violet-300",
 };
 
-/** «Planning · end of a loop · chapter 3 · round 2»: what the set is about, in the language of the app. */
+/** «The Scripts of chapter 3 · after the Director's verdict · round 2»: the unit the set is about (the engine's own label; without it, the stage and the chapter), the moment and the round, in the language of the app. */
 function useSetHeading() {
   const { t } = useTranslation();
-  return (set: Pick<AuthorChoiceSet | AuthorChoiceRecord, "stage" | "trigger" | "chapterNumber" | "round">): string => [
-    t(`autopilot.authorChoices.panel.stage.${set.stage}`),
+  return (set: Pick<AuthorChoiceSet | AuthorChoiceRecord, "stage" | "trigger" | "chapterNumber" | "round"> & { unit?: string }): string => [
+    set.unit?.trim() || [t(`autopilot.authorChoices.panel.stage.${set.stage}`), set.chapterNumber ? t("autopilot.authorChoices.panel.chapter", { chapter: set.chapterNumber }) : null].filter(Boolean).join(" · "),
     t(`autopilot.authorChoices.panel.trigger.${set.trigger}`),
-    set.chapterNumber ? t("autopilot.authorChoices.panel.chapter", { chapter: set.chapterNumber }) : null,
     set.round ? t("autopilot.authorChoices.panel.round", { round: set.round }) : null,
   ].filter(Boolean).join(" · ");
 }

@@ -27,8 +27,8 @@ export const E2E_SECONDS = {
   "e2e/project-heal-reclone.spec.ts": 15,
   "e2e/project-saga-volumes.spec.ts": 20,
   "e2e/autopilot-resume.spec.ts": 29,
-  // Estimated before its first run: a run with a set of questions answered once or twice, offline.
-  "e2e/author-choices.spec.ts": 25,
+  // Estimated before its first run: the pilot (auto-design) started from the dialog, one set of questions answered, one more round.
+  "e2e/author-choices.spec.ts": 15,
   "e2e/autopilot-navigation.spec.ts": 28,
   "e2e/responses-api.spec.ts": 22,
   "e2e/costs-budgets.spec.ts": 21,

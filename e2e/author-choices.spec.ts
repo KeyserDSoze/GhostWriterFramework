@@ -1,84 +1,99 @@
 import { expect, test, type Page } from "@playwright/test";
-import { engineModule, filesUnder, openApp, seed, settingsOf, startProvider, waitForAiSettings, type SeedBook, type StubProvider } from "./helpers/autopilot";
+import { filesUnder, startProvider, type StubProvider } from "./helpers/autopilot";
+import { entriesBook, openPilot, pilotFacts, startPlan, waitForPilot } from "./helpers/pilot";
 
-// «Choices from the director»: with Writing set to «At every loop», the autopilot stops after a round of review and asks the author about the story. The book is seeded by the engine's own run
-// (the fake AI) up to the questions, so the state is the real one; the browser then shows them, the author answers with an option that is not the recommended one, and the run goes on with the stub provider.
+// «Choices from the director», the way the app really starts a run: the pilot (auto-design) on a book of entries, with Design set to «At every loop» in the configuration. After the Director's
+// verdict of the first round the run stops with the questions; the author takes an option that is not the recommended one, the unit goes one more round that follows it, the run finishes and the history shows it.
 
 test.use({ serviceWorkers: "block" });
-test.setTimeout(300_000);
+test.setTimeout(420_000);
 
 const BOOK = { id: "book-choices", repo: "e2e-local-choices", name: "The Glass Harbor" };
 const BOLD = "She trusts him and tells him everything";
+const SQUADS = { "design-create": "builtin-design-minimal", "design-validate": "builtin-design-minimal" } as const;
 
 let ai: StubProvider;
-
-test.beforeAll(async () => { ai = await startProvider({ delayMs: 100, chapters: 1, scenes: 1, approving: true }); });
+test.beforeAll(async () => { ai = await startProvider({ delayMs: 80, chapters: 2, scenes: 1, approving: true }); });
 test.afterAll(async () => { await ai.close(); });
 
-/** A book whose autopilot ran with «Writing: at every loop» and stopped with the director's questions after the first round of review. */
-async function bookWithQuestions(): Promise<SeedBook> {
-  const { writeOutlineBrief } = await engineModule("index.js");
-  const { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, seedBookFiles } = await engineModule("testing/index.js");
-  const store = new MemoryBookStore(seedBookFiles({ chapters: 1, title: BOOK.name }));
-  await writeOutlineBrief(store, { idea: "A harbor town built on glass hides a lie that the tide will tell.", genre: "mystery", audience: "adults", wordsPerScene: 200 });
-  const fake = createFakeAutopilotAi({ scenes: 1, words: 120, chapters: 1, reviewVerdict: () => "approve" });
-  const session = new TestingAutopilotSession({ bookId: BOOK.id, store, ai: fake, host: "browser", hostLabel: "seed", retryDelayMs: 0 });
-  await session.start({ options: { readers: false, specialists: false, readersOnPlan: false, authorChoices: { planning: "off", scripting: "off", writing: "loop" } } });
-  await session.waitForIdle();
-  const state = (await session.snapshot()).state;
-  if (state?.status !== "waiting-author" || !state.authorChoices) throw new Error(`The seed did not stop with questions: ${state?.status} ${state?.lastError?.message ?? ""}`);
-  return { ...BOOK, files: store.toObject() };
+interface Stored {
+  status: string;
+  options?: { authorChoices?: Record<string, string> };
+  authorChoices?: { id: string; runId?: string; unit?: string; trigger: string; round?: number } | null;
+  authorChoiceHistory?: Array<{ stage: string; trigger: string; unit?: string; answers: Array<{ chosen: string; kind: string; applied: boolean }> }>;
 }
-
-const stateOf = async (page: Page) => {
-  const file = (await filesUnder(page, BOOK.repo, "autopilot/")).find((entry) => entry.path === "autopilot/state.json");
-  return JSON.parse(file?.text ?? "null") as { status: string; options?: { authorChoices?: Record<string, string> }; authorChoices?: { id: string } | null; authorChoiceHistory?: Array<{ stage: string; trigger: string; answers: Array<{ chosen: string; kind: string }> }> } | null;
+const stateOf = async (page: Page): Promise<Stored | null> => {
+  const file = (await filesUnder(page, BOOK.repo, "autopilot/state.json"))[0];
+  return file ? JSON.parse(file.text) as Stored : null;
 };
 
-test("the run stopped with the director's questions: the author takes an option that is not the recommended one, and the run goes on", async ({ page }) => {
-  const book = await bookWithQuestions();
-  const { openAi } = await seed(page, settingsOf(ai.url, [book]), [book]);
-  await openApp(page);
-  await page.goto("app/books", { waitUntil: "domcontentloaded" });
-  await waitForAiSettings(page, ai.url);
-  const seeded = await stateOf(page);
-  expect(seeded?.options?.authorChoices?.writing).toBe("loop");
+test("Design at every loop: the run started from the plan dialog stops with the director's questions, a non-recommended answer makes one more round, and the run finishes", async ({ page }) => {
+  await openPilot(page, ai, await entriesBook(BOOK, 2), "autopilot/settings");
 
-  // The setting shows what the run was started with, for each stage.
-  await page.goto(`app/books/${BOOK.id}/autopilot/settings`, { waitUntil: "domcontentloaded" });
+  // The setting, in the configuration: Design «At every loop», saved before the run starts.
   await page.getByRole("tab", { name: "Review" }).click();
   const setting = page.getByRole("group", { name: "Choices from the director", exact: true });
   await expect(setting).toBeVisible({ timeout: 30_000 });
-  await expect(setting.getByRole("radiogroup", { name: "Writing" }).getByRole("radio", { name: "At every loop" })).toBeChecked();
-  await expect(setting.getByRole("radiogroup", { name: "Planning" }).getByRole("radio", { name: "Never" })).toBeChecked();
+  await expect(setting.getByRole("radiogroup", { name: "Design" }).getByRole("radio", { name: "Never" })).toBeChecked();
+  await expect(setting.getByRole("radiogroup", { name: "Writing" }).getByRole("radio", { name: "At every loop" })).toBeVisible();
+  await setting.getByRole("radiogroup", { name: "Design" }).getByRole("radio", { name: "At every loop" }).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled({ timeout: 30_000 });
+  await expect.poll(async () => (await stateOf(page))?.options?.authorChoices?.planning, { timeout: 30_000 }).toBe("loop");
 
-  // The questions: what they are about in the heading, the recommended option preselected, the focus on the panel.
+  // The run is started from the Autopilot page, the real way.
   await page.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("[data-next-action] [data-pilot-action]").first()).toBeVisible({ timeout: 30_000 });
+  await startPlan(page, { preset: "auto-design", squads: SQUADS, validate: "end", budget: 500 });
+  await waitForPilot(page, BOOK.repo, (facts) => facts.status === "waiting-author", 200_000);
+  expect((await stateOf(page))?.options?.authorChoices?.planning, "the start keeps the setting").toBe("loop");
+
+  // The questions: the unit, the moment and the round in the heading; the recommended option is preselected; the focus is on the panel.
   const panel = page.locator("[data-author-choices]");
   await expect(panel.getByRole("heading", { name: "The director asks for your choices" })).toBeVisible({ timeout: 30_000 });
-  await expect(panel.locator("[data-author-choices-about]")).toContainText("Writing · end of a loop");
+  const asked = (await stateOf(page))?.authorChoices;
+  expect(asked?.unit, "the set names its unit").toBeTruthy();
+  await expect(panel.locator("[data-author-choices-about]")).toContainText(asked!.unit!);
+  await expect(panel.locator("[data-author-choices-about]")).toContainText("after the Director's verdict");
   await expect(panel.getByRole("radio", { name: /She does not trust him/ })).toBeChecked();
   await expect(panel.locator('[data-author-choice-kind="bold"]').first()).toHaveText("Out of the box");
   await expect(panel).toBeFocused();
+  const rounds = asked!.round;
 
-  // The author takes the bold option and sends: the questions close and the run goes on.
+  // The author takes the bold option and sends: the questions close and the run goes on with one more round.
   await panel.getByRole("radio", { name: new RegExp(BOLD) }).check();
   await panel.getByRole("button", { name: "Send my choices" }).click();
   await expect.poll(async () => (await stateOf(page))?.authorChoiceHistory?.length ?? 0, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
-  const history = (await stateOf(page))?.authorChoiceHistory ?? [];
-  expect(history[0]).toMatchObject({ stage: "writing", trigger: "loop" });
-  expect(history[0]?.answers[0]).toMatchObject({ chosen: BOLD, kind: "bold" });
+  const first = (await stateOf(page))?.authorChoiceHistory?.[0];
+  expect(first).toMatchObject({ stage: "planning", trigger: "loop", unit: asked!.unit });
+  expect(first?.answers[0]).toMatchObject({ chosen: BOLD, kind: "bold", applied: true });
 
-  // The run is no longer waiting for the first set: it works (the choice repairs the scenes and the chapter is judged again), then ends or asks again; a set that comes takes the recommended options.
-  for (let guard = 0; guard < 6; guard += 1) {
-    await expect.poll(async () => (await stateOf(page))?.status, { timeout: 120_000 }).not.toBe("running");
+  // Any set that comes next (the next round, the next unit) takes the recommended options; the run ends.
+  for (let guard = 0; guard < 12; guard += 1) {
+    const { facts } = await waitForPilot(page, BOOK.repo, (value) => value.status !== "running", 200_000);
     const state = await stateOf(page);
-    if (state?.status === "completed") break;
-    if (!state?.authorChoices) break;
+    if (!state?.authorChoices) {
+      if (facts.status === "paused" && facts.hold === null && (await pilotFacts(page, BOOK.repo))?.units.length === 0) throw new Error("the run stopped with nothing done");
+      break;
+    }
+    const before = state.authorChoices.id;
     await page.locator("[data-author-choices]").getByRole("button", { name: "Accept all recommended" }).click();
-    await expect.poll(async () => (await stateOf(page))?.authorChoices?.id, { timeout: 60_000 }).not.toBe(state.authorChoices.id);
+    await expect.poll(async () => (await stateOf(page))?.authorChoices?.id ?? null, { timeout: 60_000 }).not.toBe(before);
   }
-  expect((await stateOf(page))?.authorChoices ?? null).toBeNull();
-  await expect(page.locator("[data-author-choice-history]")).toBeVisible();
-  expect(openAi, "no request went to the real OpenAI").toEqual([]);
+  const done = await stateOf(page);
+  expect(done?.authorChoices ?? null).toBeNull();
+  expect(rounds, "the first set follows the verdict of a round").toBeGreaterThanOrEqual(1);
+  // One more round was made because of the choice: the run of the unit (it was set to one round) has two.
+  const runFile = (await filesUnder(page, BOOK.repo, `editorial/runs/${asked!.runId}/run.json`))[0];
+  expect(runFile, "the run of the unit is in the book").toBeTruthy();
+  expect((JSON.parse(runFile!.text) as { config: { rounds: { count: number } } }).config.rounds.count).toBe(2);
+
+  // What was chosen is in the history of the page, with its unit.
+  await page.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });
+  const history = page.locator("[data-author-choice-history]");
+  await expect(history).toBeVisible({ timeout: 30_000 });
+  await history.locator("summary").click();
+  await expect(history).toContainText(BOLD);
+  await expect(history).toContainText(asked!.unit!);
+  expect(ai.asked.filter((tool) => tool === "author_choices").length, "the director was asked").toBeGreaterThanOrEqual(1);
 });

@@ -35,7 +35,7 @@ test("every stage, mode and kind the engine knows has a text, and the planning m
     assert.ok(keys.has(`autopilot.authorChoices.setting.stageHint.${stage}`), stage);
     assert.ok(keys.has(`autopilot.authorChoices.panel.stage.${stage}`), stage);
   }
-  for (const mode of ["off", "chapter", "chapterPlanning", "loop"]) {
+  for (const mode of ["off", "loop", "chapterPlanning", "chapterScripting", "chapterWriting"]) {
     assert.ok(keys.has(`autopilot.authorChoices.setting.modes.${mode}`), mode);
     assert.ok(keys.has(`autopilot.authorChoices.setting.help.${mode}`), mode);
   }
@@ -44,11 +44,10 @@ test("every stage, mode and kind the engine knows has a text, and the planning m
   for (const trigger of ["loop", "chapter"]) assert.ok(keys.has(`autopilot.authorChoices.panel.trigger.${trigger}`), trigger);
 });
 
-test("the texts that the dock and the timeline show without loading the panel are in the autopilot catalogue, in both languages", () => {
+test("the texts that the dock and the insights show without loading the panel are in the autopilot catalogue, in both languages", () => {
   assert.ok(leaves(autopilotEn).some(([key]) => key === "autopilot.authorChoicesDock"));
   assert.ok(leaves(autopilotIt).some(([key]) => key === "autopilot.authorChoicesDock"));
-  assert.ok(leaves(autopilotEn).some(([key]) => key === "autopilot.task.author-choices"));
-  assert.ok(leaves(autopilotIt).some(([key]) => key === "autopilot.task.author-choices"));
+  assert.equal(leaves(autopilotEn).some(([key]) => key === "autopilot.task.author-choices"), false, "the ask is an ordinary editorial step: no task kind of its own");
 });
 
 test("the app entry does not carry the texts of the choices: they travel with the settings and the panel", () => {

@@ -10,7 +10,9 @@ const SET: AuthorChoiceSet = {
   id: "choices-1",
   stage: "writing",
   trigger: "loop",
-  checkpoint: "writing:loop:3:2",
+  checkpoint: "writing:loop:run-1:2",
+  runId: "run-1",
+  unit: "The prose of chapter 3: The harbour",
   chapterNumber: 3,
   round: 2,
   askedAt: "2026-01-01T00:00:00.000Z",
@@ -62,7 +64,7 @@ describe("the questions of the director about the story", () => {
     const section = document.getElementById("autopilot-question") as HTMLElement;
     expect(screen.getByRole("heading", { level: 2, name: t("autopilot.authorChoices.panel.title") })).toBeInTheDocument();
     expect(section).toHaveAccessibleName(t("autopilot.authorChoices.panel.title"));
-    expect(document.querySelector("[data-author-choices-about]")).toHaveTextContent("Writing · end of a loop · chapter 3 · round 2");
+    expect(document.querySelector("[data-author-choices-about]")).toHaveTextContent("The prose of chapter 3: The harbour · after the Director's verdict · round 2");
     await waitFor(() => expect(document.activeElement).toBe(section));
   });
 
@@ -153,20 +155,21 @@ describe("the questions of the director about the story", () => {
   it("starts from the recommended options again for another set, and speaks Italian", async () => {
     const view = draw();
     fireEvent.click(option("q1", "tells him everything"));
-    view.rerender(<AuthorChoicesCard set={{ ...SET, id: "choices-2", trigger: "chapter", round: undefined }} disabled={false} run={run as never} />);
+    view.rerender(<AuthorChoicesCard set={{ ...SET, id: "choices-2", trigger: "chapter", unit: undefined, round: undefined }} disabled={false} run={run as never} />);
     await waitFor(() => expect(option("q1", "does not trust")).toBeChecked());
-    expect(document.querySelector("[data-author-choices-about]")).toHaveTextContent("Writing · end of the chapter · chapter 3");
+    expect(document.querySelector("[data-author-choices-about]")).toHaveTextContent("Writing · chapter 3 · its rounds are over");
     await i18n.changeLanguage("it");
     await waitFor(() => expect(screen.getByRole("button", { name: "Invia le mie scelte" })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Accetta tutte le consigliate" })).toBeInTheDocument();
     expect(question("q1").querySelector('[data-author-choice-kind="bold"]')).toHaveTextContent("Fuori dagli schemi");
+    expect(document.querySelector("[data-author-choices-about]")).toHaveTextContent("Scrittura · capitolo 3 · i suoi giri sono finiti");
   });
 });
 
 describe("what the author chose, in the history", () => {
   const RECORDS: AuthorChoiceRecord[] = [
     { setId: "a", stage: "planning", trigger: "chapter", answeredAt: "2026-01-01T00:00:00.000Z", answers: [{ questionId: "q1", question: "How does it begin?", chosen: "At the harbor", optionId: "o1", kind: "recommended", applied: false }] },
-    { setId: "b", stage: "writing", trigger: "loop", chapterNumber: 3, round: 1, answeredAt: "2026-01-02T00:00:00.000Z", answers: [{ questionId: "q1", question: "Does Mira trust Orrin?", chosen: "Nobody does", kind: "free", applied: true }] },
+    { setId: "b", stage: "writing", trigger: "loop", unit: "The Scripts of chapter 3", chapterNumber: 3, round: 1, answeredAt: "2026-01-02T00:00:00.000Z", answers: [{ questionId: "q1", question: "Does Mira trust Orrin?", chosen: "Nobody does", kind: "free", applied: true }] },
   ];
 
   it("lists the newest first with the question, the choice, its kind and whether it changed anything; and nothing without history", () => {
@@ -174,9 +177,10 @@ describe("what the author chose, in the history", () => {
     const details = document.querySelector("[data-author-choice-history]") as HTMLElement;
     expect(within(details).getByText(t("autopilot.authorChoices.history.title", { count: 2 }))).toBeInTheDocument();
     const items = within(details).getAllByRole("listitem").filter((item) => item.querySelector("ul"));
-    expect(items[0]).toHaveTextContent("Writing · end of a loop · chapter 3 · round 1");
+    expect(items[0]).toHaveTextContent("The Scripts of chapter 3 · after the Director's verdict · round 1");
     expect(items[0]).toHaveTextContent("Nobody does");
     expect(items[0]).toHaveTextContent("Your words · Applied");
+    expect(items[1]).toHaveTextContent("Design · its rounds are over");
     expect(items[1]).toHaveTextContent("At the harbor");
     expect(items[1]).toHaveTextContent("Recommended · No change");
     view.rerender(<AuthorChoiceHistory history={[]} />);

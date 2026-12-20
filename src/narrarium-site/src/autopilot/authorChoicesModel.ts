@@ -1,10 +1,7 @@
-import { AUTHOR_CHOICE_STAGES, type AuthorChoiceMode, type AuthorChoiceQuestion, type AuthorChoiceSet, type AuthorChoiceStage, type AuthorChoicesAnswer, type AuthorChoicesOptions, type AutopilotOptions } from "narrarium-engine";
+import { AUTHOR_CHOICE_STAGES, type AuthorChoiceQuestion, type AuthorChoiceSet, type AuthorChoiceStage, type AuthorChoicesAnswer, type AuthorChoicesOptions, type AutopilotOptions } from "narrarium-engine";
 
 /** The stage the author's choices are set for, in the order the setting lists them. */
 export const CHOICE_STAGES: readonly AuthorChoiceStage[] = AUTHOR_CHOICE_STAGES;
-
-/** The modes the setting offers for a stage: planning has no «chapter» as such, its «chapter» is the approval of the plan (the engine's mode is the same). */
-export const CHOICE_MODES: readonly AuthorChoiceMode[] = ["off", "chapter", "loop"];
 
 /** What the author set for each stage: «off» for a stage not set (the engine drops the option when every stage is off). */
 export function choiceModes(options: Pick<AutopilotOptions, "authorChoices"> | null | undefined): AuthorChoicesOptions {

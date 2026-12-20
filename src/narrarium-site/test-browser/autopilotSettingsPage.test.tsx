@@ -738,7 +738,8 @@ describe("the choices from the director", () => {
       expect(mode(stage, "off"), stage).toBeChecked();
     }
     expect(mode("planning", "chapterPlanning")).toBeInTheDocument();
-    expect(mode("writing", "chapter")).toBeInTheDocument();
+    expect(mode("scripting", "chapterScripting")).toBeInTheDocument();
+    expect(mode("writing", "chapterWriting")).toBeInTheDocument();
     expect(mode("writing", "loop")).toHaveAccessibleDescription(t("autopilot.authorChoices.setting.help.loop"));
     expect(screen.getByText(new RegExp(t("autopilot.authorChoices.setting.loopWord").slice(0, 20)))).toBeInTheDocument();
   });
@@ -772,7 +773,7 @@ describe("the choices from the director", () => {
     seedRun({ status: "paused", options: { authorChoices: { planning: "off", scripting: "chapter", writing: "loop" } } });
     render(<Page />);
     openReview();
-    expect(mode("scripting", "chapter")).toBeChecked();
+    expect(mode("scripting", "chapterScripting")).toBeChecked();
     expect(mode("writing", "loop")).toBeChecked();
     expect(mode("planning", "off")).toBeChecked();
   });

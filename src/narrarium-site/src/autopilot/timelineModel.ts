@@ -37,7 +37,6 @@ const CATEGORY: Partial<Record<AutopilotTaskKind, StepCategory>> = {
   "readers-summary": "readers",
   "plan-reader": "readers",
   specialists: "specialists",
-  "author-choices": "director",
   concept: "writing",
   "summarize-imported": "writing",
   plan: "writing",

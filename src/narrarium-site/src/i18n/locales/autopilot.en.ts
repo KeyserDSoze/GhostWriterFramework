@@ -1082,7 +1082,6 @@ const autopilotEn = {
       specialists: "Specialists review chapter {{number}}",
       "director-review": "The director judges chapter {{number}}",
       repair: "Applying the director's fixes to chapter {{number}}",
-      "author-choices": "The director asks for your choices",
       consolidate: "Closing chapter {{number}}",
       impact: "The director analyzes the impact of your revision",
       revise: "Rewriting a scene of chapter {{number}} for your revision",

@@ -1082,7 +1082,6 @@ const autopilotIt = {
       specialists: "Gli specialisti revisionano il capitolo {{number}}",
       "director-review": "Il direttore giudica il capitolo {{number}}",
       repair: "Applicazione delle correzioni del direttore al capitolo {{number}}",
-      "author-choices": "Il direttore chiede le tue scelte",
       consolidate: "Chiusura del capitolo {{number}}",
       impact: "Il direttore analizza l'impatto della tua revisione",
       revise: "Riscrittura di una scena del capitolo {{number}} per la tua revisione",

@@ -2,12 +2,13 @@ import "@/i18n/authorChoices";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { AuthorChoiceMode, AuthorChoiceStage, AuthorChoicesOptions } from "narrarium-engine";
-import { CHOICE_MODES, CHOICE_STAGES } from "@/autopilot/authorChoicesModel";
+import { CHOICE_STAGES } from "@/autopilot/authorChoicesModel";
 import { cn } from "@/lib/utils";
 
+const MODE_ORDER = ["off", "loop", "chapter"] as const;
+
 /**
- * «Choices from the director»: for each stage (planning, scripting, writing) when the director may stop and ask the author about the story: never, when the chapter (or, for the plan, the approval)
- * ends, or at every loop of review. A live setting: it can change while the autopilot runs. `unsupported` is a personal server that does not know the questions: the choices are shown, disabled, with why.
+ * «Choices from the director»: for each stage (design, scripting, writing: the pilot's) when the Director may stop and ask the author about the story: never, after the Director's verdict of every round (loop), or once when the rounds of a unit are over. A live setting: it can change while the autopilot runs. `unsupported` is a personal server that does not know the questions: the choices are shown, disabled, with why.
  */
 export function AuthorChoicesSetting({ value, onChange, disabled, unsupported }: { value: AuthorChoicesOptions; onChange: (stage: AuthorChoiceStage, mode: AuthorChoiceMode) => void; disabled: boolean; unsupported: boolean }) {
   const { t } = useTranslation();
@@ -25,8 +26,8 @@ export function AuthorChoicesSetting({ value, onChange, disabled, unsupported }:
             <span id={`${id}-${stage}-hint`} className="ml-2 text-xs text-muted-foreground">{t(`autopilot.authorChoices.setting.stageHint.${stage}`)}</span>
           </legend>
           <div role="radiogroup" aria-label={t(`autopilot.authorChoices.setting.stages.${stage}`)} className="grid gap-2 sm:grid-cols-3">
-            {CHOICE_MODES.map((mode) => {
-              const word = mode === "chapter" && stage === "planning" ? "chapterPlanning" : mode;
+            {MODE_ORDER.map((mode) => {
+              const word = mode === "chapter" ? `chapter${stage[0].toUpperCase()}${stage.slice(1)}` : mode;
               const helpId = `${id}-${stage}-${mode}`;
               return (
                 <div key={mode} className={cn("rounded-lg border p-2 transition", value[stage] === mode ? "border-primary/60 bg-primary/5" : "hover:bg-muted/40")}>
