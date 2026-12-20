@@ -876,7 +876,7 @@ export function advanceRevisionCampaign(state: AutopilotState, report: (note: Pl
     }
   }
 
-  const idle = !state.question && !state.revision && !state.review && !startedReview(state);
+  const idle = !state.question && !state.authorChoices && !state.revision && !state.review && !startedReview(state);
   let stopped: string | null = null;
   /** Begin the next chapter that waits, in the order of the book: `true` when one began. Not while the campaign waits for the author, or was cancelled. */
   const startNext = (): boolean => {

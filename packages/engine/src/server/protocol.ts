@@ -361,6 +361,18 @@ export function serverSupportsLayout2(info: { features?: unknown } | readonly un
   return Array.isArray(features) && features.includes(SERVER_FEATURE_LAYOUT_2);
 }
 
+/**
+ * The `ServerInfo.features` entry of a server whose autopilot knows the author's choices (`AutopilotOptions.authorChoices`, `AuthorChoiceSet`): `PUT …/autopilot/options` accepts `authorChoices`, and
+ * `POST …/autopilot/choices` answers the questions of the director. A host checks `serverSupportsAuthorChoices` before it offers the option: an older server would ignore it. A capability of the version.
+ */
+export const SERVER_FEATURE_AUTHOR_CHOICES = "author-choices";
+
+/** Whether the server announces the author's choices. Takes its info or the list of its features. Never throws: an odd answer says no. */
+export function serverSupportsAuthorChoices(info: { features?: unknown } | readonly unknown[] | null | undefined): boolean {
+  const features = Array.isArray(info) ? info : (info as { features?: unknown } | null | undefined)?.features;
+  return Array.isArray(features) && features.includes(SERVER_FEATURE_AUTHOR_CHOICES);
+}
+
 /** The states of the server's GitHub connection: nothing, waiting for the owner to type the code on github.com, working, or lost (GitHub refused to renew it) until it is connected again. */
 export const GITHUB_CONNECTION_STATES = ["disconnected", "pending", "connected", "needs-reconnect"] as const;
 export type GitHubConnectionState = (typeof GITHUB_CONNECTION_STATES)[number];

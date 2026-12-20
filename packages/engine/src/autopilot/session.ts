@@ -54,6 +54,7 @@ import {
   AutopilotRun,
   AutopilotStateCorruptError,
   applyAnswer,
+  applyChoiceAnswers,
   applyIntervention,
   assertStoredStateReadable,
   readStoredAutopilot,
@@ -85,6 +86,7 @@ import {
   type FrozenAction,
   type FrozenChangeKind,
   type InterventionInput,
+  type AuthorChoicesAnswer,
   type QuestionAnswer,
   type StartOptions,
 } from "./types.js";
@@ -782,6 +784,16 @@ export class AutopilotSession {
     return this.mutate("Autopilot: author answer", (state) => applyAnswer(state, answer, this.now()));
   }
 
+  /**
+   * Answer the questions the director asked at a checkpoint (`AutopilotState.authorChoices`, `options.authorChoices`): one answer per question, an option or free text; a question left
+   * out accepts the recommended option. The run stays stopped (`paused`): the author resumes it, and it goes on as `applyChoiceAnswers` says. Refused while a run is active, and when the
+   * choices are no longer open (`Error`: "These choices are no longer open.").
+   */
+  async answerChoices(answer: AuthorChoicesAnswer): Promise<AutopilotState> {
+    if (this.running) throw new AutopilotBusyError(this.config.hostLabel);
+    return this.mutate("Autopilot: author choices", (state) => applyChoiceAnswers(state, answer, this.now()));
+  }
+
   // ─── Frozen chapters ──────────────────────────────────────────────────────
 
   /** The changes of frozen chapters (and of the outline of written ones), with what can be done with each, and the summary's count of them. */
@@ -1079,7 +1091,7 @@ export class AutopilotSession {
       autopilot: {
         status: state.status,
         editorialReady: Boolean(state.editorial && !state.editorial.runs.length && !environmentSelectionPending(selection)),
-        question: Boolean(state.question),
+        question: Boolean(state.question || state.authorChoices),
         error: state.status === "error",
         planGate: pendingPlanningGate(state)?.kind ?? null,
         running: running && state.status === "running",

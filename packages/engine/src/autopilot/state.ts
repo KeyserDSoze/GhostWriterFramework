@@ -9,9 +9,12 @@ import { normalizeExistingContentPolicy } from "./existing-content.js";
 import { normalizePilotPlan } from "./pilot.js";
 import { normalizeErrorDetail, normalizeErrorKind } from "./errors.js";
 import { normalizeReviewPolicy } from "./review-policy.js";
+import { AUTHOR_CHOICE_DONE_MAX, normalizeAuthorChoiceHistory, normalizeAuthorChoiceSet } from "./author-choices.js";
 import { authorReviewRequest, normalizeAuthorReviewRequests, normalizePlanningState, pendingPlanningGate } from "./author-review.js";
-import { AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
+import { AUTHOR_CHOICE_MODES, AUTHOR_CHOICE_STAGES, AUTOPILOT_PUBLISH_MODES, BOOK_CORRECTIONS_MAX, BOOK_CORRECTION_CHANGE_CHARACTERS, BOOK_CORRECTION_REASON_CHARACTERS, BOOK_MATERIAL_CHARACTERS, BOOK_POINTS_MAX, BOOK_POINT_CHARACTERS, BOOK_ROUNDS_KEPT, BOOK_ROUND_MODES, FROZEN_CHANGE_ACTIONS, FROZEN_EDITS_MODES, LAST_ERROR_CODES, REVIEW_MAX_READER_ENTRIES, REVIEW_MAX_ROUNDS, REVISION_CHAPTER_MODES, REVISION_CHAPTER_STATUSES, REVISION_REASONS } from "./types.js";
 import type {
+  AuthorChoiceMode,
+  AuthorChoicesOptions,
   AutopilotActivity,
   AutopilotBrief,
   AnnotationsCampaign,
@@ -243,6 +246,18 @@ function readTeamAccount(value: unknown): AutopilotOptions["teamAccount"] | unde
   return entries;
 }
 
+/** The mode of each stage of `options.authorChoices`, read like every word of the options is; a stage nobody names keeps its mode. `null` turns every stage off. `undefined` when every stage is off. */
+export function normalizeAuthorChoices(value: unknown, base?: AuthorChoicesOptions): AuthorChoicesOptions | undefined {
+  const source = value === null ? {} : asRecord(value);
+  const modeOf = (entry: unknown): AuthorChoiceMode | undefined => {
+    const text = typeof entry === "string" ? entry.trim().toLowerCase() : "";
+    return (AUTHOR_CHOICE_MODES as readonly string[]).includes(text) ? text as AuthorChoiceMode : undefined;
+  };
+  const kept = value === null ? undefined : base;
+  const modes = Object.fromEntries(AUTHOR_CHOICE_STAGES.map((stage) => [stage, modeOf(source[stage]) ?? kept?.[stage] ?? "off"])) as AuthorChoicesOptions;
+  return AUTHOR_CHOICE_STAGES.some((stage) => modes[stage] !== "off") ? modes : undefined;
+}
+
 export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAULT_OPTIONS): AutopilotOptions {
   const source = asRecord(value);
   // `null` takes the author's choice back, so that the host decides again; a value nobody knows leaves it as it was.
@@ -257,6 +272,7 @@ export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAUL
   const teamAccount = source.teamAccount === null ? undefined : readTeamAccount(source.teamAccount) ?? base.teamAccount;
   // The pilot's plan (§4): `null` takes it back; what is not a plan (another version, no stages) keeps what was there.
   const pilot = source.pilot === null ? undefined : source.pilot !== undefined ? normalizePilotPlan(source.pilot) ?? base.pilot : base.pilot;
+  const authorChoices = source.authorChoices === undefined ? base.authorChoices : normalizeAuthorChoices(source.authorChoices, base.authorChoices);
   return {
     ...(pilot ? { pilot } : {}),
     ...(existing ? { existing } : {}),
@@ -274,6 +290,7 @@ export function normalizeOptions(value: unknown, base: AutopilotOptions = DEFAUL
     frozenEdits: frozenEditsModeOf(source.frozenEdits) ?? base.frozenEdits ?? "ask",
     ...(publishEvery ? { publishEvery } : {}),
     ...(resumeAfterRestart ? { resumeAfterRestart: true } : {}),
+    ...(authorChoices ? { authorChoices } : {}),
     ...(review ? { review } : {}),
   };
 }
@@ -1207,6 +1224,9 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
   const editorial = normalizeAutopilotEditorial(source.editorial);
   const frozenSince = readMoment(source.frozenSince);
   const frozenSeen = textList(source.frozenSeen, MAX_FROZEN_SEEN);
+  const authorChoices = normalizeAuthorChoiceSet(source.authorChoices);
+  const authorChoiceDone = textList(source.authorChoiceDone, AUTHOR_CHOICE_DONE_MAX);
+  const authorChoiceHistory = normalizeAuthorChoiceHistory(source.authorChoiceHistory);
   const status = asOneOf(source.status, STATUSES, "idle");
   // Only a paused state was stopped by the server: on any other the word means nothing, and it is dropped.
   const stoppedBy = status === "paused" ? readStopCause(source.stoppedBy) : undefined;
@@ -1233,6 +1253,9 @@ export function normalizeAutopilotState(value: unknown, now = new Date()): Autop
     interventions: normalizeInterventions(source.interventions),
     directorNotes: newestList(source.directorNotes, MAX_DIRECTOR_NOTES),
     question: normalizeQuestion(source.question),
+    ...(authorChoices ? { authorChoices } : {}),
+    ...(authorChoiceDone.length ? { authorChoiceDone } : {}),
+    ...(authorChoiceHistory ? { authorChoiceHistory } : {}),
     ...(pendingReviews ? { pendingReviews } : {}),
     ...(frozenSince ? { frozenSince } : {}),
     ...(frozenSeen.length ? { frozenSeen } : {}),
@@ -1400,6 +1423,7 @@ export function summarizeAutopilotState(state: AutopilotState, context: Autopilo
     progress: { ...autopilotProgress(state), ...(unitProgressOf(state) ? { unit: unitProgressOf(state)! } : {}) },
     ...(currentUnitOf(state, context.activity) ? { current: currentUnitOf(state, context.activity)! } : {}),
     question: state.question,
+    ...(state.authorChoices ? { authorChoices: state.authorChoices } : {}),
     lastError: summarizeLastError(state.lastError),
     runner: state.runner,
     stats: state.stats,

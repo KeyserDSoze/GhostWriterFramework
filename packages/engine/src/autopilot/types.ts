@@ -42,6 +42,8 @@ export type AutopilotTaskKind =
   | "final"
   /** The director's corrections of the whole book, asked when every chapter of a review has its targets and the book has not (`BookRound`). */
   | "book-corrections"
+  /** The director's questions for the author at a checkpoint of a loop (`AuthorChoiceSet`), asked only when `options.authorChoices` turns the stage on. */
+  | "author-choices"
   /** One phase of the editorial run in progress (`AutopilotState.editorial`): the independent calls of the phase, recorded in the run's own file. */
   | "editorial"
   /** Freezing, without the model: the chapters an older engine approved (once), and the changes the author marked as reviewed. */
@@ -478,6 +480,12 @@ export interface AutopilotOptions {
    * with the other options, and it can change while a run goes on.
    */
   resumeAfterRestart?: boolean;
+  /**
+   * «Author's choices»: per stage, whether the director brings the author the plot choices that can change the story (`AuthorChoiceSet`) at the end of each loop (`loop`), or
+   * only at the end of its loops (`chapter`), and the run waits for the answers; `off` (the default, and what an absent stage means) never asks. Saved with the other options, and it
+   * can change while a run goes on.
+   */
+  authorChoices?: AuthorChoicesOptions;
   /** How the chapters and the book are reviewed (`ReviewPolicy`): the target, the rounds, the readers' rounds, the rounds of a review of the book. Absent: the director's. */
   review?: ReviewPolicy;
 }
@@ -616,7 +624,7 @@ export interface ReviewPolicyUpdate {
  * The options that can change while a run goes on: the run reads them again at the end of every step and of every chapter;
  * `resumeAfterRestart` is read by the server when it starts again.
  */
-export const LIVE_AUTOPILOT_OPTIONS = ["publishEvery", "pauseAfterEachChapter", "frozenEdits", "resumeAfterRestart"] as const;
+export const LIVE_AUTOPILOT_OPTIONS = ["publishEvery", "pauseAfterEachChapter", "frozenEdits", "resumeAfterRestart", "authorChoices"] as const;
 
 /**
  * What the author can change while a run goes on. `publishEvery: null` takes the choice back, so that the host decides again.
@@ -626,10 +634,12 @@ export interface AutopilotLiveOptions {
   pauseAfterEachChapter?: boolean;
   frozenEdits?: FrozenEditsMode;
   resumeAfterRestart?: boolean;
+  /** The stages to change (the others keep their mode); `null` turns every stage off. */
+  authorChoices?: Partial<AuthorChoicesOptions> | null;
 }
 
 /** What `AutopilotSession.updateOptions` takes: the settings above at any time, and any other option when no run is active. */
-export type AutopilotOptionsUpdate = Partial<Omit<AutopilotOptions, "publishEvery">> & AutopilotLiveOptions;
+export type AutopilotOptionsUpdate = Partial<Omit<AutopilotOptions, "publishEvery" | "authorChoices">> & AutopilotLiveOptions;
 
 export type SceneStatus = "planned" | "written" | "reviewed";
 export type ChapterStatus = "planned" | "writing" | "review" | "done";
@@ -899,6 +909,93 @@ export interface AuthorIntervention {
   status: "pending" | "applied";
   appliedAt?: string;
   appliedBy?: string;
+}
+
+
+// ─── Author's choices ───────────────────────────────────────────────────────
+
+/** When the director brings the author its choices in a stage: never, once at the end of the loops (`chapter`), or after every loop (`loop`). */
+export type AuthorChoiceMode = "off" | "chapter" | "loop";
+export const AUTHOR_CHOICE_MODES: readonly AuthorChoiceMode[] = ["off", "chapter", "loop"];
+
+/** The stages that can ask: the planning (design), the scripting (the scenes of a chapter) and the writing of a chapter (its review loops). */
+export type AuthorChoiceStage = "planning" | "scripting" | "writing";
+export const AUTHOR_CHOICE_STAGES: readonly AuthorChoiceStage[] = ["planning", "scripting", "writing"];
+
+/** `options.authorChoices`: the mode of each stage. */
+export type AuthorChoicesOptions = Record<AuthorChoiceStage, AuthorChoiceMode>;
+
+/** The most questions a set has, the most options of a question, and the most sets the state remembers having answered. */
+export const AUTHOR_CHOICE_MAX_QUESTIONS = 4;
+export const AUTHOR_CHOICE_MAX_OPTIONS = 5;
+export const AUTHOR_CHOICE_HISTORY_MAX = 20;
+
+/** `recommended`: what the director thinks is best (exactly one); `valid`: another good way; `bold`: out of the schemes. */
+export type AuthorChoiceKind = "recommended" | "valid" | "bold";
+
+export interface AuthorChoiceOption {
+  id: string;
+  label: string;
+  kind: AuthorChoiceKind;
+  /** Why the director offers it, in a sentence. */
+  rationale?: string;
+}
+
+export interface AuthorChoiceQuestion {
+  id: string;
+  question: string;
+  context: string;
+  /** One `recommended`, and at least two more. A free text answer is always possible and is not an option. */
+  options: AuthorChoiceOption[];
+}
+
+/**
+ * The questions the director has for the author at a checkpoint (`AutopilotState.authorChoices`) while the run waits (`waiting-author`). `trigger`: `loop` after a round of a loop,
+ * `chapter` at the end of its loops (the approved plan; the chapter before it is closed; the scenes of a chapter). `round`: the round of the loop it follows (the plan's, the review's).
+ */
+export interface AuthorChoiceSet {
+  id: string;
+  stage: AuthorChoiceStage;
+  trigger: "loop" | "chapter";
+  /** The key of the checkpoint (`stage:trigger:chapter:round`): asked once. */
+  checkpoint: string;
+  chapterNumber?: number;
+  round?: number;
+  questions: AuthorChoiceQuestion[];
+  askedAt: string;
+}
+
+/** One answer: an option (`optionId`) or free text (`text`, which wins). A question left out means «accept the recommended». */
+export interface AuthorChoiceAnswer {
+  questionId: string;
+  optionId?: string;
+  text?: string;
+}
+
+/** What `AutopilotSession.answerChoices` takes. */
+export interface AuthorChoicesAnswer {
+  setId: string;
+  answers: AuthorChoiceAnswer[];
+}
+
+/** A set that was answered, as the state remembers it (the newest `AUTHOR_CHOICE_HISTORY_MAX`). */
+export interface AuthorChoiceRecord {
+  setId: string;
+  stage: AuthorChoiceStage;
+  trigger: "loop" | "chapter";
+  chapterNumber?: number;
+  round?: number;
+  answeredAt: string;
+  answers: Array<{
+    questionId: string;
+    question: string;
+    /** What was chosen: the label of the option, or the free text. */
+    chosen: string;
+    optionId?: string;
+    kind: AuthorChoiceKind | "free";
+    /** The choice was not the recommended one: it was handed to the next steps as an instruction. */
+    applied: boolean;
+  }>;
 }
 
 export type DirectorQuestionKind = "plan-approval" | "chapter-approval" | "round-limit" | "director" | "frozen-change" | "outline-change";
@@ -1328,6 +1425,15 @@ export interface AutopilotState {
   directorNotes: string[];
   question: DirectorQuestion | null;
   /**
+   * The questions the director asked the author at a checkpoint (`options.authorChoices`): while set the run waits (`waiting-author`). Separate from `question`; if both exist,
+   * the question comes first. Absent or `null` when none waits.
+   */
+  authorChoices?: AuthorChoiceSet | null;
+  /** The checkpoints already handled (asked, skipped or answered): a checkpoint is never asked twice, whatever restarts. The newest are kept. */
+  authorChoiceDone?: string[];
+  /** The sets the author answered, with what was chosen (the newest `AUTHOR_CHOICE_HISTORY_MAX`). */
+  authorChoiceHistory?: AuthorChoiceRecord[];
+  /**
    * Decisions about changes of frozen chapters (and of the outline of written ones) that wait to be carried out, or are being carried out:
    * the next run does them before it goes on with the plan (a run in progress, at its next step). Absent when there is none.
    */
@@ -1470,6 +1576,9 @@ export type AutopilotMessageCode =
   | "reviewStopped"
   | "reviewHeld"
   | "planningGate"
+  | "authorChoices"
+  | "authorChoicesSkipped"
+  | "authorChoicesAnswered"
   | "qualityReviewWaiting"
   | "qualityReviewOverridden"
   | "bookRoundAsked"
@@ -1642,6 +1751,8 @@ export interface AutopilotStateSummary {
   /** Where the run is now: the chapter (and scene) it works on, with the phase of an editorial run. Absent when there is none. */
   current?: AutopilotCurrentUnit;
   question: DirectorQuestion | null;
+  /** The questions of the director that wait for the author's choice; absent when none waits. */
+  authorChoices?: AuthorChoiceSet | null;
   /** The last error with its kind and detail, the state's `errorKind` and `errorDetail` also under the names `kind` and `detail`. */
   lastError: AutopilotLastErrorSummary | null;
   runner: AutopilotRunnerInfo | null;

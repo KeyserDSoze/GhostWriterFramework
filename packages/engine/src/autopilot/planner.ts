@@ -10,6 +10,7 @@ import { blockersText, readerStanding } from "./review-readers.js";
 import { editorialReadyMessage } from "./editorial-runs.js";
 import { pilotFinishedMessage } from "./environment-runs.js";
 import { currentUnitOf } from "./current-unit.js";
+import { authorChoicesMessage, planningCheckpoint, scriptingCheckpoint, writingCheckpoint, type ChoiceCheckpoint } from "./author-choices.js";
 import { environmentSelectionHold, environmentSelectionPending, stageEndMessage } from "./environment-runs.js";
 import { authorReviewRequest, pendingPlanningGate } from "./author-review.js";
 import { assessChapterQuality, qualityBlockerSummary, requiredWildcardParticipants, waitForChapterQuality, type QualityParticipants } from "./quality-gate.js";
@@ -284,6 +285,12 @@ export function describeTask(kind: AutopilotTaskKind, language: string, params: 
         reason: text(language, "An editorial run is in progress: its participants work, each with a call of its own, and the Director decides. Nothing active is overwritten: the versions wait as proposals.", "È in corso un giro editoriale: i partecipanti lavorano, ciascuno con una chiamata propria, e il Direttore decide. Nulla di attivo viene sovrascritto: le versioni restano proposte."),
         next: text(language, "Carry on the run, then wait for you in the Studio.", "Portare avanti il giro, poi aspettarti nello Studio."),
       };
+    case "author-choices":
+      return {
+        title: text(language, "The director prepares its choices for you", "Il direttore prepara le sue scelte per te"),
+        reason: text(language, "You asked to weigh in on the choices that can change the story: the director picks the turns that matter, with its recommendation and other ways.", "Hai chiesto di intervenire sulle scelte che possono cambiare la storia: il direttore sceglie i bivi che contano, con la sua raccomandazione e altre strade."),
+        next: text(language, "You answer, or accept the recommendations, and the autopilot goes on.", "Rispondi, o accetti le raccomandazioni, e l'autopilot prosegue."),
+      };
     case "freeze":
       return {
         title: text(language, "Freezing the approved chapters", "Congelamento dei capitoli approvati"),
@@ -318,6 +325,12 @@ function descriptor(kind: AutopilotTaskKind, phase: AutopilotPhase, ctx: Planner
     readerName: params.readerName,
     acceptsNotes: NOTE_TASKS.has(kind),
   };
+}
+
+/** The step that asks the director for the choices of a checkpoint (`author-choices`): the key of the checkpoint names it, so that it is made once and never confused with another. */
+function choicesDescriptor(ctx: PlannerContext, checkpoint: ChoiceCheckpoint, chapter?: PlannedChapter): TaskDescriptor {
+  const phase: AutopilotPhase = checkpoint.stage === "planning" ? "plan" : checkpoint.stage === "scripting" ? "write" : "review";
+  return { ...descriptor("author-choices", phase, ctx, chapter ? { chapter } : {}), progressKey: checkpoint.key };
 }
 
 /** Whether another batch follows this one: chapters still missing from the plan, or batches a revision has still to regenerate. */
@@ -1006,6 +1019,8 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     if (isFrozenQuestion(state.question)) return { kind: "stop", status: "waiting-author", message: frozenQuestionMessage(state.question, ctx.language) };
     return { kind: "stop", status: "waiting-author", message: italian ? "Il direttore ha una domanda per te." : "The director has a question for you." };
   }
+  // The questions the director asked at a checkpoint (`options.authorChoices`): the run waits. A question about a change of a frozen chapter, or of the director, comes first.
+  if (state.authorChoices) return { kind: "stop", status: "waiting-author", message: authorChoicesMessage(ctx.language, state.authorChoices), code: "authorChoices" };
   const waitingQuality = authorReviewRequest(state, state.review?.qualityReviewId ?? state.bookQualityReviewId);
   if (waitingQuality?.status === "waiting-author") {
     return { kind: "stop", status: "waiting-author", message: italian ? `La politica di qualità non è ancora raggiunta (${qualityBlockerSummary(waitingQuality.blockers ?? [])}). Scegli come continuare.` : `The quality policy is not met yet (${qualityBlockerSummary(waitingQuality.blockers ?? [])}). Choose how to continue.`, code: "qualityReviewWaiting" };
@@ -1048,6 +1063,9 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     // Before anything is planned after them, the chapters the author wrote get the summaries the story so far is made of.
     const unsummarized = nextImportedWithoutSummary(state, ctx.snapshot);
     if (unsummarized) return { kind: "task", task: descriptor("summarize-imported", phaseOf(state), ctx, { chapter: unsummarized }) };
+    // The director asked for changes to the plan, and they are not made yet: the author's choices of this round come first (`options.authorChoices.planning`, `loop`).
+    const loopChoices = planningCheckpoint(state, isExtensionNote);
+    if (loopChoices) return { kind: "task", task: choicesDescriptor(ctx, loopChoices) };
     const batch = nextPlanBatch(plan, planRange(importedChapters(ctx.snapshot), bookChapters(ctx.outline)));
     if (batch) return { kind: "task", task: planDescriptor(ctx, plan, batch) };
   }
@@ -1061,6 +1079,10 @@ export function nextStep(state: AutopilotState, ctx: PlannerContext): PlannedSte
     }
     return { kind: "task", task: descriptor("plan-review", "plan", ctx) };
   }
+
+  // The plan is approved and nothing of the book is begun: the author's choices at the end of the planning loops come before the author's review of the plan.
+  const approvedChoices = campaignGoesOn(state) ? null : planningCheckpoint(state, isExtensionNote);
+  if (approvedChoices) return { kind: "task", task: choicesDescriptor(ctx, approvedChoices) };
 
   const planningGate = campaignGoesOn(state) ? undefined : pendingPlanningGate(state);
   if (planningGate) {
@@ -1097,6 +1119,9 @@ function chapterStep(chapter: PlannedChapter, state: AutopilotState, ctx: Planne
   if (chapter.status === "planned" || !chapter.scenes.length) return { kind: "task", task: descriptor("scenes", "write", ctx, { chapter }) };
 
   if (chapter.status === "writing") {
+    // The scenes are made and none is written: the author's choices about them (`options.authorChoices.scripting`).
+    const scripting = scriptingCheckpoint(state, chapter);
+    if (scripting) return { kind: "task", task: choicesDescriptor(ctx, scripting, chapter) };
     const scene = chapter.scenes.find((entry) => entry.status === "planned");
     if (scene) return { kind: "task", task: descriptor("write", "write", ctx, { chapter, scene }) };
   }
@@ -1118,9 +1143,15 @@ function chapterStep(chapter: PlannedChapter, state: AutopilotState, ctx: Planne
   if (review.readerScores.length && !review.readersSummaryDone) return { kind: "task", task: descriptor("readers-summary", "review", ctx, { chapter, ...(review.reading ? { reading: review.reading } : {}) }) };
   if (!review.specialistsDone) return { kind: "task", task: descriptor("specialists", "review", ctx, { chapter, round: review.round }) };
   if (!review.directorDone) return { kind: "task", task: descriptor("director-review", "review", ctx, { chapter, round: review.round }) };
+  // The director has judged a round and its fixes are not applied yet: the author's choices of this round (`options.authorChoices.writing`, `loop`).
+  const afterReview = writingCheckpoint(state, chapter, "after-review");
+  if (afterReview) return { kind: "task", task: choicesDescriptor(ctx, afterReview, chapter) };
   if (review.repairQueue.length) {
     const scene = chapter.scenes.find((entry) => entry.number === review.repairQueue[0]);
     if (scene) return { kind: "task", task: descriptor("repair", "review", ctx, { chapter, scene }) };
   }
+  // The review loops of the chapter are over: the author's choices before it is closed (`options.authorChoices.writing`, `chapter`).
+  const beforeClosing = writingCheckpoint(state, chapter, "before-closing");
+  if (beforeClosing) return { kind: "task", task: choicesDescriptor(ctx, beforeClosing, chapter) };
   return { kind: "task", task: descriptor("consolidate", "review", ctx, { chapter }) };
 }

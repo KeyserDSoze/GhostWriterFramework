@@ -3,7 +3,7 @@ import { BookConflictError, type BookCommitResult, type BookFileChange, type Boo
 import type { FrozenChapterResult, FrozenStatus } from "../autopilot/frozen.js";
 import type { AiCallField, AiCallTask, AiCallTaskHeader, AiCallTaskPage } from "../autopilot/calls/types.js";
 import type { PilotEdit, PilotEditResult } from "../autopilot/pilot-types.js";
-import type { AcknowledgePlanningGateInput, AutopilotSnapshot, ContinueQualityReviewInput, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
+import type { AcknowledgePlanningGateInput, AuthorChoicesAnswer, AutopilotSnapshot, ContinueQualityReviewInput, FrozenAction, FrozenChangeKind, InterventionInput, QuestionAnswer, StartOptions } from "../autopilot/types.js";
 import { linkedSignal } from "../util/abort.js";
 import {
   ServerSentEventParser,
@@ -419,6 +419,14 @@ export class NarrariumServerClient {
 
   answer(bookId: string, input: QuestionAnswer): Promise<AutopilotSnapshot> {
     return this.request("POST", bookRoute(bookId, "/autopilot/answer"), input);
+  }
+
+  /**
+   * Answer the questions the director asked at a checkpoint (`AutopilotSnapshot.state.authorChoices`): `POST …/autopilot/choices` with `{ setId, answers }` (permission `run`), one answer per
+   * question (`optionId` or `text`; a question left out accepts the recommended option). Answers the snapshot; `409 choices_closed` when the choices are no longer open.
+   */
+  answerChoices(bookId: string, input: AuthorChoicesAnswer): Promise<AutopilotSnapshot> {
+    return this.request("POST", bookRoute(bookId, "/autopilot/choices"), input);
   }
 
   /** The changes of frozen chapters (and of the outline of written ones) and what can be done with each: `GET …/autopilot/frozen`. */

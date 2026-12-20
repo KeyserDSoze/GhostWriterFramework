@@ -336,6 +336,18 @@ export function createFakeAutopilotAi(options: FakeAiOptions = {}): AiPort & { c
         };
       case "scene_summary":
         return { summary: "Mira confronts Orrin at the harbor." };
+      case "author_choices":
+        return {
+          questions: [{
+            question: "Does Mira trust Orrin at the end of the chapter?",
+            context: "The next turn of the story depends on it.",
+            options: [
+              { label: "She does not trust him", kind: "recommended", rationale: "It keeps the tension." },
+              { label: "She trusts him for now", kind: "valid", rationale: "It sets up a betrayal." },
+              { label: "She trusts him and tells him everything", kind: "bold", rationale: "It breaks the scheme: the antagonist becomes an ally." },
+            ],
+          }],
+        };
       case "chapter_summary":
         return { summary: `Summary of imported chapter ${/chapter (\d+)/i.exec(user)?.[1] ?? "?"}.` };
       case "plan_reader":

@@ -9,6 +9,8 @@ import {
   AiUnavailableError,
   AuthorReviewTransitionError,
   AutopilotBusyError,
+  AUTHOR_CHOICE_MODES,
+  AUTHOR_CHOICE_STAGES,
   AutopilotRuleError,
   AutopilotStateCorruptError,
   ENGINE_VERSION,
@@ -20,6 +22,8 @@ import {
   pickAiRuntimeConfig,
   redactAiRuntimeConfig,
   type AiPort,
+  type AuthorChoiceMode,
+  type AuthorChoicesOptions,
   type AutopilotEvent,
   type AcknowledgePlanningGateInput,
   type AutopilotLiveOptions,
@@ -35,6 +39,7 @@ import {
   SERVER_API_VERSION,
   SERVER_FEATURE_GITHUB,
   SERVER_FEATURE_GITHUB_CONFLICTS,
+  SERVER_FEATURE_AUTHOR_CHOICES,
   SERVER_FEATURE_LAYOUT_2,
   SERVER_PACKAGE_NAME,
   encodeServerSentEvent,
@@ -440,12 +445,12 @@ function resolveCandidateIds(value: unknown): string[] {
  */
 function asLiveOptions(body: Record<string, unknown>): AutopilotLiveOptions {
   const refuse = (problem: string): never => {
-    throw new HttpError(400, "invalid_request", `${problem} Only these can change here: publishEvery (${[...AUTOPILOT_PUBLISH_MODES, "null"].join(", ")}), pauseAfterEachChapter (true or false), frozenEdits (${FROZEN_EDITS_MODES.join(", ")}) and resumeAfterRestart (true or false).`);
+    throw new HttpError(400, "invalid_request", `${problem} Only these can change here: publishEvery (${[...AUTOPILOT_PUBLISH_MODES, "null"].join(", ")}), pauseAfterEachChapter (true or false), frozenEdits (${FROZEN_EDITS_MODES.join(", ")}), resumeAfterRestart (true or false) and authorChoices (null, or an object with planning, scripting and writing: ${AUTHOR_CHOICE_MODES.join(", ")}).`);
   };
   const keys = Object.keys(body);
   if (!keys.length) refuse("There is nothing to change.");
   // What the engine lets change during a run and this server checks: a setting it would not check is refused, never dropped in silence.
-  const checked = ["publishEvery", "pauseAfterEachChapter", "frozenEdits", "resumeAfterRestart"].filter((key) => (LIVE_AUTOPILOT_OPTIONS as readonly string[]).includes(key));
+  const checked = ["publishEvery", "pauseAfterEachChapter", "frozenEdits", "resumeAfterRestart", "authorChoices"].filter((key) => (LIVE_AUTOPILOT_OPTIONS as readonly string[]).includes(key));
   const unknown = keys.filter((key) => !checked.includes(key));
   if (unknown.length) refuse(`${unknown.slice(0, 3).map((key) => key.slice(0, 40)).join(", ")} cannot be changed here.`);
   const options: AutopilotLiveOptions = {};
@@ -465,6 +470,24 @@ function asLiveOptions(body: Record<string, unknown>): AutopilotLiveOptions {
   if (Object.hasOwn(body, "resumeAfterRestart")) {
     if (typeof body.resumeAfterRestart !== "boolean") refuse("resumeAfterRestart must be true or false.");
     options.resumeAfterRestart = body.resumeAfterRestart as boolean;
+  }
+  if (Object.hasOwn(body, "authorChoices")) {
+    const value = body.authorChoices;
+    if (value === null) options.authorChoices = null;
+    else {
+      if (!value || typeof value !== "object" || Array.isArray(value)) refuse("authorChoices must be null or an object with planning, scripting and writing.");
+      const stages = value as Record<string, unknown>;
+      const unknownStage = Object.keys(stages).find((key) => !(AUTHOR_CHOICE_STAGES as readonly string[]).includes(key));
+      if (unknownStage !== undefined) refuse(`authorChoices has no stage ${unknownStage.slice(0, 40)}.`);
+      const chosen: Partial<AuthorChoicesOptions> = {};
+      for (const stage of AUTHOR_CHOICE_STAGES) {
+        if (stages[stage] === undefined) continue;
+        if (!(typeof stages[stage] === "string" && (AUTHOR_CHOICE_MODES as readonly string[]).includes(stages[stage] as string))) refuse(`authorChoices.${stage} is not one of ${AUTHOR_CHOICE_MODES.join(", ")}.`);
+        chosen[stage] = stages[stage] as AuthorChoiceMode;
+      }
+      if (!Object.keys(chosen).length) refuse("authorChoices names no stage.");
+      options.authorChoices = chosen;
+    }
   }
   return options;
 }
@@ -1004,7 +1027,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
       label: publicLabel(data.config.label),
       git: gitAvailable,
       // What a server may lack: the books on GitHub, and the resolution of their conflicts with GitHub, need git on this computer; the layout of a repository with several books (schema 2) is the version's.
-      features: [...(gitAvailable ? [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] : []), SERVER_FEATURE_LAYOUT_2],
+      features: [...(gitAvailable ? [SERVER_FEATURE_GITHUB, SERVER_FEATURE_GITHUB_CONFLICTS] : []), SERVER_FEATURE_LAYOUT_2, SERVER_FEATURE_AUTHOR_CHOICES],
       publicKey: data.publicKey,
       fingerprint: data.fingerprint,
       supervised,
@@ -1643,6 +1666,33 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           }
           // A note is cut at 8000 characters; an answer that becomes a rule is not (the engine refuses one over its limit and says so).
           await runtime.session.answer({ questionId, answer: asRule ? answer : answer.slice(0, 8000), accept: body.accept === true, asRule });
+          return runtime.session.snapshot();
+        },
+      },
+      {
+        method: "POST", pattern: /^\/api\/v1\/books\/([^/]+)\/autopilot\/choices$/, scope: "run", handler: async ({ request, params }) => {
+          books.assertNotInMaintenance();
+          const runtime = books.get(params[0]);
+          const body = asObject(await readBody(request, SMALL_BODY));
+          const setId = String(body.setId ?? "");
+          if (!Array.isArray(body.answers)) throw new HttpError(400, "invalid_request", "`answers` must be a list of { questionId, optionId? | text? }.");
+          const answers = body.answers.map((entry) => {
+            const answer = asObject(entry);
+            const text = typeof answer.text === "string" ? answer.text.slice(0, 8000) : undefined;
+            return { questionId: String(answer.questionId ?? ""), ...(typeof answer.optionId === "string" ? { optionId: answer.optionId } : {}), ...(text !== undefined ? { text } : {}) };
+          });
+          // Choices that another device answered already are a conflict, not an internal error.
+          if (!runtime.session.running) {
+            const open = (await runtime.session.snapshot()).state?.authorChoices;
+            if (!open || open.id !== setId) throw new HttpError(409, "choices_closed", "These choices are no longer open.");
+          }
+          try {
+            await runtime.session.answerChoices({ setId, answers });
+          } catch (error) {
+            // An answer that names a question or an option the set does not have is the client's mistake.
+            if (error instanceof Error && /^The (?:choices have no question|question q\d+ has no option)/.test(error.message)) throw new HttpError(400, "invalid_request", error.message);
+            throw error;
+          }
           return runtime.session.snapshot();
         },
       },

@@ -84,6 +84,7 @@ export * from "./autopilot/annotations.js";
 export * from "./autopilot/review-policy.js";
 export * from "./autopilot/review-readers.js";
 export * from "./autopilot/author-review.js";
+export { authorChoiceMode, authorChoicesMessage, choiceCheckpointKey, choiceInstruction, normalizeAuthorChoiceSet, parseChoiceCheckpoint, readAuthorChoiceQuestions, readChoiceAnswer, repairChoiceOptions } from "./autopilot/author-choices.js";
 export * from "./autopilot/quality-gate.js";
 export * from "./autopilot/participation.js";
 export * from "./autopilot/writing-context.js";

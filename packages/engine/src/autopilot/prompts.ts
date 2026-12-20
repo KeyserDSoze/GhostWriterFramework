@@ -307,3 +307,39 @@ export const IMPACT_TOOL: AiJsonSchema = {
     required: ["summary", "targets"],
   },
 };
+
+export const AUTHOR_CHOICES_TOOL: AiJsonSchema = {
+  name: "author_choices",
+  description: "The plot choices the director brings to the author at a checkpoint: only the forks that can change the story, with ready answers. An empty list when there is no such fork.",
+  parameters: {
+    type: "object",
+    properties: {
+      questions: {
+        type: "array",
+        description: "From 0 to 4 questions: only the turns that matter. An empty list when no fork can change the story.",
+        items: {
+          type: "object",
+          properties: {
+            question: { ...string, description: "The choice, as a question the author answers." },
+            context: { ...string, description: "Why it matters now and what hangs on it, in one or two sentences." },
+            options: {
+              type: "array",
+              description: "Exactly one recommended option (what you think is best), at least two more: very valid ones, or really out-of-the-box ones to think outside the schemes. Never a free-text option: the author can always write one.",
+              items: {
+                type: "object",
+                properties: {
+                  label: { ...string, description: "The answer, short and concrete." },
+                  kind: { type: "string", enum: ["recommended", "valid", "bold"] },
+                  rationale: { ...string, description: "Why, in one sentence." },
+                },
+                required: ["label", "kind"],
+              },
+            },
+          },
+          required: ["question", "context", "options"],
+        },
+      },
+    },
+    required: ["questions"],
+  },
+};
