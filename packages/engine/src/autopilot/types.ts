@@ -1578,7 +1578,6 @@ export type AutopilotMessageCode =
   | "planningGate"
   | "authorChoices"
   | "authorChoicesSkipped"
-  | "authorChoicesAnswered"
   | "qualityReviewWaiting"
   | "qualityReviewOverridden"
   | "bookRoundAsked"
