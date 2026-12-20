@@ -377,6 +377,12 @@ function MiniPlayer({ bookId, announce, heading, compact = false }: { bookId: st
           <span><span className="font-medium">{questionHeading(t, summary.question)}:</span> {summary.question.question}</span>
         </Link>
       )}
+      {!summary?.question && summary?.authorChoices && (
+        <Link to={pageHref} data-dock-author-choices className="flex items-start gap-1.5 rounded-md bg-amber-500/10 p-2 text-xs text-amber-800 hover:bg-amber-500/20 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{t("autopilot.authorChoicesDock", { count: summary.authorChoices.questions.length })}</span>
+        </Link>
+      )}
       <QuickCommands bookId={bookId} variant="dock" heading={null} profileHintId={profileHintId} condensed={compact} />
       {!model && (
         <Button asChild size="sm">

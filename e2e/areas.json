@@ -9,6 +9,7 @@
   "e2e/annotations.spec.ts": ["annotations"],
   "e2e/app-entry.spec.ts": ["shell", "pwa"],
   "e2e/autopilot-navigation.spec.ts": ["autopilot"],
+  "e2e/author-choices.spec.ts": ["autopilot"],
   "e2e/autopilot-resume.spec.ts": ["autopilot"],
   "e2e/brainstormer-page.spec.ts": ["synopsis"],
   "e2e/brainstorming.spec.ts": ["copilot", "synopsis"],

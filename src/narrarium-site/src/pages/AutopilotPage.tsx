@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -50,6 +50,9 @@ import { PilotChapters } from "@/components/autopilot/pilot/PilotChapters";
 import { QuickCommands } from "@/components/autopilot/QuickCommands";
 import { ProfileProblemsNotice } from "@/components/autopilot/StopNotices";
 import { QuestionCard } from "@/components/autopilot/QuestionCard";
+// The questions of the director about the story are a chunk of their own: nothing of them loads until a set waits.
+const AuthorChoicesCard = lazy(() => import("@/components/autopilot/AuthorChoicesCard"));
+const AuthorChoiceHistory = lazy(() => import("@/components/autopilot/AuthorChoicesCard").then((module) => ({ default: module.AuthorChoiceHistory })));
 import { PendingReviews } from "@/components/autopilot/PendingReviews";
 import { BookRoundSlot } from "@/components/autopilot/BookRoundSlot";
 import { loadAutopilotRuntime } from "@/autopilot/loader";
@@ -196,6 +199,7 @@ export function AutopilotPage() {
   if (error && !structure && host === "browser") return <BookStructureErrorAlert error={error} reload={reload} />;
   if (!book || !bookId) return <Alert variant="destructive"><AlertDescription>{t("bookPage.notFound")}</AlertDescription></Alert>;
 
+  const choiceSet = summary?.authorChoices ?? (summary?.status === "waiting-author" ? state?.authorChoices ?? null : null);
   const settingsHref = autopilotSettingsHref(bookId);
   if (hash === MOVED_TO_SETTINGS) return <Navigate to={{ pathname: settingsHref, hash: "autopilot-overview" }} replace />;
 
@@ -228,6 +232,8 @@ export function AutopilotPage() {
   const alerts = (
     <div data-autopilot-alerts className="space-y-3 empty:hidden">
       {summary?.question && <QuestionCard bookId={bookId} question={summary.question} disabled={busy !== null || running} run={run} />}
+      {/* The director's question is answered first: the choices wait behind it. */}
+      {!summary?.question && choiceSet && <Suspense fallback={null}><AuthorChoicesCard key={choiceSet.id} set={choiceSet} disabled={busy !== null || running} run={run} /></Suspense>}
       <PendingReviews reviews={state?.pendingReviews} running={running} />
       <BookRoundSlot bookId={bookId} state={state} linkedSlugs={linkedChapters} />
       {/* The Director deciding the drafts of the Synopsis, wherever it was started (here, the Studio, another device): where it runs, how far it is, and the way to stop it. */}
@@ -261,6 +267,7 @@ export function AutopilotPage() {
   // The band of the wide page shows the end of the text that streams (its lines, or one line with «Show the text» off): the history adds it only when there is more.
   const shownAbove = layout === "wide" ? (textDetail === "full" ? STREAM_CHARACTERS : PREVIEW_CHARACTERS) : 0;
   const timeline = <AutopilotTimeline bookId={bookId} loading={!loaded} activities={activities} chapterTitle={chapterTitle} chapterGhostwriter={chapterGhostwriter} chapterRounds={chapterRounds} finalReview={finalReview} currency={summary?.stats.currency ?? settings.costCurrency} shownAbove={shownAbove} />;
+  const choiceHistory = state?.authorChoiceHistory?.length ? <Suspense fallback={null}><AuthorChoiceHistory history={state.authorChoiceHistory} /></Suspense> : null;
   const plan = state ? <PlanCard bookId={bookId} plan={state.plan} reviewNumber={state.review?.chapterNumber} linkedSlugs={linkedChapters} /> : null;
   const approval = state && planReview ? <PlanApproval bookId={bookId} mode={planReview} state={state} activities={activities} /> : null;
   // The map of the chapters goes with the plan, and both give way to the approval while the plan waits for the author.
@@ -325,6 +332,7 @@ export function AutopilotPage() {
           <div data-autopilot-side className="min-w-0 space-y-4">
             {approval ? null : <>{map}{plan}</>}
             {intervene}
+            {choiceHistory}
             {rules}
             {where}
           </div>
@@ -338,6 +346,7 @@ export function AutopilotPage() {
             {result}
             <AutopilotBandDetails bookId={bookId} variant={compact ? "compact" : "slim"} />
             {intervene}
+            {choiceHistory}
           </TabsContent>
           <TabsContent value="timeline" className="space-y-5">{timeline}</TabsContent>
           <TabsContent value="plan" className="space-y-4">{approval ?? <>{map}{plan}</>}</TabsContent>

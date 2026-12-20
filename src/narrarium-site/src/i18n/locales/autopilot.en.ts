@@ -1030,6 +1030,8 @@ const autopilotEn = {
       reviewStopped_chapters: "Every chapter reached {{target}}, the book as a whole got {{book}}: the review ends here.",
       reviewHeld_one: "1 round of the review done, as many as you allowed: start the autopilot again to go on.",
       reviewHeld: "{{count}} rounds of the review done, as many as you allowed: start the autopilot again to go on.",
+      authorChoices: "The director asks for your choices: the autopilot waits for you.",
+      authorChoicesSkipped: "The director's choices for you were skipped: the reply stayed incomplete after a retry. The autopilot goes on.",
       planningGate: "Planning is waiting for your explicit review before prose can start.",
       qualityReviewWaiting: "The quality gate was not reached: votes and blockers now wait for your decision.",
       qualityReviewOverridden: "The author recorded an explicit quality exception; the target was not reported as passed.",
@@ -1080,6 +1082,7 @@ const autopilotEn = {
       specialists: "Specialists review chapter {{number}}",
       "director-review": "The director judges chapter {{number}}",
       repair: "Applying the director's fixes to chapter {{number}}",
+      "author-choices": "The director asks for your choices",
       consolidate: "Closing chapter {{number}}",
       impact: "The director analyzes the impact of your revision",
       revise: "Rewriting a scene of chapter {{number}} for your revision",
@@ -1583,6 +1586,7 @@ const autopilotEn = {
         invalid_action: "This cannot be done with this change: the autopilot has no plan for the chapter, or the choice does not fit the change.",
       },
     },
+    authorChoicesDock: "The director asks for your choices ({{count}})",
     question: {
       title: "The director has a question",
       kinds: {

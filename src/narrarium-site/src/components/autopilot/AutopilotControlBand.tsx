@@ -78,8 +78,8 @@ export function useBandModel(bookId: string): BandModel | null {
   // The message is said once, and where it is the one that tells it: a step that runs says itself, the plan that waits has its notice, a question has its card,
   // the profile files and the error have theirs, the corrections of the book that wait for the author have their panel, the proposals of an editorial run that is over have their card (with the
   // Studio and the two ways to resolve them), and a book that is complete says so in its status and its result.
-  const headline = !control.running && !awaitingPlan && !summary.question && status !== "error" ? stoppedHeadline(summary, language) : null;
-  const quiet = control.running || awaitingPlan || Boolean(summary.question) || isProfileProblemStop(summary) || status === "error" || pausedOnFailure(summary) || status === "completed" || summary.campaign?.review?.bookRound?.status === "proposed" || headline !== null;
+  const headline = !control.running && !awaitingPlan && !summary.question && !summary.authorChoices && status !== "error" ? stoppedHeadline(summary, language) : null;
+  const quiet = control.running || awaitingPlan || Boolean(summary.question) || Boolean(summary.authorChoices) || isProfileProblemStop(summary) || status === "error" || pausedOnFailure(summary) || status === "completed" || summary.campaign?.review?.bookRound?.status === "proposed" || headline !== null;
   return {
     bookId,
     bookName: book?.name ?? bookId,

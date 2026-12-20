@@ -15,6 +15,8 @@ vi.mock("@/autopilot/loader", () => ({ loadAutopilotRuntime: async () => mocks.r
 vi.mock("@/drive/useSettings", () => ({ useSettings: () => ({ save: mocks.save }) }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }), toast: mocks.toast }));
 
+import "@/i18n/authorChoices";
+import type { AuthorChoiceSet } from "narrarium-engine";
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import { AutopilotPage } from "@/pages/AutopilotPage";
@@ -146,6 +148,33 @@ describe("the live page of the autopilot (what is happening)", () => {
     seedRun({ status: "waiting-author", question: { id: "q-1", kind: "director", question: "Keep the ending open?", context: "", options: [], askedAt: "2026-11-21T10:00:00.000Z" } });
     render(<Page />);
     expect(within(bandOf()).getByRole("link", { name: quickName(t("autopilot.quick.run.answer")) })).toHaveAttribute("href", "/app/books/book-1/autopilot#autopilot-question");
+  });
+
+  describe("the choices of the director", () => {
+    const CHOICES: AuthorChoiceSet = { id: "choices-1", stage: "writing", trigger: "loop", checkpoint: "writing:loop:3:2", chapterNumber: 3, round: 2, askedAt: "2026-11-21T10:00:00.000Z", questions: [{ id: "q1", question: "Does Mira trust Orrin?", context: "", options: [{ id: "o1", label: "She does not", kind: "recommended" }, { id: "o2", label: "She does", kind: "valid" }, { id: "o3", label: "Everything", kind: "bold" }] }] };
+    const waiting = (patch: Record<string, unknown> = {}) => seedRun({ status: "waiting-author", statePatch: { authorChoices: CHOICES, ...patch } });
+
+    it("is asked with its own panel, and the answer in the band goes to it", async () => {
+      waiting();
+      render(<Page />);
+      expect(await screen.findByRole("heading", { level: 2, name: t("autopilot.authorChoices.panel.title") })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /She does not/ })).toBeChecked();
+      expect(within(bandOf()).getByRole("link", { name: quickName(t("autopilot.quick.run.answer")) })).toHaveAttribute("href", "/app/books/book-1/autopilot#autopilot-question");
+    });
+
+    it("waits behind the question of the director, which is answered first", async () => {
+      waiting({ question: { id: "q-1", kind: "director", question: "Keep the ending open?", context: "", options: [], askedAt: "2026-11-21T10:00:00.000Z" } });
+      render(<Page />);
+      expect(await screen.findByRole("heading", { level: 2, name: t("autopilot.question.title") })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: t("autopilot.authorChoices.panel.title") })).toBeNull();
+    });
+
+    it("shows what was chosen before, in the history, and nothing when no set waits", async () => {
+      seedRun({ status: "paused", statePatch: { authorChoiceHistory: [{ setId: "a", stage: "planning", trigger: "chapter", answeredAt: "2026-11-21T10:00:00.000Z", answers: [{ questionId: "q1", question: "How does it begin?", chosen: "At the harbor", kind: "recommended", applied: false }] }] } });
+      render(<Page />);
+      expect(await screen.findByText(t("autopilot.authorChoices.history.title", { count: 1 }))).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: t("autopilot.authorChoices.panel.title") })).toBeNull();
+    });
   });
 
   describe("on a screen that is not wide", () => {

@@ -47,6 +47,7 @@ import {
   type ServerBookSummary,
   type ServerGitHubConnection,
   type ServerInfo,
+  type AuthorChoicesAnswer,
   type ServerStreamMessage,
   type StartOptions,
   cancelEditorialRun as cancelStoredEditorialRun,
@@ -1208,6 +1209,19 @@ export class BrowserAutopilotRuntime {
         return;
       }
       await this.localSession(book, resolveBookBranch(book)).answer(answer);
+      await this.refresh(bookId);
+    });
+  }
+
+  /** Answer the questions of the director about the story (`state.authorChoices`): the browser's session, or the server's `POST …/autopilot/choices`. The run is paused after it, as after an answer. */
+  answerChoices(bookId: string, answers: AuthorChoicesAnswer): Promise<void> {
+    return this.operations.run(bookId, "answer", async () => {
+      const book = findBook(bookId);
+      if (autopilotHostOf(book) === "server") {
+        this.applySnapshot(bookId, await (await this.requireServer()).client.answerChoices(book.id, answers));
+        return;
+      }
+      await this.localSession(book, resolveBookBranch(book)).answerChoices(answers);
       await this.refresh(bookId);
     });
   }

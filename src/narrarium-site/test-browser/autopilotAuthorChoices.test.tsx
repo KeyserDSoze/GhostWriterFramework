@@ -1,0 +1,205 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ServerRequestError, type AuthorChoiceRecord, type AuthorChoiceSet } from "narrarium-engine";
+import i18n from "@/i18n";
+import { loadAutopilotTranslations } from "@/i18n/autopilot";
+import AuthorChoicesCard, { AuthorChoiceHistory } from "@/components/autopilot/AuthorChoicesCard";
+import { acceptAllAnswer, answerOf, initialDraft, invalidQuestions, isChoicesClosed, OWN_ANSWER } from "@/autopilot/authorChoicesModel";
+
+const SET: AuthorChoiceSet = {
+  id: "choices-1",
+  stage: "writing",
+  trigger: "loop",
+  checkpoint: "writing:loop:3:2",
+  chapterNumber: 3,
+  round: 2,
+  askedAt: "2026-01-01T00:00:00.000Z",
+  questions: [
+    { id: "q1", question: "Does Mira trust Orrin?", context: "The next turn depends on it.", options: [
+      { id: "o1", label: "She does not trust him", kind: "recommended", rationale: "It keeps the tension." },
+      { id: "o2", label: "She trusts him for now", kind: "valid", rationale: "It sets up a betrayal." },
+      { id: "o3", label: "She tells him everything", kind: "bold", rationale: "The antagonist becomes an ally." },
+    ] },
+    { id: "q2", question: "Who holds the ledger?", context: "", options: [
+      { id: "o1", label: "The harbor master", kind: "recommended" },
+      { id: "o2", label: "The council", kind: "valid" },
+    ] },
+  ],
+};
+
+const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options) as string;
+const runtime = { answerChoices: vi.fn(async () => undefined), start: vi.fn(async () => undefined), refresh: vi.fn(async () => undefined) };
+const run = vi.fn(async (name: string, action: (rt: typeof runtime, book: string) => Promise<unknown>, _success?: string, onError?: (error: unknown) => boolean) => {
+  try {
+    await action(runtime, "book-1");
+    return true;
+  } catch (error) {
+    onError?.(error);
+    return false;
+  }
+});
+const draw = (set = SET, disabled = false) => render(<AuthorChoicesCard set={set} disabled={disabled} run={run as never} />);
+const question = (id: string) => document.querySelector<HTMLElement>(`[data-author-choice-question="${id}"]`) as HTMLElement;
+const option = (id: string, label: string) => within(question(id)).getByRole("radio", { name: new RegExp(label) });
+
+beforeAll(async () => {
+  await loadAutopilotTranslations();
+});
+
+beforeEach(async () => {
+  await i18n.changeLanguage("en");
+  runtime.answerChoices.mockClear().mockImplementation(async () => undefined);
+  runtime.start.mockClear();
+  runtime.refresh.mockClear();
+  run.mockClear();
+});
+
+afterEach(cleanup);
+
+describe("the questions of the director about the story", () => {
+  it("shows the stage, the trigger, the chapter and the round in its heading, and takes the focus when it appears", async () => {
+    draw();
+    const section = document.getElementById("autopilot-question") as HTMLElement;
+    expect(screen.getByRole("heading", { level: 2, name: t("autopilot.authorChoices.panel.title") })).toBeInTheDocument();
+    expect(section).toHaveAccessibleName(t("autopilot.authorChoices.panel.title"));
+    expect(document.querySelector("[data-author-choices-about]")).toHaveTextContent("Writing · end of a loop · chapter 3 · round 2");
+    await waitFor(() => expect(document.activeElement).toBe(section));
+  });
+
+  it("has a fieldset per question with the options as radio buttons, the recommended preselected and tagged, and the reason under each", () => {
+    draw();
+    expect(screen.getAllByRole("group")).toHaveLength(2);
+    expect(within(question("q1")).getAllByRole("radio")).toHaveLength(4);
+    expect(within(question("q2")).getAllByRole("radio")).toHaveLength(3);
+    expect(option("q1", "does not trust")).toBeChecked();
+    expect(option("q2", "harbor master")).toBeChecked();
+    expect(question("q1").querySelector('[data-author-choice-kind="recommended"]')).toHaveTextContent("Recommended");
+    expect(question("q1").querySelector('[data-author-choice-kind="valid"]')).toHaveTextContent("Valid");
+    expect(question("q1").querySelector('[data-author-choice-kind="bold"]')).toHaveTextContent("Out of the box");
+    expect(option("q1", "trusts him for now")).toHaveAccessibleDescription("It sets up a betrayal.");
+    expect(within(question("q1")).getByText("The next turn depends on it.")).toBeInTheDocument();
+    expect(within(question("q1")).getByRole("radiogroup")).toBeInTheDocument();
+  });
+
+  it("sends the choices as they are: an option by id, the free text of a question that has it, and the recommended of the rest", async () => {
+    draw();
+    fireEvent.click(option("q1", "tells him everything"));
+    fireEvent.click(within(question("q2")).getByRole("radio", { name: t("autopilot.authorChoices.panel.own") }));
+    fireEvent.change(within(question("q2")).getByRole("textbox", { name: t("autopilot.authorChoices.panel.ownLabel", { number: 2 }) }), { target: { value: "  Nobody: Orrin burned it.  " } });
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.send") }));
+    await waitFor(() => expect(runtime.answerChoices).toHaveBeenCalledTimes(1));
+    expect(runtime.answerChoices).toHaveBeenCalledWith("book-1", { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o3" }, { questionId: "q2", text: "Nobody: Orrin burned it." }] });
+    expect(runtime.start, "the autopilot goes on after the answer").toHaveBeenCalledWith("book-1");
+  });
+
+  it("answers every question with the recommended option in one click", async () => {
+    draw();
+    fireEvent.click(option("q1", "trusts him for now"));
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.acceptAll") }));
+    await waitFor(() => expect(runtime.answerChoices).toHaveBeenCalledWith("book-1", { setId: "choices-1", answers: [{ questionId: "q1", optionId: "o1" }, { questionId: "q2", optionId: "o1" }] }));
+    expect(runtime.start).toHaveBeenCalled();
+  });
+
+  it("cannot be sent while an own answer is empty: the field says so, the button is disabled and the message is announced", () => {
+    draw();
+    fireEvent.click(within(question("q1")).getByRole("radio", { name: t("autopilot.authorChoices.panel.own") }));
+    const field = within(question("q1")).getByRole("textbox");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(new RegExp(t("autopilot.authorChoices.panel.ownRequired")));
+    const send = screen.getByRole("button", { name: t("autopilot.authorChoices.panel.send") });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription(t("autopilot.authorChoices.panel.problems", { numbers: "1" }));
+    expect(document.querySelector("[data-author-choices-problems]")?.parentElement).toHaveAttribute("aria-live", "polite");
+    fireEvent.change(field, { target: { value: "   " } });
+    expect(send, "spaces are not an answer").toBeDisabled();
+    fireEvent.change(field, { target: { value: "Yes." } });
+    expect(send).toBeEnabled();
+    expect(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.acceptAll") }), "the recommended can always be taken").toBeEnabled();
+  });
+
+  it("keeps what was typed when the send fails, and says why", async () => {
+    runtime.answerChoices.mockRejectedValueOnce(new Error("The server is busy."));
+    draw();
+    fireEvent.click(within(question("q1")).getByRole("radio", { name: t("autopilot.authorChoices.panel.own") }));
+    fireEvent.change(within(question("q1")).getByRole("textbox"), { target: { value: "My own words." } });
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.send") }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server is busy.");
+    expect(within(question("q1")).getByRole("textbox")).toHaveValue("My own words.");
+    expect(runtime.start, "a failed answer does not resume").not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.send") })).toBeEnabled());
+  });
+
+  it("says the set is no longer open on a 409 choices_closed, keeps what was typed and offers the refresh", async () => {
+    runtime.answerChoices.mockRejectedValueOnce(new ServerRequestError("Those choices are closed.", 409, "choices_closed"));
+    draw();
+    fireEvent.click(within(question("q1")).getByRole("radio", { name: t("autopilot.authorChoices.panel.own") }));
+    fireEvent.change(within(question("q1")).getByRole("textbox"), { target: { value: "My own words." } });
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.send") }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(t("autopilot.authorChoices.panel.closed"));
+    expect(within(question("q1")).getByRole("textbox")).toHaveValue("My own words.");
+    expect(screen.queryByRole("button", { name: t("autopilot.authorChoices.panel.send") })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.refresh") }));
+    await waitFor(() => expect(run).toHaveBeenCalledWith("refresh", expect.any(Function)));
+    expect(runtime.refresh).toHaveBeenCalledWith("book-1");
+  });
+
+  it("is locked while the autopilot works or another action holds the book", () => {
+    draw(SET, true);
+    expect(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.send") })).toBeDisabled();
+    expect(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.acceptAll") })).toBeDisabled();
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+  });
+
+  it("starts from the recommended options again for another set, and speaks Italian", async () => {
+    const view = draw();
+    fireEvent.click(option("q1", "tells him everything"));
+    view.rerender(<AuthorChoicesCard set={{ ...SET, id: "choices-2", trigger: "chapter", round: undefined }} disabled={false} run={run as never} />);
+    await waitFor(() => expect(option("q1", "does not trust")).toBeChecked());
+    expect(document.querySelector("[data-author-choices-about]")).toHaveTextContent("Writing · end of the chapter · chapter 3");
+    await i18n.changeLanguage("it");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invia le mie scelte" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Accetta tutte le consigliate" })).toBeInTheDocument();
+    expect(question("q1").querySelector('[data-author-choice-kind="bold"]')).toHaveTextContent("Fuori dagli schemi");
+  });
+});
+
+describe("what the author chose, in the history", () => {
+  const RECORDS: AuthorChoiceRecord[] = [
+    { setId: "a", stage: "planning", trigger: "chapter", answeredAt: "2026-01-01T00:00:00.000Z", answers: [{ questionId: "q1", question: "How does it begin?", chosen: "At the harbor", optionId: "o1", kind: "recommended", applied: false }] },
+    { setId: "b", stage: "writing", trigger: "loop", chapterNumber: 3, round: 1, answeredAt: "2026-01-02T00:00:00.000Z", answers: [{ questionId: "q1", question: "Does Mira trust Orrin?", chosen: "Nobody does", kind: "free", applied: true }] },
+  ];
+
+  it("lists the newest first with the question, the choice, its kind and whether it changed anything; and nothing without history", () => {
+    const view = render(<AuthorChoiceHistory history={RECORDS} />);
+    const details = document.querySelector("[data-author-choice-history]") as HTMLElement;
+    expect(within(details).getByText(t("autopilot.authorChoices.history.title", { count: 2 }))).toBeInTheDocument();
+    const items = within(details).getAllByRole("listitem").filter((item) => item.querySelector("ul"));
+    expect(items[0]).toHaveTextContent("Writing · end of a loop · chapter 3 · round 1");
+    expect(items[0]).toHaveTextContent("Nobody does");
+    expect(items[0]).toHaveTextContent("Your words · Applied");
+    expect(items[1]).toHaveTextContent("At the harbor");
+    expect(items[1]).toHaveTextContent("Recommended · No change");
+    view.rerender(<AuthorChoiceHistory history={[]} />);
+    expect(document.querySelector("[data-author-choice-history]")).toBeNull();
+  });
+});
+
+describe("the model of the answers", () => {
+  it("builds each answer as the contract says", () => {
+    const draft = initialDraft(SET);
+    expect(draft).toEqual({ q1: { pick: "o1", text: "" }, q2: { pick: "o1", text: "" } });
+    expect(answerOf(SET, draft).answers).toEqual([{ questionId: "q1", optionId: "o1" }, { questionId: "q2", optionId: "o1" }]);
+    const own = { ...draft, q2: { pick: OWN_ANSWER, text: " free " } };
+    expect(invalidQuestions(SET, { ...draft, q2: { pick: OWN_ANSWER, text: " " } })).toEqual(["q2"]);
+    expect(answerOf(SET, own).answers[1]).toEqual({ questionId: "q2", text: "free" });
+    expect(answerOf(SET, { ...own, q2: { pick: OWN_ANSWER, text: "x".repeat(1500) } }).answers[1]?.text).toHaveLength(1200);
+    expect(acceptAllAnswer(SET)).toEqual({ setId: "choices-1", answers: [{ questionId: "q1", optionId: "o1" }, { questionId: "q2", optionId: "o1" }] });
+  });
+
+  it("tells a set that is no longer open from another failure", () => {
+    expect(isChoicesClosed(new ServerRequestError("x", 409, "choices_closed"))).toBe(true);
+    expect(isChoicesClosed(new Error("These choices are no longer open."))).toBe(true);
+    expect(isChoicesClosed(new ServerRequestError("x", 400, "invalid_request"))).toBe(false);
+    expect(isChoicesClosed(null)).toBe(false);
+  });
+});

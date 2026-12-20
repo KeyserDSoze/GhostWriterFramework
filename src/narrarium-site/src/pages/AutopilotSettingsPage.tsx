@@ -61,7 +61,7 @@ export function AutopilotSettingsPage() {
   const reset = () => { if (window.confirm(t("autopilot.actions.resetConfirm"))) void run("reset", (runtime, id) => runtime.reset(id)); };
   // «Resume after a restart» is the personal server's own: it is offered for every book a personal server runs.
   const autoResume = host === "server";
-  const asking = Boolean(summary?.question);
+  const asking = Boolean(summary?.question || summary?.authorChoices);
 
   return (
     <div className="min-w-0 space-y-5" data-copilot-page="autopilot-settings" data-copilot-view={JSON.stringify({ tab })}>
@@ -85,7 +85,7 @@ export function AutopilotSettingsPage() {
           <Alert role="note">
             <CircleHelp className="h-4 w-4" aria-hidden="true" />
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>{questionHeading(t, summary!.question!)}</span>
+              <span>{summary?.question ? questionHeading(t, summary.question) : t("autopilot.authorChoicesDock", { count: summary?.authorChoices?.questions.length ?? 0 })}</span>
               <Button asChild size="sm" variant="outline"><Link to={{ pathname: liveHref, hash: "autopilot-question" }}>{t("autopilot.quick.run.answer")}</Link></Button>
             </AlertDescription>
           </Alert>

@@ -21,7 +21,7 @@ export type HubRank = 0 | 1 | 2;
 
 interface StateFacts {
   status: AutopilotStateSummary["status"];
-  question: AutopilotStateSummary["question"];
+  question: AutopilotStateSummary["question"] | AutopilotStateSummary["authorChoices"];
   retry?: AutopilotStateSummary["retry"];
   awaitingPlan: boolean;
   /** The pause is the one at the end of a stage of the pilot (`summary.pilot.stoppedAt`). */
@@ -53,9 +53,9 @@ function classify({ status, question, retry, awaitingPlan, stageEnd, reviewKind 
 
 /** The state of a book whose summary was worked out (the card has it: `useAutopilotControl`). */
 /** With a pilot plan, the planning gates of the old pipeline are not the book's to approve: the pilot's own stops (its stage ends, its consent) are. */
-export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "retry" | "reviewRequest" | "pilot"> | null, state: Pick<AutopilotState, "plan" | "planning" | "editorial"> | null): HubState {
+export function hubState(summary: Pick<AutopilotStateSummary, "status" | "question" | "authorChoices" | "retry" | "reviewRequest" | "pilot"> | null, state: Pick<AutopilotState, "plan" | "planning" | "editorial"> | null): HubState {
   if (!summary) return "new";
-  return classify({ status: summary.status, question: summary.question, retry: summary.retry, awaitingPlan: !summary.pilot?.plan && planningWaits(state), stageEnd: Boolean(summary.pilot?.stoppedAt), reviewKind: summary.reviewRequest?.kind });
+  return classify({ status: summary.status, question: summary.question ?? summary.authorChoices, retry: summary.retry, awaitingPlan: !summary.pilot?.plan && planningWaits(state), stageEnd: Boolean(summary.pilot?.stoppedAt), reviewKind: summary.reviewRequest?.kind });
 }
 
 function planningWaits(state: Pick<AutopilotState, "plan" | "planning"> | null): boolean {
@@ -73,7 +73,7 @@ export function hubStateOf(state: AutopilotState | null, live: AutopilotStateSum
   const status = fresh?.status ?? state.status;
   return classify({
     status,
-    question: fresh ? fresh.question : state.question,
+    question: fresh ? fresh.question ?? fresh.authorChoices : state.question ?? state.authorChoices,
     retry: fresh?.retry,
     awaitingPlan: planningWaits(state),
     stageEnd: Boolean(fresh?.pilot?.stoppedAt),

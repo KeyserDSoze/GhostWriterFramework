@@ -722,4 +722,87 @@ it("is in Italian when the app is", async () => {
   expect(within(bar()).getByRole("button", { name: "Azzera" })).toBeInTheDocument();
 });
 
+describe("the choices from the director", () => {
+  const STAGES = ["planning", "scripting", "writing"] as const;
+  const group = (stage: string) => screen.getByRole("radiogroup", { name: t(`autopilot.authorChoices.setting.stages.${stage}`) });
+  const mode = (stage: string, name: string) => within(group(stage)).getByRole("radio", { name: t(`autopilot.authorChoices.setting.modes.${name}`) });
+  const openReview = () => { choose("review"); return screen.getByRole("group", { name: t("autopilot.authorChoices.setting.title") }); };
+  const SERVER_BOOK = { ...LOCAL_BOOK, autopilotHost: "server" as const };
+
+  it("has one choice per stage, never by default, with the help of each in words", () => {
+    seedRun({ status: "paused" });
+    render(<Page />);
+    openReview();
+    for (const stage of STAGES) {
+      expect(within(group(stage)).getAllByRole("radio"), stage).toHaveLength(3);
+      expect(mode(stage, "off"), stage).toBeChecked();
+    }
+    expect(mode("planning", "chapterPlanning")).toBeInTheDocument();
+    expect(mode("writing", "chapter")).toBeInTheDocument();
+    expect(mode("writing", "loop")).toHaveAccessibleDescription(t("autopilot.authorChoices.setting.help.loop"));
+    expect(screen.getByText(new RegExp(t("autopilot.authorChoices.setting.loopWord").slice(0, 20)))).toBeInTheDocument();
+  });
+
+  it("is sent with the configuration of a run that has not started, only the stages as chosen", async () => {
+    seedRun({ status: "paused" });
+    render(<Page />);
+    await screen.findByText(IDEA);
+    openReview();
+    fireEvent.click(mode("writing", "loop"));
+    fireEvent.click(mode("planning", "chapterPlanning"));
+    fireEvent.click(within(bar()).getByRole("button", { name: t("autopilot.setup.save") }));
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
+    expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ authorChoices: { planning: "chapter", scripting: "off", writing: "loop" } }) });
+  });
+
+  it("is a live setting: it is changed while the run goes on, with updateOptions and nothing else", async () => {
+    mocks.book = GITHUB_BOOK;
+    seedRun({ book: GITHUB_BOOK, status: "running", running: true, live: { activity: LIVE }, options: { syncAfterChapter: true } });
+    render(<Page />);
+    openReview();
+    expect(mode("scripting", "loop")).toBeEnabled();
+    fireEvent.click(mode("scripting", "loop"));
+    fireEvent.click(within(bar()).getByRole("button", { name: t("autopilot.setup.save") }));
+    await waitFor(() => expect(mocks.runtime.updateOptions).toHaveBeenCalledTimes(1));
+    expect(mocks.runtime.updateOptions).toHaveBeenCalledWith("book-1", { authorChoices: { planning: "off", scripting: "loop", writing: "off" } });
+    expect(mocks.runtime.configure).not.toHaveBeenCalled();
+  });
+
+  it("shows the state's choices as they are", () => {
+    seedRun({ status: "paused", options: { authorChoices: { planning: "off", scripting: "chapter", writing: "loop" } } });
+    render(<Page />);
+    openReview();
+    expect(mode("scripting", "chapter")).toBeChecked();
+    expect(mode("writing", "loop")).toBeChecked();
+    expect(mode("planning", "off")).toBeChecked();
+  });
+
+  it("is disabled on a personal server that does not announce author-choices, with why, and is never sent to it", async () => {
+    mocks.book = SERVER_BOOK;
+    seedRun({ book: SERVER_BOOK, status: "paused", server: "online", serverInfo: PLAIN_SERVER_INFO, options: { authorChoices: { planning: "off", scripting: "off", writing: "loop" } } });
+    render(<Page />);
+    await screen.findByText(IDEA);
+    openReview();
+    for (const stage of STAGES) for (const radio of within(group(stage)).getAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(document.querySelector("[data-author-choices-unsupported]")).toHaveTextContent(t("autopilot.authorChoices.setting.unsupported"));
+    fireEvent.click(screen.getByRole("switch", { name: t("autopilot.setup.pauseAfterEachChapter") }));
+    fireEvent.click(within(bar()).getByRole("button", { name: t("autopilot.setup.save") }));
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledTimes(1));
+    expect(mocks.runtime.configure.mock.calls[0][1].options).not.toHaveProperty("authorChoices");
+  });
+
+  it("is offered on a personal server that announces it", async () => {
+    mocks.book = SERVER_BOOK;
+    seedRun({ book: SERVER_BOOK, status: "paused", server: "online", serverInfo: { ...SERVER_INFO, features: ["author-choices"] } as ServerInfo });
+    render(<Page />);
+    await screen.findByText(IDEA);
+    openReview();
+    expect(mode("writing", "loop")).toBeEnabled();
+    expect(document.querySelector("[data-author-choices-unsupported]")).toBeNull();
+    fireEvent.click(mode("writing", "loop"));
+    fireEvent.click(within(bar()).getByRole("button", { name: t("autopilot.setup.save") }));
+    await waitFor(() => expect(mocks.runtime.configure).toHaveBeenCalledWith("book-1", { options: expect.objectContaining({ authorChoices: expect.objectContaining({ writing: "loop" }) }) }));
+  });
+});
+
 void act;

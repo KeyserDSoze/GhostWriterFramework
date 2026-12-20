@@ -133,7 +133,7 @@ function Stopped({ model, profileHintId, runExtra, trailing, primary, pilot }: {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
   const { commands, busy, acting, noAi, awaitingPlan, completed, summary, named, ids, variant } = model;
-  if (summary.question) {
+  if (summary.question || summary.authorChoices) {
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild size="sm">

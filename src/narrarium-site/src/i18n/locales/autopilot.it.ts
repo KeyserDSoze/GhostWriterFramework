@@ -1030,6 +1030,8 @@ const autopilotIt = {
       reviewStopped_chapters: "Ogni capitolo ha raggiunto {{target}}, il libro nel suo insieme ha {{book}}: la revisione finisce qui.",
       reviewHeld_one: "1 giro della revisione fatto, quanti ne hai permessi: riavvia l'autopilot per continuare.",
       reviewHeld: "{{count}} giri della revisione fatti, quanti ne hai permessi: riavvia l'autopilot per continuare.",
+      authorChoices: "Il direttore chiede le tue scelte: l'autopilot aspetta te.",
+      authorChoicesSkipped: "Le scelte del direttore per te sono saltate: la risposta è rimasta incompleta anche dopo un nuovo tentativo. L'autopilot prosegue.",
       planningGate: "La Pianificazione attende la tua review esplicita prima che inizi la prosa.",
       qualityReviewWaiting: "La soglia di qualità non è stata raggiunta: voti e blocchi attendono la tua decisione.",
       qualityReviewOverridden: "L’autore ha registrato un’eccezione di qualità esplicita; la soglia non viene segnalata come raggiunta.",
@@ -1080,6 +1082,7 @@ const autopilotIt = {
       specialists: "Gli specialisti revisionano il capitolo {{number}}",
       "director-review": "Il direttore giudica il capitolo {{number}}",
       repair: "Applicazione delle correzioni del direttore al capitolo {{number}}",
+      "author-choices": "Il direttore chiede le tue scelte",
       consolidate: "Chiusura del capitolo {{number}}",
       impact: "Il direttore analizza l'impatto della tua revisione",
       revise: "Riscrittura di una scena del capitolo {{number}} per la tua revisione",
@@ -1583,6 +1586,7 @@ const autopilotIt = {
         invalid_action: "Con questa modifica non si può fare: l'autopilot non ha un piano per il capitolo, oppure la scelta non si adatta alla modifica.",
       },
     },
+    authorChoicesDock: "Il direttore chiede le tue scelte ({{count}})",
     question: {
       title: "Il direttore ha una domanda",
       kinds: {

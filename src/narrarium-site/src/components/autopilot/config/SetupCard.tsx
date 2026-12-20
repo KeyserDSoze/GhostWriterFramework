@@ -1,8 +1,11 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Github, Loader2, Save, RotateCcw } from "lucide-react";
-import { BookConflictError, chapterNumberFromSlug, DEFAULT_OPTIONS, FROZEN_EDITS_MODES, autopilotPresetSkeleton, effectivePublish, type AutopilotLiveOptions, type AutopilotOptions, type AutopilotPublishMode, type AutopilotState, type StartOptions } from "narrarium-engine";
+import { BookConflictError, chapterNumberFromSlug, DEFAULT_OPTIONS, FROZEN_EDITS_MODES, autopilotPresetSkeleton, effectivePublish, serverSupportsAuthorChoices, type AuthorChoiceMode, type AuthorChoiceStage, type AutopilotLiveOptions, type AutopilotOptions, type AutopilotPublishMode, type AutopilotState, type StartOptions } from "narrarium-engine";
 import { Button } from "@/components/ui/button";
+import { AuthorChoicesSetting } from "@/components/autopilot/config/AuthorChoicesSetting";
+import { choiceModes } from "@/autopilot/authorChoicesModel";
+import { useServerConnection } from "@/autopilot/serverConnection";
 import { Switch } from "@/components/ui/switch";
 import { ConfigOverview, type SynopsisOnlyOutcome } from "@/components/autopilot/config/ConfigOverview";
 import { ConfigTabs, type ConfigTab } from "@/components/autopilot/config/ConfigTabs";
@@ -118,6 +121,13 @@ export function SetupCard({ book, state, running, busy, autoResume = false, run,
   const publish = effectivePublish(options, host === "server" ? "step" : undefined);
   // «Resume after a restart»: off unless the author turned it on, and sent only for a book a personal server runs.
   const resumeOn = options.resumeAfterRestart === true;
+  // A personal server that does not announce `author-choices` ignores the option: the setting is shown disabled, and it is never sent to it (a server whose capabilities are not known yet is not asked).
+  const serverInfo = useServerConnection().info;
+  const choicesUnsupported = host === "server" && !serverSupportsAuthorChoices(serverInfo);
+  const choices = choiceModes(options);
+  const initialChoices = choiceModes(initial);
+  const choicesChanged = !choicesUnsupported && (Object.keys(choices) as AuthorChoiceStage[]).some((stage) => choices[stage] !== initialChoices[stage]);
+  const setChoice = (stage: AuthorChoiceStage, mode: AuthorChoiceMode) => patchOptions({ authorChoices: { ...choices, [stage]: mode } });
   const resumeChanged = autoResume && resumeOn !== (initial.resumeAfterRestart === true);
 
   /** The settings that can change during a run, as far as the author changed them. */
@@ -126,11 +136,13 @@ export function SetupCard({ book, state, running, busy, autoResume = false, run,
     ...(options.pauseAfterEachChapter !== initial.pauseAfterEachChapter ? { pauseAfterEachChapter: options.pauseAfterEachChapter } : {}),
     ...(options.frozenEdits !== undefined && options.frozenEdits !== initial.frozenEdits ? { frozenEdits: options.frozenEdits } : {}),
     ...(resumeChanged ? { resumeAfterRestart: resumeOn } : {}),
+    ...(choicesChanged ? { authorChoices: choices } : {}),
   });
 
   /** The options with «Resume after a restart» as the switch says, `true` or `false`, for a book a personal server runs and for no other host. */
   const sentOptions = (): StartOptions["options"] => {
-    const { resumeAfterRestart: _resume, review: _review, ...plain } = options;
+    const { resumeAfterRestart: _resume, review: _review, authorChoices: _choices, ...rest } = options;
+    const plain = choicesUnsupported || (!choicesChanged && !options.authorChoices) ? rest : { ...rest, authorChoices: choices };
     // The caps as the review card says them, and the policy only when it changed (field by field: a value left blank goes back to the director's).
     const capped = { ...plain, budgetLimit: reviewReading.budgetLimit, budgetTokens: reviewReading.budgetTokens, ...(policyChanged ? { review: policyUpdate(reviewReading.policy, initial.review) } : {}) };
     return autoResume ? { ...capped, resumeAfterRestart: resumeOn } : capped;
@@ -244,6 +256,7 @@ export function SetupCard({ book, state, running, busy, autoResume = false, run,
             </div>
             <p id="autopilot-frozen-edits-hint" className="text-xs text-muted-foreground">{t("autopilot.config.frozenEdits.hint")}</p>
           </fieldset>
+          <AuthorChoicesSetting value={choices} onChange={setChoice} disabled={liveLocked} unsupported={choicesUnsupported} />
           <ExistingContentCard value={options.existing} onChange={(existing) => patchOptions({ existing })} disabled={locked} chapters={existingChapters} />
           <ExistingContentRun book={book} branch={branch} structure={structure} policy={options.existing} language={structure?.language ?? i18n.resolvedLanguage ?? i18n.language} disabled={locked} />
         </div>

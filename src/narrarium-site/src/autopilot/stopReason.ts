@@ -16,8 +16,8 @@ const PROFILE_FILE = String.raw`(?:director\.md|brainstormer\.md|evaluation-guid
  * a ghostwriter, a simulated reader) has problems, before it spends anything. A director's question is `waiting-author` too, but it
  * carries the question; and so is a review that waits for the author's decision (`reviewRequest`).
  */
-export function isProfileProblemStop(summary: Pick<AutopilotStateSummary, "status" | "question" | "reviewRequest"> | null | undefined): boolean {
-  return summary?.status === "waiting-author" && !summary.question && !summary.reviewRequest;
+export function isProfileProblemStop(summary: Pick<AutopilotStateSummary, "status" | "question" | "reviewRequest" | "authorChoices"> | null | undefined): boolean {
+  return summary?.status === "waiting-author" && !summary.question && !summary.authorChoices && !summary.reviewRequest;
 }
 
 /** The engine joins the problems of its message with this, after a heading, and says how many more there are in brackets. */
