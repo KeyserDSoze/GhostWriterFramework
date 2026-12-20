@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.183.0",
+    "date": "2026-12-20",
+    "en": {
+      "title": "The Director brings the plot choices to you: questions with a recommended answer, alternatives and your own",
+      "summary": "The autopilot can now stop at the end of each loop, or when the loops of a unit are over, and ask you the plot choices that could change the story. Each question has the answer the Director thinks best, at least two other options (valid or out of the box) and a free field. You choose, per stage, when it asks.",
+      "changes": [
+        "Autopilot settings, Review tab: «Choices from the director» has one control for each of Design, Scripts and Writing: Never, At the end of the work on a unit (when its rounds are over, before the result is applied) or At every loop (after the Director's verdict of every round). It can be changed while a run goes on.",
+        "When the Director sees a real fork it asks from one to four questions and the run waits for you, with no time limit. If it sees none it does not stop. Every question offers the recommended answer (preselected), other valid options, bolder out-of-the-box ones and «Write your own answer»; «Accept all recommended» answers everything in one click.",
+        "What you choose is applied: a different or written answer makes the unit go through one more round that must follow it, and then it is finalized; the recommended answers change nothing. The panel names the unit («The Scripts of chapter 3», «The Synopsis») and the history «Your choices» shows what you chose.",
+        "It needs a personal server updated to this release for a book that runs on the server; otherwise the control is disabled with an explanation. A failed send keeps what you typed."
+      ]
+    },
+    "it": {
+      "title": "Il direttore ti porta le scelte di trama: domande con una risposta consigliata, alternative e la tua",
+      "summary": "L'autopilota può ora fermarsi alla fine di ogni giro, o quando i giri di un'unità sono finiti, e chiederti le scelte di trama che possono cambiare la storia. Ogni domanda ha la risposta che il direttore ritiene migliore, almeno altre due opzioni (valide o fuori dagli schemi) e un campo libero. Scegli tu, per fase, quando chiedere.",
+      "changes": [
+        "Impostazioni dell'autopilota, scheda Revisione: «Scelte del direttore» ha un controllo per ciascuna fase tra Progettazione, Sceneggiature e Scrittura: Mai, A fine lavoro su un'unità (quando i suoi giri sono finiti, prima di applicare il risultato) oppure A ogni giro (dopo il verdetto del direttore su ogni giro). Si può cambiare mentre l'autopilota gira.",
+        "Quando il direttore vede un vero bivio ti fa da una a quattro domande e l'autopilota aspetta, senza limite di tempo. Se non ne vede, non si ferma. Ogni domanda offre la risposta consigliata (già selezionata), altre opzioni valide, opzioni più audaci fuori dagli schemi e «Scrivi la tua risposta»; «Accetta tutti i consigliati» risponde a tutto con un clic.",
+        "Quello che scegli viene applicato: una risposta diversa o scritta da te fa fare all'unità un altro giro che deve seguirla, poi viene finalizzata; le risposte consigliate non cambiano nulla. Il pannello dice l'unità («Le sceneggiature del capitolo 3», «La Sinossi») e lo storico «Le tue scelte» mostra cosa hai scelto.",
+        "Per un libro che gira sul server serve un server personale aggiornato a questa versione; altrimenti il controllo è disattivato con una spiegazione. Se l'invio fallisce, quanto hai scritto resta."
+      ]
+    }
+  },
+  {
     "version": "0.182.1",
     "date": "2026-12-16",
     "en": {
