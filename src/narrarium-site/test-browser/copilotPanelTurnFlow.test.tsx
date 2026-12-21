@@ -274,6 +274,18 @@ describe.each([["en"], ["it"]] as const)("the empty state of the chat, in %s", (
   });
 });
 
+/** Opens the History tab. The panel can be drawn again right after it mounts (the tab found first is then a detached node and the click goes nowhere), so each attempt reads the tab on screen now. */
+async function openHistory(): Promise<void> {
+  await waitFor(() => {
+    const tab = screen.getByRole("tab", { name: i18n.t("assistant.tabHistory") });
+    if (tab.getAttribute("data-state") !== "active") {
+      fireEvent.mouseDown(tab, { button: 0 });
+      fireEvent.click(tab);
+    }
+    expect(screen.getByRole("tab", { name: i18n.t("assistant.tabHistory") })).toHaveAttribute("data-state", "active");
+  });
+}
+
 describe("the history of the chats", () => {
   beforeEach(async () => { await setup("en"); });
 
@@ -285,9 +297,7 @@ describe("the history of the chats", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     mount();
 
-    const tab = await screen.findByRole("tab", { name: i18n.t("assistant.tabHistory") });
-    fireEvent.mouseDown(tab, { button: 0 });
-    fireEvent.click(tab);
+    await openHistory();
     // The list is drawn again while the sessions load: click the row that is on screen now, until the chat opens.
     await waitFor(() => {
       if (useAssistantStore.getState().currentSession?.id !== "saved-session") fireEvent.click(screen.getByText("Saved chat"));
@@ -297,9 +307,7 @@ describe("the history of the chats", () => {
     await shown("An earlier answer");
     expect(useAssistantStore.getState().currentSession?.id).toBe("saved-session");
 
-    const history = screen.getByRole("tab", { name: i18n.t("assistant.tabHistory") });
-    fireEvent.mouseDown(history, { button: 0 });
-    fireEvent.click(history);
+    await openHistory();
     const deletes = await screen.findAllByRole("button", { name: /^Delete / });
     fireEvent.click(deletes[0]);
     await waitFor(() => expect(chats.removed).toHaveLength(1));
@@ -308,9 +316,7 @@ describe("the history of the chats", () => {
 
   it("says there is nothing yet when no chat is saved, and «New chat» starts an empty one", async () => {
     mount();
-    const tab = await screen.findByRole("tab", { name: i18n.t("assistant.tabHistory") });
-    fireEvent.mouseDown(tab, { button: 0 });
-    fireEvent.click(tab);
+    await openHistory();
     // The list is drawn again while the sessions load (the first element found can be gone a moment later): wait for the loaded state, then read what is on screen.
     await waitFor(() => {
       expect(screen.queryByText(i18n.t("assistant.loadingChats"))).toBeNull();

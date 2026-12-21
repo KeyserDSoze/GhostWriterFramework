@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { filesUnder, startProvider, type StubProvider } from "./helpers/autopilot";
-import { entriesBook, openPilot, pilotFacts, startPlan, waitForPilot } from "./helpers/pilot";
+import { entriesBook, openPilot, startPlan, waitForPilot } from "./helpers/pilot";
 
 // «Choices from the director», the way the app really starts a run: the pilot (auto-design) on a book of entries, with Design set to «At every loop» in the configuration. After the Director's
 // verdict of the first round the run stops with the questions; the author takes an option that is not the recommended one, the unit goes one more round that follows it, the run finishes and the history shows it.
@@ -20,6 +20,7 @@ interface Stored {
   status: string;
   options?: { authorChoices?: Record<string, string> };
   authorChoices?: { id: string; runId?: string; unit?: string; trigger: string; round?: number } | null;
+  authorChoiceEffect?: unknown;
   authorChoiceHistory?: Array<{ stage: string; trigger: string; unit?: string; answers: Array<{ chosen: string; kind: string; applied: boolean }> }>;
 }
 const stateOf = async (page: Page): Promise<Stored | null> => {
@@ -68,25 +69,29 @@ test("Design at every loop: the run started from the plan dialog stops with the 
   expect(first).toMatchObject({ stage: "planning", trigger: "loop", unit: asked!.unit });
   expect(first?.answers[0]).toMatchObject({ chosen: BOLD, kind: "bold", applied: true });
 
-  // Any set that comes next (the next round, the next unit) takes the recommended options; the run ends.
+  // The answer pauses the run and the page resumes it: the unit's run (it was set to one round) gets the one more round the choice asks for. That is the proof that it went on, not the pause before it.
+  const runPath = `editorial/runs/${asked!.runId}/run.json`;
+  const roundsOfRun = async () => {
+    const file = (await filesUnder(page, BOOK.repo, runPath))[0];
+    return file ? (JSON.parse(file.text) as { config: { rounds: { count: number } } }).config.rounds.count : 0;
+  };
+  await expect.poll(roundsOfRun, { timeout: 120_000, message: "the unit goes one more round" }).toBe(2);
+
+  // Any set that comes next (the next round, the next unit) takes the recommended options; the run ends when it is not running, asks nothing and has no choice left to hand on.
   for (let guard = 0; guard < 12; guard += 1) {
-    const { facts } = await waitForPilot(page, BOOK.repo, (value) => value.status !== "running", 200_000);
+    await waitForPilot(page, BOOK.repo, (value) => value.status !== "running", 200_000);
     const state = await stateOf(page);
     if (!state?.authorChoices) {
-      if (facts.status === "paused" && facts.hold === null && (await pilotFacts(page, BOOK.repo))?.units.length === 0) throw new Error("the run stopped with nothing done");
+      if (state?.status === "paused" && state.authorChoiceEffect) { await page.waitForTimeout(500); continue; }
       break;
     }
     const before = state.authorChoices.id;
     await page.locator("[data-author-choices]").getByRole("button", { name: "Accept all recommended" }).click();
     await expect.poll(async () => (await stateOf(page))?.authorChoices?.id ?? null, { timeout: 60_000 }).not.toBe(before);
   }
-  const done = await stateOf(page);
-  expect(done?.authorChoices ?? null).toBeNull();
+  expect((await stateOf(page))?.authorChoices ?? null).toBeNull();
   expect(rounds, "the first set follows the verdict of a round").toBeGreaterThanOrEqual(1);
-  // One more round was made because of the choice: the run of the unit (it was set to one round) has two.
-  const runFile = (await filesUnder(page, BOOK.repo, `editorial/runs/${asked!.runId}/run.json`))[0];
-  expect(runFile, "the run of the unit is in the book").toBeTruthy();
-  expect((JSON.parse(runFile!.text) as { config: { rounds: { count: number } } }).config.rounds.count).toBe(2);
+  expect(await roundsOfRun()).toBe(2);
 
   // What was chosen is in the history of the page, with its unit.
   await page.goto(`app/books/${BOOK.id}/autopilot`, { waitUntil: "domcontentloaded" });

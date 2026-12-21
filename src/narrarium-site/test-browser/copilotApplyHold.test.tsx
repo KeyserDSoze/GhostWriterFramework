@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
+  /** The commits of the working copy the page started: the mock writes the files after it has hashed them, so the call is seen before its effect. */
+  commits: new Set<Promise<unknown>>(),
 }));
 
 vi.mock("@/assistant/service", () => ({ appendAssistantNote: vi.fn(), applyParagraphRewrite: vi.fn(), compactAssistantSession: vi.fn(async ({ session }) => session), runAssistantPrompt: vi.fn() }));
@@ -78,7 +80,13 @@ beforeEach(async () => {
     if (content === undefined) throw Object.assign(new Error(`${path} was not found.`), { status: 404, name: "RepositoryError", kind: "not-found" });
     return { content, sha: await sha256Hex(content) };
   });
-  mocks.save.mockReset().mockImplementation(async (changes: BookFileChange[]) => {
+  mocks.commits.clear();
+  mocks.save.mockReset().mockImplementation((changes: BookFileChange[]) => {
+    const commit = commitChanges(changes);
+    mocks.commits.add(commit);
+    return commit;
+  });
+  const commitChanges = async (changes: BookFileChange[]) => {
     for (const change of changes) {
       const current = mocks.files.get(change.path);
       const hash = current === undefined ? null : await sha256Hex(current);
@@ -88,7 +96,7 @@ beforeEach(async () => {
       if (change.content === null) mocks.files.delete(change.path);
       else mocks.files.set(change.path, change.content);
     }
-  });
+  };
   mocks.push.mockReset();
   // Like the real refresh, which reloads the book's structure: the books store changes while the operation is still running.
   mocks.refresh.mockReset().mockImplementation(async () => {
@@ -102,7 +110,10 @@ beforeEach(async () => {
   useAssistantStore.setState({ open: true, busy: false, sessions: [], sessionAccountIdentity: null, sessionsLoading: false, currentSession: session });
 });
 
-afterEach(() => cleanup());
+/** What the page started has been written: the next step of a test, or the next test, starts from a quiet working copy. */
+const committed = async () => { await Promise.allSettled([...mocks.commits]); };
+
+afterEach(async () => { await committed(); cleanup(); });
 
 
 // A locked decision of the book holds back a change of the Synopsis that goes against it: nothing is applied, and the author decides.
@@ -147,6 +158,8 @@ describe("a proposal of the Copilot held by a locked decision", () => {
     render(<MemoryRouter initialEntries={["/app/books/book/planning"]}><AssistantPanel /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "assistant.applyAllFiles" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    await committed();
+    await waitFor(() => expect(mocks.files.get("outline/chapters/005.md")).toBe(FIVE_NEW));
     expect(screen.queryByRole("group", { name: t("bibleStudio.hold.region") })).toBeNull();
     cleanup();
     mocks.save.mockClear();
