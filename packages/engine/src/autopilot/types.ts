@@ -923,10 +923,16 @@ export const AUTHOR_CHOICE_STAGES: readonly AuthorChoiceStage[] = ["planning", "
 /** `options.authorChoices`: the mode of each stage. */
 export type AuthorChoicesOptions = Record<AuthorChoiceStage, AuthorChoiceMode>;
 
-/** The most questions a set has, the most options of a question, and the most sets the state remembers having answered. */
-export const AUTHOR_CHOICE_MAX_QUESTIONS = 4;
+/**
+ * The most questions a set has, the most options of a question, and the most sets the state remembers having answered. The director asks every fork that matters, as many as the story
+ * needs (one, many or none): the number of questions is a technical guard against a runaway reply, never a target. The history holds fewer sets than it did when a set had four questions,
+ * so that `state.json` stays small with sets of twenty (20 sets × 20 answers would be a few hundred KB).
+ */
+export const AUTHOR_CHOICE_MAX_QUESTIONS = 20;
 export const AUTHOR_CHOICE_MAX_OPTIONS = 5;
-export const AUTHOR_CHOICE_HISTORY_MAX = 20;
+export const AUTHOR_CHOICE_HISTORY_MAX = 10;
+/** The most instructions an answered set hands to a run: one for each question that was answered away from the recommended option (its own cap, not the questions' one). */
+export const AUTHOR_CHOICE_INSTRUCTIONS_MAX = 20;
 
 /** `recommended`: what the director thinks is best (exactly one); `valid`: another good way; `bold`: out of the schemes. */
 export type AuthorChoiceKind = "recommended" | "valid" | "bold";

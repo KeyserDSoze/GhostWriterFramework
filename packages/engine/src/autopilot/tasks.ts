@@ -104,7 +104,7 @@ import {
   specialistsSystemPrompt,
   writerSystemPrompt,
 } from "./prompts.js";
-import { AUTHOR_CHOICE_MAX_QUESTIONS as AUTHOR_CHOICE_QUESTIONS, BOOK_CORRECTIONS_MAX } from "./types.js";
+import { BOOK_CORRECTIONS_MAX } from "./types.js";
 import { MAX_BOOK_CHAPTERS, MAX_DIRECTOR_NOTES, CONCEPT_LOGLINE_CHARACTERS, closedRound, normalizeFinalReview, readingRound, recordChapterRound, wildcardReadingRound } from "./state.js";
 import { STORY_SO_FAR_MAX_WORDS, STORY_SO_FAR_TARGET_WORDS, pruneStorySnapshots, readStorySoFar, renderTotalResumeBody, storySoFarExcess } from "./story-so-far.js";
 import type { AuthorIntervention, AutopilotInsightFigures, AutopilotMessageCode, AutopilotPlan, AutopilotState, FrozenChapterView, InsightTone, PlannedChapter, PlannedScene, ReviewDecision, ReviewFinding, RevisionRequest } from "./types.js";
@@ -2280,6 +2280,23 @@ export interface EditorialChoicesInput {
   where: string;
 }
 
+/** Tokens for the reply of the author's choices: up to `AUTHOR_CHOICE_MAX_QUESTIONS` questions with their context and at least three options with rationales (about 500 tokens each at most). */
+const AUTHOR_CHOICES_OUTPUT_TOKENS = 12000;
+
+const SHORTER_CHOICES_REQUEST = "Your previous reply was cut because it was too long, so nothing was kept. Answer again, much shorter: ask only the most decisive forks (the ones that change the story the most), one short sentence of context for each, and short options with one short sentence of rationale. Keep exactly one recommended option and at least two more.";
+
+/** A reply the output limit cut (the runner says so with `truncated`). */
+function isCutReply(error: unknown): boolean {
+  return error instanceof Error && (error as { truncated?: unknown }).truncated === true;
+}
+
+/** The checkpoint is skipped, said and marked handled: the author's choices never block the run by themselves. */
+function skipChoices(ctx: TaskContext, input: EditorialChoicesInput, italian: boolean): "skipped" {
+  markChoiceHandled(ctx.state, input.checkpoint.key);
+  ctx.insight("warning", italian ? "Le scelte del direttore per te sono saltate: la risposta è rimasta incompleta anche dopo un nuovo tentativo. L'autopilot prosegue." : "The director's choices for you were skipped: the reply stayed incomplete even after a new attempt. The autopilot goes on.", undefined, { code: "authorChoicesSkipped", ...(input.chapterNumber !== undefined ? { chapterNumber: input.chapterNumber } : {}) });
+  return "skipped";
+}
+
 /**
  * The Director's questions for the author at a checkpoint of an editorial run of the pilot (`options.authorChoices`; the checkpoint is named by `pilotCheckpoint`). One call, within the
  * editorial step that finds the run at the checkpoint; the checkpoint is recorded as handled in the same commit whatever comes of it, so that a restart or a retry never asks twice. A reply with
@@ -2290,22 +2307,36 @@ export async function askEditorialChoices(ctx: TaskContext, input: EditorialChoi
   const italian = isItalian(ctx.language);
   const prompt = stableFirst([bookHeader(ctx), ...input.stable, authorRules(ctx, false)], input.changing, request([
     `You stand in for the author. At this checkpoint (${input.where}) decide whether there are plot choices the AUTHOR should make: forks that can change the story (who dies, who knows what, the shape of a reveal, the way a scene turns, what a character chooses), not matters of taste or wording that you settle yourself. Judge them on the unit in front of you (${input.unit}), its current version and your own verdict.`,
-    `Ask 0 to ${AUTHOR_CHOICE_QUESTIONS} questions, only for the turns that matter. When you see no fork that can change the story, return an empty list: nothing is asked and the book goes on.`,
+    "Ask EVERY fork that can change the story, and ONLY those: as many questions as the story needs, whether that is one, many or none. The number is decided by the story, not by a quota; never pad the list with minor choices, and never leave out a fork that matters. When you see no fork that can change the story, return an empty list: nothing is asked and the book goes on.",
     "For each question give ready answers: exactly one recommended (what you really think is best for this book), and at least two more, that are either very valid options or really out-of-the-box ones that think outside the schemes (mark those bold). Each with a one-sentence rationale. Do not offer a free-text option: the author can always write one.",
     "Never contradict the author's rules or a locked decision, and never ask what they already settle. The questions and answers are for the author, who knows the secrets: but never describe a reveal as having happened before its chapter.",
     "Return an empty list if the material gives you nothing real to ask.",
     `Write everything in ${languageName(ctx.language)}, the language of the book.`,
   ]));
-  const response = await ctx.ai({
+  const label = `autopilot:author-choices:${checkpoint.stage}${input.chapterNumber !== undefined ? `:${input.chapterNumber}` : ""}`;
+  const callChoices = (user: string, cacheBreak: number | undefined, suffix = "") => ctx.ai({
     capability: AI_CAPABILITIES.director,
-    label: `autopilot:author-choices:${checkpoint.stage}${input.chapterNumber !== undefined ? `:${input.chapterNumber}` : ""}`,
+    label: `${label}${suffix}`,
     system: directorSystemPrompt(ctx.director, ctx.language),
-    user: prompt.user,
-    cacheBreak: prompt.cacheBreak,
+    user,
+    cacheBreak,
     json: AUTHOR_CHOICES_TOOL,
-    maxOutputTokens: outputLimit(ctx, 3500),
+    maxOutputTokens: outputLimit(ctx, AUTHOR_CHOICES_OUTPUT_TOKENS),
     temperature: 0.8,
   });
+  let response: Awaited<ReturnType<typeof callChoices>>;
+  try {
+    response = await callChoices(prompt.user, prompt.cacheBreak);
+  } catch (error) {
+    if (!isCutReply(error)) throw error;
+    // A reply cut by the output limit would lose every question: ask once more, shorter and only the most decisive forks. If that is cut too, the checkpoint is skipped like a malformed reply.
+    try {
+      response = await callChoices(`${prompt.user}\n\n${SHORTER_CHOICES_REQUEST}`, undefined, ":shorter");
+    } catch (again) {
+      if (!isCutReply(again)) throw again;
+      return skipChoices(ctx, input, italian);
+    }
+  }
   let read: ReturnType<typeof readAuthorChoiceQuestions>;
   try {
     const output = requireStructuredFields(response.json, { questions: "list" }, "The director's choices for the author");
@@ -2313,9 +2344,7 @@ export async function askEditorialChoices(ctx: TaskContext, input: EditorialChoi
     if (!read.valid) throw new AiReplyRejectedError(`The director's choices for the author were rejected: none of the ${asArray(output.questions).length} questions is usable (each needs a text and one recommended option plus at least two more).`);
   } catch (error) {
     if (!(error instanceof AiReplyRejectedError) || !ctx.rejectedBefore) throw error;
-    markChoiceHandled(ctx.state, checkpoint.key);
-    ctx.insight("warning", italian ? "Le scelte del direttore per te sono saltate: la risposta è rimasta incompleta anche dopo un nuovo tentativo. L'autopilot prosegue." : "The director's choices for you were skipped: the reply stayed incomplete even after a new attempt. The autopilot goes on.", undefined, { code: "authorChoicesSkipped", ...(input.chapterNumber !== undefined ? { chapterNumber: input.chapterNumber } : {}) });
-    return "skipped";
+    return skipChoices(ctx, input, italian);
   }
   markChoiceHandled(ctx.state, checkpoint.key);
   if (!read.questions.length) {

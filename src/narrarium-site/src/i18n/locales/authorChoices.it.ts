@@ -4,7 +4,7 @@ const authorChoicesIt = {
     authorChoices: {
       setting: {
         title: "Scelte del direttore",
-        intro: "Nei punti che scegli, il Direttore ferma l'esecuzione e ti fa qualche domanda su dove va la storia. Ogni domanda ha risposte pronte (una consigliata, le altre valide o fuori dagli schemi) e un campo per la tua. L'esecuzione aspetta te, senza limite di tempo. Una domanda lasciata senza risposta vale come la risposta consigliata; una risposta diversa, o le tue parole, fa fare all'unità un altro giro che segue la tua scelta. Il Direttore chiede solo quando c'è un vero bivio, quindi un punto di controllo può passare senza domande.",
+        intro: "Nei punti che scegli, il Direttore ferma l'esecuzione e ti fa le domande che possono cambiare dove va la storia, tante quante ne servono alla storia. Ogni domanda ha risposte pronte (una consigliata, le altre valide o fuori dagli schemi) e un campo per la tua. L'esecuzione aspetta te, senza limite di tempo. Una domanda lasciata senza risposta vale come la risposta consigliata; una risposta diversa, o le tue parole, fa fare all'unità un altro giro che segue la tua scelta. Il Direttore chiede solo quando c'è un vero bivio, quindi un punto di controllo può passare senza domande.",
         loopWord: "Un ciclo è un giro del lavoro su un'unità: si fa una versione e la si controlla, poi decide il Direttore.",
         stages: {
           planning: "Progettazione",
@@ -40,6 +40,15 @@ const authorChoicesIt = {
         stage: { planning: "Progettazione", scripting: "Sceneggiature", writing: "Scrittura" },
         trigger: { loop: "dopo il verdetto del Direttore", chapter: "i suoi giri sono finiti" },
         intro: "L'esecuzione aspetta te. Scegli una risposta per ogni domanda, o scrivi la tua; una domanda lasciata com'è vale come la risposta consigliata. Una risposta diversa fa fare a questa unità un altro giro che segue la tua scelta.",
+        progress_one: "{{count}} domanda · risposte cambiate rispetto alla consigliata: {{changed}}",
+        progress_other: "{{count}} domande · risposte cambiate rispetto alla consigliata: {{changed}}",
+        progressNone_one: "{{count}} domanda · nessuna risposta cambiata rispetto alla consigliata",
+        progressNone_other: "{{count}} domande · nessuna risposta cambiata rispetto alla consigliata",
+        jumpLabel: "Vai a una domanda",
+        jumpTo: "Vai alla domanda {{number}}",
+        jumpToChanged: "Vai alla domanda {{number}} (cambiata rispetto alla consigliata)",
+        jumpToIncomplete: "Vai alla domanda {{number}} (serve la tua risposta)",
+        jumpSend: "Invia",
         question: "Domanda {{number}} di {{total}}",
         kind: { recommended: "Consigliata", valid: "Valida", bold: "Fuori dagli schemi" },
         own: "Scrivi la tua risposta",
@@ -60,6 +69,8 @@ const authorChoicesIt = {
       },
       history: {
         title: "Le tue scelte ({{count}})",
+        folded_one: "{{count}} risposta · {{applied}} applicate",
+        folded_other: "{{count}} risposte · {{applied}} applicate",
         applied: "Applicata",
         notApplied: "Nessuna modifica",
         kind: { recommended: "Consigliata", valid: "Valida", bold: "Fuori dagli schemi", free: "Le tue parole" },

@@ -6,7 +6,8 @@ import type { AuthorChoiceKind, AuthorChoiceRecord, AuthorChoiceSet } from "narr
 import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { acceptAllAnswer, answerOf, CHOICE_FREE_TEXT_MAX, initialDraft, invalidQuestions, isChoicesClosed, OWN_ANSWER, type ChoiceDraft } from "@/autopilot/authorChoicesModel";
+import { acceptAllAnswer, answerOf, changedQuestions, CHOICE_FREE_TEXT_MAX, CHOICE_HISTORY_FOLD_FROM, CHOICE_JUMP_FROM, initialDraft, invalidQuestions, isChoicesClosed, OWN_ANSWER, type ChoiceDraft } from "@/autopilot/authorChoicesModel";
+import { scrollBehavior } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { useAutopilotActions } from "@/autopilot/useAutopilotActions";
 
@@ -54,6 +55,14 @@ export default function AuthorChoicesCard({ set, disabled, run }: { set: AuthorC
   useEffect(() => { section.current?.focus(); }, [set.id]);
 
   const invalid = invalidQuestions(set, draft);
+  const changed = changedQuestions(set, draft);
+  const total = set.questions.length;
+  const jump = (target: string) => {
+    const element = document.getElementById(target);
+    if (!element) return;
+    element.scrollIntoView?.({ block: "start", behavior: scrollBehavior() });
+    element.focus({ preventScroll: true });
+  };
   const numberOf = (questionId: string) => set.questions.findIndex((question) => question.id === questionId) + 1;
   const pick = (questionId: string, value: string) => setDraft((current) => ({ ...current, [questionId]: { text: current[questionId]?.text ?? "", pick: value } }));
   const write = (questionId: string, text: string) => setDraft((current) => ({ ...current, [questionId]: { pick: OWN_ANSWER, text } }));
@@ -84,6 +93,27 @@ export default function AuthorChoicesCard({ set, disabled, run }: { set: AuthorC
         <p data-author-choices-about className="text-sm font-medium">{heading(set)}</p>
         <p className="text-xs text-muted-foreground">{t("autopilot.authorChoices.panel.intro")}</p>
       </div>
+      {total >= 2 && (
+        <div className="space-y-2" data-author-choices-progress>
+          <p role="status" aria-live="polite" className="text-sm font-medium">
+            {changed.length === 0 ? t("autopilot.authorChoices.panel.progressNone", { count: total }) : t("autopilot.authorChoices.panel.progress", { count: total, changed: changed.length })}
+          </p>
+          {total >= CHOICE_JUMP_FROM && (
+            <nav aria-label={t("autopilot.authorChoices.panel.jumpLabel")} data-author-choices-jump>
+              <ul className="flex flex-wrap gap-1">
+                {set.questions.map((question, index) => (
+                  <li key={question.id}>
+                    <button type="button" className={cn("inline-flex h-9 min-w-9 items-center justify-center rounded-md border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", changed.includes(question.id) && "border-primary/60 bg-primary/10", invalid.includes(question.id) && "border-destructive text-destructive")} aria-label={t(invalid.includes(question.id) ? "autopilot.authorChoices.panel.jumpToIncomplete" : changed.includes(question.id) ? "autopilot.authorChoices.panel.jumpToChanged" : "autopilot.authorChoices.panel.jumpTo", { number: index + 1 })} onClick={() => jump(`${id}-${question.id}`)}>{index + 1}</button>
+                  </li>
+                ))}
+                <li>
+                  <button type="button" className="inline-flex h-9 items-center justify-center rounded-md border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => jump(`${id}-send`)}>{t("autopilot.authorChoices.panel.jumpSend")}</button>
+                </li>
+              </ul>
+            </nav>
+          )}
+        </div>
+      )}
       <div className="space-y-4">
         {set.questions.map((question, index) => {
           const entry = draft[question.id] ?? { pick: question.options[0]?.id ?? OWN_ANSWER, text: "" };
@@ -92,7 +122,7 @@ export default function AuthorChoicesCard({ set, disabled, run }: { set: AuthorC
           const errorId = `${id}-${question.id}-error`;
           const empty = own && !entry.text.trim();
           return (
-            <fieldset key={question.id} disabled={locked} className="space-y-2 rounded-xl border bg-card p-3" data-author-choice-question={question.id}>
+            <fieldset key={question.id} id={`${id}-${question.id}`} tabIndex={-1} disabled={locked} className="min-w-0 scroll-mt-4 space-y-2 rounded-xl border bg-card p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-author-choice-question={question.id}>
               <legend className="px-1 text-sm font-semibold">
                 <span className="mr-2 text-xs font-normal text-muted-foreground">{t("autopilot.authorChoices.panel.question", { number: index + 1, total: set.questions.length })}</span>
                 {question.question}
@@ -138,7 +168,7 @@ export default function AuthorChoicesCard({ set, disabled, run }: { set: AuthorC
         {problem && <p role="alert" data-author-choices-failed className="text-sm font-medium text-destructive">{problem}</p>}
         {closed && <p role="alert" data-author-choices-closed className="text-sm font-medium text-destructive">{t("autopilot.authorChoices.panel.closed")}</p>}
       </div>
-      <div className="flex flex-wrap items-start gap-2">
+      <div id={`${id}-send`} tabIndex={-1} className="flex scroll-mt-4 flex-wrap items-start gap-2 focus:outline-none">
         {closed ? (
           <Button type="button" onClick={() => void run("refresh", (runtime, book) => runtime.refresh(book))}><RefreshCcw className="h-4 w-4" aria-hidden="true" />{t("autopilot.authorChoices.panel.refresh")}</Button>
         ) : (
@@ -168,19 +198,29 @@ export function AuthorChoiceHistory({ history }: { history: readonly AuthorChoic
         {sets.map((record) => (
           <li key={record.setId} className="space-y-1">
             <p className="text-xs font-medium">{heading(record)}</p>
-            <ul className="space-y-1 text-xs">
-              {record.answers.map((answer) => (
-                <li key={answer.questionId}>
-                  <span className="text-muted-foreground">{answer.question}</span>
-                  <br />
-                  <span className="font-medium">{answer.chosen}</span>
-                  <span className="ml-2 text-muted-foreground">({t(`autopilot.authorChoices.history.kind.${answer.kind}`)} · {t(answer.applied ? "autopilot.authorChoices.history.applied" : "autopilot.authorChoices.history.notApplied")})</span>
-                </li>
-              ))}
-            </ul>
+            {record.answers.length >= CHOICE_HISTORY_FOLD_FROM ? (
+              <details data-author-choice-history-set className="text-xs">
+                <summary className="cursor-pointer text-muted-foreground">{t("autopilot.authorChoices.history.folded", { count: record.answers.length, applied: record.answers.filter((answer) => answer.applied).length })}</summary>
+                <ul className="mt-1 space-y-1">{record.answers.map((answer) => <HistoryAnswer key={answer.questionId} answer={answer} />)}</ul>
+              </details>
+            ) : (
+              <ul className="space-y-1 text-xs">{record.answers.map((answer) => <HistoryAnswer key={answer.questionId} answer={answer} />)}</ul>
+            )}
           </li>
         ))}
       </ul>
     </details>
+  );
+}
+
+function HistoryAnswer({ answer }: { answer: AuthorChoiceRecord["answers"][number] }) {
+  const { t } = useTranslation();
+  return (
+    <li className="break-words">
+      <span className="text-muted-foreground">{answer.question}</span>
+      <br />
+      <span className="font-medium">{answer.chosen}</span>
+      <span className="ml-2 text-muted-foreground">({t(`autopilot.authorChoices.history.kind.${answer.kind}`)} · {t(answer.applied ? "autopilot.authorChoices.history.applied" : "autopilot.authorChoices.history.notApplied")})</span>
+    </li>
   );
 }

@@ -9,6 +9,7 @@ import {
   AiUnavailableError,
   AuthorReviewTransitionError,
   AutopilotBusyError,
+  AUTHOR_CHOICE_MAX_QUESTIONS,
   AUTHOR_CHOICE_MODES,
   AUTHOR_CHOICE_STAGES,
   AutopilotRuleError,
@@ -1676,6 +1677,7 @@ export async function startNarrariumServer(options: NarrariumServerOptions): Pro
           const body = asObject(await readBody(request, SMALL_BODY));
           const setId = String(body.setId ?? "");
           if (!Array.isArray(body.answers)) throw new HttpError(400, "invalid_request", "`answers` must be a list of { questionId, optionId? | text? }.");
+          if (body.answers.length > AUTHOR_CHOICE_MAX_QUESTIONS) throw new HttpError(400, "invalid_request", `\`answers\` has more than ${AUTHOR_CHOICE_MAX_QUESTIONS} entries: a set has no more questions than that.`);
           const answers = body.answers.map((entry) => {
             const answer = asObject(entry);
             const text = typeof answer.text === "string" ? answer.text.slice(0, 8000) : undefined;

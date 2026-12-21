@@ -1,6 +1,6 @@
 # Autopilot: the author's choices
 
-The director brings the author the plot choices that can change the story, as the assistant asks questions in a chat: N questions (0 to 4), each with ready answers and a free text. It is the engine's (`packages/engine`, `autopilot/author-choices.ts` for the rules and the state, `autopilot/editorial-choices.ts` for the hook in the editorial runs); the web app and the personal server only show the questions and send the answers.
+The director brings the author the plot choices that can change the story, as the assistant asks questions in a chat: N questions (every fork that matters and only those: one, many or none, decided by the story; 20 at most as a technical guard), each with ready answers and a free text. It is the engine's (`packages/engine`, `autopilot/author-choices.ts` for the rules and the state, `autopilot/editorial-choices.ts` for the hook in the editorial runs); the web app and the personal server only show the questions and send the answers.
 
 ## The setting
 
@@ -41,7 +41,7 @@ Limits. A checkpoint is asked **once** (`state.authorChoiceDone`, the 300 newest
 ```ts
 AutopilotState.authorChoices?: AuthorChoiceSet | null     // the questions that wait
 AutopilotState.authorChoiceDone?: string[]                 // checkpoints handled (asked, skipped, answered)
-AutopilotState.authorChoiceHistory?: AuthorChoiceRecord[]  // the answered sets, 20 newest
+AutopilotState.authorChoiceHistory?: AuthorChoiceRecord[]  // the answered sets, 10 newest (`AUTHOR_CHOICE_HISTORY_MAX`; sets can hold 20 questions)
 AutopilotStateSummary.authorChoices?: AuthorChoiceSet      // as the state's, only while set
 
 AuthorChoiceSet      { id; stage; trigger: "loop" | "chapter"; checkpoint; runId?; unit?; chapterNumber?; round?; questions: AuthorChoiceQuestion[]; askedAt }
@@ -58,7 +58,7 @@ While `authorChoices` is set the run stops with `status: "waiting-author"`, no t
 
 One director call per checkpoint, inside the editorial step that finds the run at it (no task kind of its own: the step is an `editorial` one, titled «The director prepares its choices for you»), `capability: director`, label `autopilot:author-choices:<stage>[:<chapter>]`, structured reply (`AUTHOR_CHOICES_TOOL`, `prompts.ts`), `askEditorialChoices` in `tasks.ts` (the prompt and the framing live there: `data()` / `request()`, one of the audited `ENGINE_PROMPT_MODULES`), fed by `editorialChoicesStep` (`editorial-choices.ts`) with the unit's material: its **current version** (the round's candidate, else the base, bounded to 16 000 characters), **the Director's verdict of the round** (verdict, score, summary, instructions, what to preserve, remaining problems, questions), the context of the unit (the Synopsis around it and what came before: `tiers.scope`, bounded), the author's constitution, freedom and locked decisions, the canon and the secrets **with their thresholds** (the Director has the author's access; the request says never to describe a reveal as happened before its chapter), the book memory (author view) and the author's rules. Stable material first (`stableFirst`).
 
-Reply validation (`readAuthorChoiceQuestions`, `repairChoiceOptions`): at most 4 questions and 5 options; exactly one `recommended` (the first marked; the first option when none is; the others become `valid`), put first; a repeated label dropped; a bold option survives the cap; a question with no text or fewer than 3 options is dropped. An empty list is a reply that asks nothing: the run does not stop. A reply that lists questions and none is usable is a malformed reply: the step is repeated once with the reason (like every structured reply), and if it stays malformed the checkpoint is **skipped** (`authorChoicesSkipped`, warning, and marked handled): the author's choices never block the run.
+Reply validation (`readAuthorChoiceQuestions`, `repairChoiceOptions`): at most 20 questions (`AUTHOR_CHOICE_MAX_QUESTIONS`, a guard against a runaway reply, never a target: the director is asked for every fork that can change the story, as many as the story needs, never padded with minor choices) and 5 options; the instructions of an answered set have their own cap (`AUTHOR_CHOICE_INSTRUCTIONS_MAX`, 20); exactly one `recommended` (the first marked; the first option when none is; the others become `valid`), put first; a repeated label dropped; a bold option survives the cap; a question with no text or fewer than 3 options is dropped. An empty list is a reply that asks nothing: the run does not stop. A reply that lists questions and none is usable is a malformed reply: the step is repeated once with the reason (like every structured reply), and if it stays malformed the checkpoint is **skipped** (`authorChoicesSkipped`, warning, and marked handled): the author's choices never block the run.
 
 ## Answering
 
@@ -69,3 +69,9 @@ Every answered set is kept in `authorChoiceHistory` (what was chosen, its kind, 
 ## The server
 
 `SERVER_FEATURE_AUTHOR_CHOICES = "author-choices"` is in `ServerInfo.features` (`serverSupportsAuthorChoices(info)`); a host checks it before it offers the option: an old server would ignore `authorChoices`. `MIN_SERVER_VERSION` is not raised. `PUT …/autopilot/options` accepts `authorChoices` (`null`, or an object with some of `planning`, `scripting`, `writing`, each `off`, `chapter` or `loop`; anything else is `400 invalid_request` and nothing is applied).
+
+## Many questions
+
+- **The call.** One reply of up to 20 questions × at least 3 options with rationales: `maxOutputTokens` is 12,000 (scaled for the language, ceiling 16,000). A reply cut by the output limit (`truncated`) is asked once more, shorter and only the most decisive forks (label `…:shorter`); cut again, the checkpoint is skipped like a malformed one (`authorChoicesSkipped`, handled), never blocking the run and never losing the questions silently.
+- **The answer.** `POST …/autopilot/choices` takes at most 20 `answers` (`400 invalid_request` for more).
+- **The panel.** From two questions a polite status line says «12 questions · 2 changed from the recommended» (a question left on its recommended option is an accepted default, so what it counts is the answers changed, an own answer included); from five a keyboard list of numbered buttons jumps to a question (marked when changed or incomplete) or to the send buttons, and moves the focus; the fieldsets shrink (`min-w-0`) for a 320 px screen. **Accept all recommended** stays. The history folds a set of six or more answers into one line («9 answers · 3 applied») that opens.

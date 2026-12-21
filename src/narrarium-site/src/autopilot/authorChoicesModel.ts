@@ -33,6 +33,20 @@ export function invalidQuestions(set: AuthorChoiceSet, draft: ChoiceDraft): stri
   return set.questions.filter((question) => draft[question.id]?.pick === OWN_ANSWER && !draft[question.id]?.text.trim()).map((question) => question.id);
 }
 
+/** The questions whose answer is not the recommended option any more (another option, or the author's own words): «changed from the recommended». One left as it came is an accepted default, not a pending one. */
+export function changedQuestions(set: AuthorChoiceSet, draft: ChoiceDraft): string[] {
+  return set.questions.filter((question) => {
+    const pick = draft[question.id]?.pick ?? question.options[0]?.id;
+    return pick !== question.options[0]?.id;
+  }).map((question) => question.id);
+}
+
+/** From this many questions the panel offers a small list to jump between them. */
+export const CHOICE_JUMP_FROM = 5;
+
+/** A set of answers that is long enough to be shown folded in the history. */
+export const CHOICE_HISTORY_FOLD_FROM = 6;
+
 /** The answer the draft says: an option by id, or the free text (which wins). A question left on its recommended option is answered with it, as the engine would on its own. */
 export function answerOf(set: AuthorChoiceSet, draft: ChoiceDraft): AuthorChoicesAnswer {
   return {

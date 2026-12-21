@@ -316,7 +316,7 @@ export const AUTHOR_CHOICES_TOOL: AiJsonSchema = {
     properties: {
       questions: {
         type: "array",
-        description: "From 0 to 4 questions: only the turns that matter. An empty list when no fork can change the story.",
+        description: "Every fork that can change the story, and nothing else: as many as the story needs (one, many or none). An empty list when no fork can change the story.",
         items: {
           type: "object",
           properties: {

@@ -4,7 +4,7 @@ const authorChoicesEn = {
     authorChoices: {
       setting: {
         title: "Choices from the director",
-        intro: "At the points you choose, the Director stops the run and asks you a few questions about where the story goes. Each question comes with ready answers (one recommended, others valid or out of the box) and a field for your own. The run waits for you, with no time limit. A question you leave unanswered counts as the recommended answer; a different answer, or your own words, makes the unit go one more round that follows your choice. The Director asks only when there is a real fork, so a checkpoint may pass without a question.",
+        intro: "At the points you choose, the Director stops the run and asks you the questions that can change where the story goes, as many as the story needs. Each question comes with ready answers (one recommended, others valid or out of the box) and a field for your own. The run waits for you, with no time limit. A question you leave unanswered counts as the recommended answer; a different answer, or your own words, makes the unit go one more round that follows your choice. The Director asks only when there is a real fork, so a checkpoint may pass without a question.",
         loopWord: "A loop is one round of a unit's work: a version is made and checked, then the Director decides.",
         stages: {
           planning: "Design",
@@ -40,6 +40,15 @@ const authorChoicesEn = {
         stage: { planning: "Design", scripting: "Scripts", writing: "Writing" },
         trigger: { loop: "after the Director's verdict", chapter: "its rounds are over" },
         intro: "The run waits for you. Choose an answer for each question, or write your own; a question you leave as it is counts as the recommended answer. A different answer makes this unit go one more round that follows your choice.",
+        progress_one: "{{count}} question · {{changed}} changed from the recommended",
+        progress_other: "{{count}} questions · {{changed}} changed from the recommended",
+        progressNone_one: "{{count}} question · none changed from the recommended",
+        progressNone_other: "{{count}} questions · none changed from the recommended",
+        jumpLabel: "Jump to a question",
+        jumpTo: "Go to question {{number}}",
+        jumpToChanged: "Go to question {{number}} (changed from the recommended)",
+        jumpToIncomplete: "Go to question {{number}} (needs your answer)",
+        jumpSend: "Send",
         question: "Question {{number}} of {{total}}",
         kind: { recommended: "Recommended", valid: "Valid", bold: "Out of the box" },
         own: "Write your own answer",
@@ -60,6 +69,8 @@ const authorChoicesEn = {
       },
       history: {
         title: "Your choices ({{count}})",
+        folded_one: "{{count}} answer · {{applied}} applied",
+        folded_other: "{{count}} answers · {{applied}} applied",
         applied: "Applied",
         notApplied: "No change",
         kind: { recommended: "Recommended", valid: "Valid", bold: "Out of the box", free: "Your words" },

@@ -4,7 +4,7 @@ import { ServerRequestError, type AuthorChoiceRecord, type AuthorChoiceSet } fro
 import i18n from "@/i18n";
 import { loadAutopilotTranslations } from "@/i18n/autopilot";
 import AuthorChoicesCard, { AuthorChoiceHistory } from "@/components/autopilot/AuthorChoicesCard";
-import { acceptAllAnswer, answerOf, initialDraft, invalidQuestions, isChoicesClosed, OWN_ANSWER } from "@/autopilot/authorChoicesModel";
+import { acceptAllAnswer, answerOf, changedQuestions, initialDraft, invalidQuestions, isChoicesClosed, OWN_ANSWER } from "@/autopilot/authorChoicesModel";
 
 const SET: AuthorChoiceSet = {
   id: "choices-1",
@@ -166,7 +166,99 @@ describe("the questions of the director about the story", () => {
   });
 });
 
+const BIG: AuthorChoiceSet = {
+  ...SET,
+  id: "choices-big",
+  questions: Array.from({ length: 12 }, (_, index) => ({
+    id: `q${index + 1}`,
+    question: `Fork number ${index + 1}?`,
+    context: "",
+    options: [{ id: "o1", label: `Keep ${index + 1}`, kind: "recommended" as const }, { id: "o2", label: `Turn ${index + 1}`, kind: "valid" as const }, { id: "o3", label: `Burn ${index + 1}`, kind: "bold" as const }],
+  })),
+};
+
+describe("a long set of questions", () => {
+  it("counts the questions changed from the recommended, in a polite status that follows the author, in both languages", async () => {
+    draw(BIG);
+    const status = () => document.querySelector("[data-author-choices-progress] [role=status]") as HTMLElement;
+    expect(status()).toHaveAttribute("aria-live", "polite");
+    expect(status()).toHaveTextContent("12 questions · none changed from the recommended");
+    fireEvent.click(option("q3", "Turn 3"));
+    fireEvent.click(option("q9", "Burn 9"));
+    expect(status()).toHaveTextContent("12 questions · 2 changed from the recommended");
+    fireEvent.click(option("q3", "Keep 3"));
+    expect(status(), "going back to the recommended is not a change").toHaveTextContent("12 questions · 1 changed from the recommended");
+    fireEvent.click(within(question("q4")).getByRole("radio", { name: t("autopilot.authorChoices.panel.own") }));
+    expect(status(), "an own answer is a change, even before it is written").toHaveTextContent("12 questions · 2 changed from the recommended");
+    await i18n.changeLanguage("it");
+    await waitFor(() => expect(status()).toHaveTextContent("12 domande · risposte cambiate rispetto alla consigliata: 2"));
+  });
+
+  it("has one answer for each of the twelve questions, with the recommended preselected, and sends all twelve", async () => {
+    draw(BIG);
+    expect(document.querySelectorAll("[data-author-choice-question]")).toHaveLength(12);
+    expect(within(question("q12")).getByText(t("autopilot.authorChoices.panel.question", { number: 12, total: 12 }))).toBeInTheDocument();
+    fireEvent.click(option("q7", "Burn 7"));
+    fireEvent.click(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.send") }));
+    await waitFor(() => expect(runtime.answerChoices).toHaveBeenCalledTimes(1));
+    const answers = (runtime.answerChoices.mock.calls[0] as unknown as [string, { answers: Array<{ questionId: string; optionId: string }> }])[1].answers;
+    expect(answers).toHaveLength(12);
+    expect(answers.filter((answer) => answer.optionId !== "o1")).toEqual([{ questionId: "q7", optionId: "o3" }]);
+  });
+
+  it("offers a keyboard list to jump to a question or to the send button, marks the changed and incomplete ones, and moves the focus", () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    draw(BIG);
+    const nav = screen.getByRole("navigation", { name: t("autopilot.authorChoices.panel.jumpLabel") });
+    const buttons = within(nav).getAllByRole("button");
+    expect(buttons).toHaveLength(13);
+    fireEvent.click(option("q5", "Turn 5"));
+    fireEvent.click(within(question("q6")).getByRole("radio", { name: t("autopilot.authorChoices.panel.own") }));
+    expect(within(nav).getByRole("button", { name: t("autopilot.authorChoices.panel.jumpToChanged", { number: 5 }) })).toBeInTheDocument();
+    expect(within(nav).getByRole("button", { name: t("autopilot.authorChoices.panel.jumpToIncomplete", { number: 6 }) })).toBeInTheDocument();
+    expect(within(nav).getByRole("button", { name: t("autopilot.authorChoices.panel.jumpTo", { number: 12 }) })).toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole("button", { name: t("autopilot.authorChoices.panel.jumpTo", { number: 12 }) }));
+    expect(document.activeElement).toBe(question("q12"));
+    expect(scrolled).toHaveBeenCalled();
+    fireEvent.click(within(nav).getByRole("button", { name: t("autopilot.authorChoices.panel.jumpSend") }));
+    expect((document.activeElement as HTMLElement).contains(screen.getByRole("button", { name: t("autopilot.authorChoices.panel.send") }))).toBe(true);
+  });
+
+  it("keeps every question and the list narrow-safe: fieldsets can shrink and the list wraps", () => {
+    draw(BIG);
+    for (const fieldset of document.querySelectorAll("[data-author-choice-question]")) expect(fieldset).toHaveClass("min-w-0");
+    expect(document.querySelector("[data-author-choices-jump] ul")).toHaveClass("flex-wrap");
+  });
+
+  it("a short set (two questions) has the counter but no list to jump; a single question has neither", () => {
+    const view = draw();
+    expect(document.querySelector("[data-author-choices-progress]")).not.toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    view.unmount();
+    draw({ ...SET, questions: SET.questions.slice(0, 1) });
+    expect(document.querySelector("[data-author-choices-progress]")).toBeNull();
+  });
+
+  it("counts the changed ones in the model", () => {
+    const draft = initialDraft(BIG);
+    expect(changedQuestions(BIG, draft)).toEqual([]);
+    expect(changedQuestions(BIG, { ...draft, q2: { pick: "o2", text: "" }, q5: { pick: OWN_ANSWER, text: "x" } })).toEqual(["q2", "q5"]);
+  });
+});
+
 describe("what the author chose, in the history", () => {
+  it("folds a long set into one line that says how many answers and how many were applied, and keeps a short set open", () => {
+    const answers = Array.from({ length: 9 }, (_, index) => ({ questionId: `q${index + 1}`, question: `Fork ${index + 1}?`, chosen: `Choice ${index + 1}`, kind: (index % 3 ? "recommended" : "bold") as "recommended" | "bold", applied: index % 3 === 0 }));
+    render(<AuthorChoiceHistory history={[{ setId: "long", stage: "planning", trigger: "chapter", answeredAt: "2026-01-01T00:00:00.000Z", answers }, { setId: "short", stage: "planning", trigger: "chapter", answeredAt: "2026-01-02T00:00:00.000Z", answers: answers.slice(0, 2) }]} />);
+    const folded = document.querySelectorAll("[data-author-choice-history-set]");
+    expect(folded).toHaveLength(1);
+    expect(folded[0]).toHaveTextContent("9 answers · 3 applied");
+    expect(folded[0] as HTMLDetailsElement).not.toHaveAttribute("open");
+    expect(within(folded[0] as HTMLElement).getAllByRole("listitem")).toHaveLength(9);
+  });
+
+
   const RECORDS: AuthorChoiceRecord[] = [
     { setId: "a", stage: "planning", trigger: "chapter", answeredAt: "2026-01-01T00:00:00.000Z", answers: [{ questionId: "q1", question: "How does it begin?", chosen: "At the harbor", optionId: "o1", kind: "recommended", applied: false }] },
     { setId: "b", stage: "writing", trigger: "loop", unit: "The Scripts of chapter 3", chapterNumber: 3, round: 1, answeredAt: "2026-01-02T00:00:00.000Z", answers: [{ questionId: "q1", question: "Does Mira trust Orrin?", chosen: "Nobody does", kind: "free", applied: true }] },

@@ -120,3 +120,33 @@ test("the answer route needs the permission to run; a reader cannot answer", asy
     assert.equal((await api("POST", choicesRoute(), { setId: "x", answers: [] })).status, 403);
   });
 });
+
+test("a set of twelve questions is kept whole and answered with many answers; more than twenty answers are refused", async () => {
+  const options = [{ label: "Keep it", kind: "recommended", rationale: "Because." }, { label: "Tell it", kind: "valid", rationale: "Because." }, { label: "Burn it", kind: "bold", rationale: "Because." }];
+  const ai = createFakeAutopilotAi({
+    answer: (request) => request.json?.name === "author_choices" ? { questions: Array.from({ length: 12 }, (_, index) => ({ question: `Fork number ${index + 1}?`, context: "It decides a turn.", options })) } : undefined,
+  });
+  await withServer(async (server, client) => {
+    await seededBook(client, "b", { chapters: 2 });
+    const store = remoteBookStore(client, "b");
+    const plan = pilotPreset("auto-design", { roster: pilotFixtureRoster("en"), chapters: [1], gating: "skip" });
+    for (const stage of PILOT_STAGES) plan.stages[stage].squad = `builtin-${splitStage(stage).family}-minimal`;
+    plan.directorMayApprove = true;
+    plan.confirmEach = false;
+    const prepared = await preparePilotRuns(store, plan, { now: new Date() });
+    const api = await rawApi(server);
+    const started = await api("POST", startRoute(), { editorial: { runs: [], purpose: "campaign", selection: prepared.selection }, options: { ...FAST, ...prepared.options, authorChoices: { planning: "loop" } } });
+    assert.equal(started.status, 200, JSON.stringify(started.json));
+    const waiting = await finished(client, "b");
+    const set = waiting.state.authorChoices;
+    assert.equal(set.questions.length, 12, "none of the twelve was cut");
+    const tooMany = await api("POST", choicesRoute(), { setId: set.id, answers: Array.from({ length: 21 }, (_, index) => ({ questionId: `q${(index % 12) + 1}`, optionId: "o1" })) });
+    assert.deepEqual([tooMany.status, tooMany.json.code], [400, "invalid_request"]);
+    assert.equal((await client.autopilot("b")).state.authorChoices.id, set.id, "nothing of that was applied");
+    const answered = await client.answerChoices("b", { setId: set.id, answers: set.questions.map((entry, index) => index % 3 === 0 ? { questionId: entry.id, optionId: entry.options.find((option) => option.kind === "bold").id } : index % 3 === 1 ? { questionId: entry.id, text: `My own way ${index}` } : { questionId: entry.id, optionId: "o1" }) });
+    assert.equal(answered.state.authorChoices, undefined);
+    const record = answered.state.authorChoiceHistory.at(-1);
+    assert.equal(record.answers.length, 12);
+    assert.equal(answered.state.authorChoiceEffect.instructions.length, 8, "the eight answers away from the recommended one are instructions");
+  }, { ai });
+});

@@ -7,6 +7,8 @@ import { MemoryBookStore, TestingAutopilotSession, createFakeAutopilotAi, pilotF
 // verdict of a round (`loop`) or when the loops of a unit are over (`chapter`), and the run waits for the answer where it stopped.
 
 const {
+  AUTHOR_CHOICE_HISTORY_MAX,
+  AUTHOR_CHOICE_INSTRUCTIONS_MAX,
   AUTHOR_CHOICE_MAX_OPTIONS,
   AUTHOR_CHOICE_MAX_QUESTIONS,
   LIVE_AUTOPILOT_OPTIONS,
@@ -124,10 +126,17 @@ test("the options are capped, and a bold one survives the cap", () => {
 });
 
 test("the questions of a reply are validated: capped, malformed ones dropped, an empty list is a reply that asks nothing", () => {
+  // Deliberately changed: the cap was 4 (six questions were cut to four); the director is free now and the cap (20) is only a guard against a runaway reply.
+  assert.equal(AUTHOR_CHOICE_MAX_QUESTIONS, 20);
   const six = readAuthorChoiceQuestions(Array.from({ length: 6 }, (_, index) => question(`Question ${index}?`)));
-  assert.equal(six.questions.length, AUTHOR_CHOICE_MAX_QUESTIONS);
-  assert.equal(six.dropped, 2);
-  assert.deepEqual(six.questions.map((entry) => entry.id), ["q1", "q2", "q3", "q4"]);
+  assert.equal(six.questions.length, 6, "a few questions are kept whole");
+  assert.equal(six.dropped, 0);
+  const nine = readAuthorChoiceQuestions(Array.from({ length: 9 }, (_, index) => question(`Question ${index}?`)));
+  assert.equal(nine.questions.length, 9);
+  assert.deepEqual(nine.questions.map((entry) => entry.id), ["q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8", "q9"]);
+  const many = readAuthorChoiceQuestions(Array.from({ length: 25 }, (_, index) => question(`Question ${index}?`)));
+  assert.equal(many.questions.length, AUTHOR_CHOICE_MAX_QUESTIONS, "twenty-five are cut to the guard");
+  assert.equal(many.dropped, 5);
   const mixed = readAuthorChoiceQuestions([question("Good?"), { question: "", options: GOOD }, question("Few?", GOOD.slice(0, 2)), question("good?"), "text"]);
   assert.deepEqual(mixed.questions.map((entry) => entry.question), ["Good?"], "no text, too few options, a repeat and a non-object are dropped");
   assert.equal(mixed.dropped, 4);
@@ -291,8 +300,9 @@ test("answers: the history keeps the newest sets", () => {
   let state = waiting();
   state.authorChoiceHistory = Array.from({ length: 20 }, (_, index) => ({ setId: `old-${index}`, stage: "planning", trigger: "loop", answeredAt: "x", answers: [] }));
   state = applyChoiceAnswers(state, { setId: "choices-1", answers: [] }, NOW);
-  assert.equal(state.authorChoiceHistory.length, 20);
-  assert.equal(state.authorChoiceHistory[0].setId, "old-1");
+  // Deliberately changed: the history kept 20 sets; with sets of up to 20 questions it keeps AUTHOR_CHOICE_HISTORY_MAX (10) so that state.json stays small.
+  assert.equal(state.authorChoiceHistory.length, AUTHOR_CHOICE_HISTORY_MAX);
+  assert.equal(state.authorChoiceHistory[0].setId, "old-11");
   assert.equal(state.authorChoiceHistory.at(-1).setId, "choices-1");
 });
 
@@ -342,7 +352,9 @@ test("the call is the director's, labelled, structured and framed, and it reads 
   assert.match(call.user, /THE DIRECTOR'S VERDICT OF ROUND 1: revise, 6\/10 — Round 1: revise\./);
   assert.match(call.user, /THE UNIT: .*round 1 of at most 2/);
   assert.match(call.user, /after your verdict of round 1 on The design of chapter 1, before round 2 begins/);
-  assert.match(call.user, /Ask 0 to 4 questions/);
+  // Deliberately changed: the prompt said «Ask 0 to 4 questions»; the number is decided by the story now.
+  assert.match(call.user, /Ask EVERY fork that can change the story, and ONLY those/);
+  assert.doesNotMatch(call.user, /Ask 0 to/);
   assert.match(call.system, /Director of this book/);
   assert.ok(call.user.length < 120_000, `the prompt is ${call.user.length} characters`);
 });
@@ -523,6 +535,64 @@ test("a malformed reply is asked again once, and a reply that stays malformed sk
   const skipped = h.events.filter((event) => event.type === "insight" && event.code === "authorChoicesSkipped");
   assert.ok(skipped.length >= 1);
   assert.equal(skipped[0].tone, "warning");
+});
+
+test("a reply of nine questions is asked whole, and answered with nine answers", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" }, choices: () => ({ questions: Array.from({ length: 9 }, (_, index) => question(`Fork ${index + 1}?`)) }) });
+  const state = await h.start();
+  assert.equal(state.status, "waiting-author", state.lastError?.message);
+  assert.equal(state.authorChoices.questions.length, 9);
+  assert.ok(asked(h)[0].maxOutputTokens >= 9000, "the budget of the call fits many questions");
+  const next = await h.answer((entry) => (Number(entry.id.slice(1)) % 2 ? bold(entry) : recommended(entry)));
+  assert.equal(next.authorChoiceHistory.at(-1).answers.length, 9);
+  assert.equal(next.authorChoiceEffect.instructions.length, 5);
+});
+
+test("a reply of twenty-five questions is cut to twenty", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" }, choices: () => ({ questions: Array.from({ length: 25 }, (_, index) => question(`Fork ${index + 1}?`)) }) });
+  const state = await h.start();
+  assert.equal(state.authorChoices.questions.length, AUTHOR_CHOICE_MAX_QUESTIONS);
+  const next = await h.answer((entry) => bold(entry));
+  assert.equal(next.authorChoiceEffect.instructions.length, AUTHOR_CHOICE_INSTRUCTIONS_MAX, "twenty bold answers are twenty instructions: the cap of the instructions is its own");
+});
+
+test("a reply cut by the output limit is asked again once, shorter, and the questions are not lost", async () => {
+  const cut = () => Object.assign(new Error("The reply was cut by the output token limit."), { truncated: true });
+  let calls = 0;
+  const h = pilot({ authorChoices: { planning: "loop" }, answer: (request) => {
+    if (request.json?.name !== "author_choices") return undefined;
+    calls += 1;
+    if (calls === 1) throw cut();
+    return { questions: [question("Short one?"), question("Short two?")] };
+  } });
+  const state = await h.start();
+  assert.equal(state.status, "waiting-author", state.lastError?.message);
+  assert.equal(state.authorChoices.questions.length, 2);
+  assert.equal(asked(h).length, 2);
+  assert.match(asked(h)[1].user, /cut because it was too long[\s\S]*only the most decisive forks/);
+  assert.match(asked(h)[1].label, /:shorter$/);
+});
+
+test("a reply that is cut twice skips the checkpoint, says so, and does not block the run", async () => {
+  const h = pilot({ authorChoices: { planning: "loop" }, answer: (request) => {
+    if (request.json?.name === "author_choices") throw Object.assign(new Error("cut"), { truncated: true });
+    return undefined;
+  } });
+  const state = await h.start();
+  assert.notEqual(state.status, "waiting-author", state.lastError?.message);
+  assert.ok(state.authorChoiceDone.some((key) => key.startsWith("planning:loop:")), "skipped means handled");
+  assert.ok(h.events.some((event) => event.type === "insight" && event.code === "authorChoicesSkipped"));
+});
+
+test("a reply that is not cut and fails otherwise is not retried as a cut one", async () => {
+  let calls = 0;
+  const h = pilot({ authorChoices: { planning: "loop" }, answer: (request) => {
+    if (request.json?.name === "author_choices") { calls += 1; throw new Error("boom"); }
+    return undefined;
+  } });
+  await h.start();
+  assert.equal(asked(h).filter((call) => /:shorter$/.test(call.label)).length, 0);
+  assert.ok(calls >= 1);
 });
 
 test("a malformed reply that the retry repairs is asked", async () => {

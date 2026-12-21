@@ -4,6 +4,7 @@ import { asArray, asInteger, asOneOf, asRecord, asString } from "../util/json.js
 import { clipText, isItalian } from "../util/text.js";
 import {
   AUTHOR_CHOICE_HISTORY_MAX,
+  AUTHOR_CHOICE_INSTRUCTIONS_MAX,
   AUTHOR_CHOICE_MAX_OPTIONS,
   AUTHOR_CHOICE_MAX_QUESTIONS,
   AUTHOR_CHOICE_STAGES,
@@ -209,7 +210,7 @@ export function normalizeAuthorChoiceSet(value: unknown): AuthorChoiceSet | null
 export function normalizeAuthorChoiceEffect(value: unknown): AuthorChoiceEffect | null {
   const source = asRecord(value);
   const checkpoint = parseChoiceCheckpoint(asString(source.checkpoint));
-  const instructions = asArray(source.instructions).map((line) => clipText(asString(line), AUTHOR_CHOICE_TEXT_CHARACTERS)).filter(Boolean).slice(0, AUTHOR_CHOICE_MAX_QUESTIONS);
+  const instructions = asArray(source.instructions).map((line) => clipText(asString(line), AUTHOR_CHOICE_TEXT_CHARACTERS)).filter(Boolean).slice(0, AUTHOR_CHOICE_INSTRUCTIONS_MAX);
   const round = asInteger(source.round, 0, 0, 1_000_000);
   if (!checkpoint || !instructions.length || !round) return null;
   return { runId: checkpoint.runId, round, trigger: checkpoint.trigger, checkpoint: checkpoint.key, instructions };
