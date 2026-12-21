@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.183.1",
+    "date": "2026-12-21",
+    "en": {
+      "title": "The Director asks as many choices as the story needs",
+      "summary": "The Director is no longer limited to four questions: it asks every fork that can change the story and only those, one, many or none. The panel helps you move through a long list.",
+      "changes": [
+        "The Director's choices are no longer capped at four: it decides how many from the story (a safety limit of 20 stays). A reply cut by the model's output limit is asked again once, shorter and with only the most decisive forks.",
+        "The panel shows how many questions there are and how many you changed from the recommended answer, and from five questions it has a numbered list to jump to a question or to the send button. Long sets fold into one line in your choices history.",
+        "Your choices history keeps the last ten sets instead of twenty, so that long sets keep the book's state small."
+      ]
+    },
+    "it": {
+      "title": "Il direttore chiede tutte le scelte che servono alla storia",
+      "summary": "Il direttore non è più limitato a quattro domande: chiede ogni bivio che può cambiare la storia e solo quelli, uno, molti o nessuno. Il pannello ti aiuta a muoverti in un elenco lungo.",
+      "changes": [
+        "Le scelte del direttore non hanno più il tetto di quattro: decide lui quante dalla storia (resta un limite di sicurezza a 20). Una risposta tagliata dal limite di uscita del modello viene richiesta una volta, più breve e con i soli bivi più decisivi.",
+        "Il pannello mostra quante sono le domande e quante hai cambiato rispetto alla risposta consigliata, e da cinque domande ha un elenco numerato per saltare a una domanda o al pulsante di invio. Gli insiemi lunghi si ripiegano in una riga nello storico delle tue scelte.",
+        "Lo storico delle tue scelte tiene gli ultimi dieci insiemi invece di venti, perché gli insiemi lunghi non gonfino lo stato del libro."
+      ]
+    }
+  },
+  {
     "version": "0.183.0",
     "date": "2026-12-20",
     "en": {
